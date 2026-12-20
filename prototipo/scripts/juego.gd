@@ -1,0 +1,1819 @@
+extends Node3D
+## Orquesta la misión: arma el mundo desde el archivo de misión, maneja las fases
+## (título, intro, briefing, juego, final), recibe las órdenes del jugador y decide
+## victoria o derrota.
+
+const RUTA_MISION := "res://misiones/las_minas.txt"
+const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
+const RADIO_OJO := 1.5           # ojo de buey para ver a los comandos tapados por muros
+const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
+const DUR_CAMPANAS := 8.0
+const ENTRE_CAMPANAS := 38.0
+const TAPA_CAMPANAS := 0.3          # el ruido de cavar se oye a esta fracción con campanas
+const COLORES_RUIDO := {
+	"cavar": Color(0.95, 0.75, 0.35), "plantar": Color(0.95, 0.45, 0.25),
+	"silbido": Color(0.7, 0.85, 1.0), "piedra": Color(0.85, 0.85, 0.8),
+	"perro": Color(1.0, 0.55, 0.4), "grito": Color(1.0, 0.4, 0.3),
+	"golpe": Color(0.95, 0.6, 0.45), "disparo": Color(1.0, 0.3, 0.2),
+}
+const DUR_ALARMA := 45.0
+const RUTA_GUARDADO := "user://partida.json"
+## Fácil, Normal, Difícil
+const DIFICULTADES := [
+	{"nombre": "Fácil", "vision": 0.7, "oido": 0.85, "heridas": 3, "inconsciente": 60.0, "apuntar": 1.9, "refuerzos": 1},
+	{"nombre": "Normal", "vision": 1.0, "oido": 1.0, "heridas": 2, "inconsciente": 40.0, "apuntar": 1.3, "refuerzos": 2},
+	{"nombre": "Difícil", "vision": 1.35, "oido": 1.15, "heridas": 1, "inconsciente": 28.0, "apuntar": 0.95, "refuerzos": 3},
+]
+
+static var dificultad := 1
+static var _pendiente := {}            # partida a restaurar después de recargar la escena
+
+var mision: Mision
+var nav: Navegacion
+var comandos: Array[Comando] = []
+var guardias: Array[Guardia] = []
+var sereno: Sereno
+var seleccionado: Comando
+var modo := ""
+var fase := "titulo"                 # titulo, intro, briefing, juego, final
+var vista_sub := false
+var llego_objetivo := false
+var carga_lista := false
+var terminado := false
+var victoria := false
+var empezado := false
+var veces_oido := 0
+var t_juego := 0.0
+var campanas := 0.0                  # segundos que le quedan sonando
+var t_campana := 18.0                # hasta la próxima
+var celdas_con_campanas := 0
+var camara: CamaraTactica
+var hud: Hud
+var sonido: Sonido
+var subsuelo: Subsuelo
+var efectos: Efectos
+var garua: CPUParticles3D
+var _env: Environment
+var _luna: DirectionalLight3D
+var _faroles: Array[OmniLight3D] = []
+var _ruidos_sub: Array = []
+var _ultimo_clic := -10.0
+var _t_aviso_oido := 0.0
+var _t_confirmar := 0.0
+var _t_voz_aviso := 0.0
+var _saltar := false
+var _primera_campana := true
+var pos_carga := Vector3.ZERO
+var _consejos := {}
+var _t := 0.0
+## sistemas al estilo Commandos
+var grupo: Array[Comando] = []         # selección múltiple (el primero es `seleccionado`)
+var alarma_activa := false
+var t_alarma := 0.0
+var refuerzos_llamados := 0
+var campana_pedida := false
+var stats := {"noqueados": 0, "atados": 0, "cuerpos_escondidos": 0, "cuerpos_descubiertos": 0,
+		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0}
+var escondites := {}                   # Vector2i -> Node (o null si está libre)
+var huellas: Array = []                # [{id, pos, edad, hondas}]
+var senuelos: Array = []               # [{tipo, pos, nodo, reservado, tomado}]
+var orden_leida := false               # la orden de guardia del oficial: se ven todas las rondas
+var plan := {}                         # Comando -> {tipo, arg, marca}
+var guardia_hover: Guardia = null
+var mostrar_todo := false              # Alt: escondites, trampillas, rutas
+var _id_huella := 0
+var _arrastre_desde := Vector2.ZERO
+var _arrastrando := false
+var _ruta_mi: MeshInstance3D
+var _ruta_malla := ImmediateMesh.new()
+var _ruta_mat: StandardMaterial3D
+var _marcas: Node3D
+var _caminos_patrulla := {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mision = Mision.cargar(RUTA_MISION)
+	nav = Navegacion.new(mision)
+	sonido = Sonido.new()
+	add_child(sonido)
+	_entorno()
+	var nivel: Node3D = (load(RUTA_NIVEL) as PackedScene).instantiate()
+	Estilo.aplicar(nivel, true)
+	add_child(nivel)
+	subsuelo = Subsuelo.new()
+	subsuelo.preparar(mision)
+	subsuelo.visible = false
+	add_child(subsuelo)
+	efectos = Efectos.new()
+	efectos.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(efectos)
+	camara = CamaraTactica.new()
+	camara.limites = Rect2(-4, -14, mision.ancho + 20, mision.alto + 16)   # hasta el río y el Fuerte
+	add_child(camara)
+	var oyente := AudioListener3D.new()
+	camara.add_child(oyente)
+	oyente.make_current()
+	_crear_unidades()
+	for e in mision.escondites():
+		escondites[e] = null
+	_vecindario()
+	_preparar_marcas()
+	_posproceso()
+	hud = Hud.new()
+	add_child(hud)
+	hud.construir(self)
+	hud.seleccionar.connect(func(id): seleccionar(_comando(id)))
+	hud.habilidad.connect(usar_habilidad)
+	hud.alternar_vista.connect(func(): poner_vista(not vista_sub))
+	hud.alternar_pausa.connect(alternar_pausa)
+	hud.empezar.connect(_empezar)
+	hud.reintentar.connect(reiniciar)
+	hud.jugar.connect(_jugar)
+	hud.continuar.connect(_cerrar_menu)
+	seleccionar(comandos[0])
+	camara.centrar_en(Vector3(15, 0, 15))
+	sonido.ambiente()
+	garua = efectos.garua(camara)
+	if not _pendiente.is_empty():
+		_aplicar_guardado.call_deferred(_pendiente)
+		_pendiente = {}
+	elif OS.get_environment("RECONQUISTA_SIN_INTRO") == "1":
+		_empezar()
+	else:
+		_modo_titulo()
+
+
+func _entorno() -> void:
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color(0.07, 0.08, 0.14)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.42, 0.42, 0.6)
+	_env.ambient_light_energy = 0.46
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.tonemap_white = 1.6
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.65
+	_env.glow_strength = 1.0
+	_env.glow_bloom = 0.0
+	_env.glow_hdr_threshold = 0.95
+	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	_env.fog_enabled = true
+	_env.fog_light_color = Color(0.24, 0.25, 0.36)
+	_env.fog_density = 0.003
+	# bruma rasante sobre el río, no sobre la calle: el agua y los barcos quedan nítidos
+	_env.fog_height = -6.5
+	_env.fog_height_density = 0.12
+	_env.fog_sky_affect = 0.0
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+	_luna = DirectionalLight3D.new()
+	_luna.light_color = Color(0.72, 0.78, 1.0)
+	_luna.light_energy = 0.62
+	_luna.shadow_enabled = true
+	_luna.shadow_opacity = 0.75
+	_luna.directional_shadow_max_distance = 80.0
+	_luna.rotation_degrees = Vector3(-52, -35, 0)
+	add_child(_luna)
+	for f in mision.faroles:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.66, 0.32)
+		l.light_energy = 2.9
+		l.omni_range = 8.5
+		l.omni_attenuation = 1.4
+		l.position = Vector3(f.x + 0.5, 3.0, f.y + 0.5)
+		add_child(l)
+		_faroles.append(l)
+	_velas_interiores()
+	_antorchas_porton()
+
+
+## Dos antorchas a los lados del portón del cuartel: la luz que más se ve en la cuadra.
+func _antorchas_porton() -> void:
+	var xs: Array[int] = []
+	var yp := 0
+	for y in mision.alto:
+		for x in mision.ancho:
+			if mision.sup(x, y) == "G":
+				xs.append(x)
+				yp = y
+	if xs.is_empty():
+		return
+	for x in [xs.min() - 1, xs.max() + 1]:
+		var pos := Vector3(x + 0.5, 2.3, yp + 1.15)
+		var palo := MeshInstance3D.new()
+		var cil := CylinderMesh.new()
+		cil.top_radius = 0.05
+		cil.bottom_radius = 0.035
+		cil.height = 0.6
+		palo.mesh = cil
+		palo.position = pos + Vector3(0, -0.3, -0.05)
+		palo.rotation_degrees.x = 20.0
+		palo.material_override = Estilo.material_acuarela(Color(0.3, 0.2, 0.12), true)
+		add_child(palo)
+		var llama := MeshInstance3D.new()
+		var esf := SphereMesh.new()
+		esf.radius = 0.11
+		esf.height = 0.34
+		llama.mesh = esf
+		llama.position = pos + Vector3(0, 0.12, 0.05)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.62, 0.22)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.5, 0.15)
+		mat.emission_energy_multiplier = 3.0
+		llama.material_override = mat
+		llama.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(llama)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.55, 0.22)
+		l.light_energy = 2.0
+		l.omni_range = 6.0
+		l.omni_attenuation = 1.5
+		l.position = pos + Vector3(0, 0.3, 0.35)
+		add_child(l)
+		_antorchas.append([l, llama])
+
+
+var _antorchas: Array = []
+
+
+## Una vela o un candil por casa: los interiores tibios se ven al abrir el corte.
+var _velas: Array[OmniLight3D] = []
+
+
+func _velas_interiores() -> void:
+	var tomadas := {}
+	for y in mision.alto:
+		for x in mision.ancho:
+			var ch := mision.sup(x, y)
+			if ch != "m" and ch != "o":
+				continue
+			var casa := x / 9 + 100 * (y / 15)
+			if tomadas.has(casa):
+				continue
+			tomadas[casa] = true
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.6, 0.28)
+			l.light_energy = 1.5
+			l.omni_range = 4.2
+			l.omni_attenuation = 1.6
+			l.position = Vector3(x + 1.0, 1.35, y + 0.5)
+			add_child(l)
+			_velas.append(l)
+
+
+func _posproceso() -> void:
+	var capa := CanvasLayer.new()
+	capa.layer = 1
+	add_child(capa)
+	var r := ColorRect.new()
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/papel.gdshader")
+	r.material = mat
+	capa.add_child(r)
+
+
+func _crear_unidades() -> void:
+	var modelos := {"bautista": "res://assets/personajes/pocero.glb", "benito": "res://assets/personajes/aguatero.glb"}
+	for d in mision.comandos:
+		var c := Comando.new()
+		c.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(c)
+		c.configurar(d)
+		c.preparar(self, modelos[d.id], 0.86 if d.id == "benito" else 1.0)
+		Estilo.silueta(c.modelo, Color(0.45, 0.85, 1.0, 0.6))
+		c.global_position = Mision.celda_a_mundo(Vector3i(d.x, d.y, d.capa))
+		c.fijar_heridas(dif("heridas"))
+		comandos.append(c)
+		c.add_child(_anillo_seleccion())
+	for d in mision.guardias:
+		_crear_guardia(d)
+
+
+func _crear_guardia(d: Dictionary) -> Guardia:
+	var g := Guardia.new()
+	g.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(g)
+	var ruta := "res://assets/personajes/oficial.glb" if d.get("oficial", false) else "res://assets/personajes/soldado.glb"
+	g.preparar(self, ruta, 1.04 if d.get("oficial", false) else 1.0)
+	Estilo.silueta(g.modelo, Color(1.0, 0.25, 0.18, 0.5))
+	g.configurar(d)
+	guardias.append(g)
+	var cono := ConoVision.new()
+	cono.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(cono)
+	cono.preparar(g, mision)
+	return g
+
+
+## El barrio: sereno, perro, humo de las chimeneas y la bandera inglesa.
+func _vecindario() -> void:
+	if mision.sereno.size() >= 2:
+		sereno = Sereno.new()
+		sereno.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(sereno)
+		var ruta := "res://assets/personajes/sereno.glb"
+		sereno.preparar(self, ruta if ResourceLoader.exists(ruta) else "res://assets/personajes/aguatero.glb")
+		sereno.configurar(mision.sereno)
+		Estilo.silueta(sereno.modelo, Color(1.0, 0.8, 0.3, 0.4))
+	for p in mision.perros:
+		var perro := Perro.new()
+		perro.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(perro)
+		perro.preparar(self, p)
+	for c in mision.chimeneas:
+		efectos.humo(Vector3(c.x + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA] + 1.25, c.y + 0.5))
+	for b in mision.banderas:
+		_bandera(Vector3(b.x + 0.5, 0, b.y + 0.5))
+	_bandera(Vector3(38.7, 5.9, -22.2))     # la del Fuerte, izada el 27 de junio
+	_rio()
+
+
+## El Río de la Plata a pocas cuadras: agua, la flota británica fondeada y los botes.
+const NIVEL_RIO := -3.25
+var _barcos: Array = []          # [nodo, altura, fase]
+
+
+func _rio() -> void:
+	var agua := MeshInstance3D.new()
+	var plano := PlaneMesh.new()
+	plano.size = Vector2(300, 320)
+	agua.mesh = plano
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/agua.gdshader")
+	agua.material_override = mat
+	agua.position = Vector3(46.0 + 150.0, NIVEL_RIO, 20.0)
+	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(agua)
+	var flota := [
+		["fragata", Vector3(92, 0, 6), 200.0, true],
+		["fragata", Vector3(126, 0, 34), 190.0, true],
+		["bergantin", Vector3(76, 0, 22), 215.0, true],
+		["bergantin", Vector3(84, 0, -16), 170.0, false],
+		["fragata", Vector3(150, 0, -10), 205.0, false],
+		["bote", Vector3(58.5, 0, 9), 120.0, false],
+		["bote", Vector3(61, 0, 21), 75.0, false],
+		["bote", Vector3(57, 0, -3), 160.0, false],
+	]
+	for i in flota.size():
+		var f: Array = flota[i]
+		var escena: PackedScene = load("res://assets/barcos/%s.glb" % f[0])
+		var b: Node3D = escena.instantiate()
+		b.position = f[1] + Vector3(0, NIVEL_RIO, 0)
+		b.rotation_degrees.y = f[2]
+		add_child(b)
+		Estilo.aplicar(b, true, true)
+		for mi in b.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_barcos.append([b, b.position.y, i * 1.7])
+		if f[3]:
+			# el farol de popa se refleja en el agua
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.7, 0.38)
+			l.light_energy = 3.0
+			l.omni_range = 14.0
+			var largo := 20.0 if f[0] == "fragata" else 13.0
+			l.position = Vector3(-largo - 0.8, 4.5 if f[0] == "fragata" else 3.2, 0)
+			b.add_child(l)
+
+
+func _mecer_barcos(t: float) -> void:
+	for e in _barcos:
+		var b: Node3D = e[0]
+		var fase: float = e[2]
+		b.position.y = e[1] + sin(t * 0.7 + fase) * 0.09
+		b.rotation.z = sin(t * 0.55 + fase) * 0.025
+		b.rotation.x = sin(t * 0.43 + fase * 1.3) * 0.012
+
+
+func _bandera(pos: Vector3) -> void:
+	var mastil := MeshInstance3D.new()
+	var cil := CylinderMesh.new()
+	cil.top_radius = 0.05
+	cil.bottom_radius = 0.07
+	cil.height = 7.0
+	mastil.mesh = cil
+	mastil.material_override = Estilo.material_acuarela(Color(0.42, 0.28, 0.17), true)
+	mastil.position = pos + Vector3(0, 3.5, 0)
+	add_child(mastil)
+	var tela := MeshInstance3D.new()
+	var plano := PlaneMesh.new()
+	plano.size = Vector2(1.8, 0.9)
+	plano.orientation = PlaneMesh.FACE_Z
+	plano.subdivide_width = 18
+	plano.subdivide_depth = 9
+	tela.mesh = plano
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/bandera.gdshader")
+	tela.material_override = mat
+	tela.position = pos + Vector3(0.95, 6.4, 0)
+	add_child(tela)
+
+
+func _anillo_seleccion() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.42
+	t.outer_radius = 0.5
+	t.rings = 24
+	mi.mesh = t
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.85, 0.35)
+	mi.material_override = mat
+	mi.scale = Vector3(1, 0.15, 1)
+	mi.position.y = 0.05
+	mi.name = "Seleccion"
+	mi.visible = false
+	return mi
+
+
+func _comando(id: String) -> Comando:
+	for c in comandos:
+		if c.id == id:
+			return c
+	return null
+
+
+# ------------------------------------------------------------------ fases
+func _modo_titulo() -> void:
+	fase = "titulo"
+	camara.bloqueada = true
+	camara.plano(Vector3(17, 0, 12), 30.0, 45.0, 0.0)
+	hud.mostrar_titulo()
+	sonido.musica("titulo", 1.5, -2.0)
+
+
+func _jugar() -> void:
+	if fase != "titulo":
+		return
+	fase = "intro"
+	hud.ocultar_titulo()
+	_saltar = false
+	hud.modo_cine(true, true)
+	var planos := [
+		["intro_1", Vector3(16, 0, 5), 24.0, 30.0, false],
+		["intro_2", Vector3(9, 0, 12), 15.0, 70.0, false],
+		["intro_3", Vector3(12.5, 0, 17.5), 13.0, 125.0, false],
+		["intro_4", Vector3(12, 0, 15), 13.0, 140.0, true],
+		["intro_5", Vector3(16, 0, 12), 27.0, 45.0, false],
+	]
+	for p in planos:
+		if _saltar:
+			break
+		camara.plano(p[1], p[2], p[3], 0.45)
+		poner_vista(p[4])
+		var d := sonido.voz(p[0], "narrador")
+		if p[0] == "intro_5":
+			sonido.efecto("campanas", null, -5.0, 0.0)
+		await _esperar(d + 0.9)
+	sonido.callar()
+	hud.modo_cine(false)
+	poner_vista(false)
+	_briefing()
+
+
+func _esperar(seg: float) -> void:
+	var t := seg
+	while t > 0.0 and not _saltar:
+		await get_tree().process_frame
+		t -= get_process_delta_time()
+
+
+func _esperar_fijo(seg: float) -> void:
+	await get_tree().create_timer(seg).timeout
+
+
+func _briefing() -> void:
+	fase = "briefing"
+	camara.plano(Vector3(13, 0, 16), 22.0, 45.0, 0.0)
+	camara.bloqueada = false
+	get_tree().paused = true
+	hud.mostrar_briefing()
+
+
+func _empezar() -> void:
+	if empezado:
+		return
+	fase = "juego"
+	empezado = true
+	camara.bloqueada = false
+	get_tree().paused = false
+	hud.capa_fin.visible = false
+	sonido.musica("noche", 3.0, -3.0)
+	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
+		sonido.voz("b_inicio", "bautista")
+		sonido.voz("n_inicio", "benito")
+	_consejo("inicio", "Bautista baja por la trampilla al sótano y cava hacia la Ranchería: elegilo (1) y apretá F.", 7.0)
+
+
+func reiniciar() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func alternar_pausa() -> void:
+	if fase != "juego" or terminado or hud.menu.visible:
+		return
+	get_tree().paused = not get_tree().paused
+
+
+func _abrir_menu() -> void:
+	get_tree().paused = true
+	hud.mostrar_menu()
+
+
+func _cerrar_menu() -> void:
+	hud.ocultar_menu()
+	get_tree().paused = false
+
+
+func _consejo(clave: String, texto: String, dur := 5.0) -> void:
+	if _consejos.has(clave):
+		return
+	_consejos[clave] = true
+	hud.aviso(texto, dur)
+
+
+# ------------------------------------------------------------------ selección y vista
+func seleccionar(c: Comando, sumar := false) -> void:
+	if c == null:
+		return
+	if sumar and c in grupo and grupo.size() > 1:
+		grupo.erase(c)
+		c = grupo[0]
+	elif sumar and not c in grupo:
+		grupo.append(c)
+	else:
+		grupo = [c]
+	seleccionado = c
+	modo = ""
+	for x in comandos:
+		x.get_node("Seleccion").visible = x in grupo
+	hud.refrescar_habilidades(c)
+	poner_vista(c.capa() == Mision.Capa.SUBSUELO)
+	if c.perfil == "aguatero" and empezado:
+		_consejo("benito", "Benito pasa por aguatero en la calle si camina tranquilo. Acercate a un soldado y apretá H para ofrecerle agua.", 6.0)
+
+
+func poner_vista(sub: bool) -> void:
+	vista_sub = sub
+	subsuelo.visible = sub
+	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if sub else 0.0)
+
+
+## Benito, en la calle y caminando tranquilo, es un aguatero más. Al oficial no lo engaña,
+## y si lo vieron con la alarma dada ("quemado") tampoco sirve hasta que se calme.
+func disfrazado(c: Comando, g: Guardia = null) -> bool:
+	if g != null and g.oficial:
+		return false
+	return disfrazado_para_soldados(c)
+
+
+func disfrazado_para_soldados(c: Comando) -> bool:
+	if c.perfil != "aguatero" or c.corriendo or c.agachado or c.cargando or c.escondido():
+		return false
+	if c.quemado and alarma_activa:
+		return false
+	var cc := c.celda()
+	return cc.z == Mision.Capa.SUPERFICIE and mision.es_calle(cc.x, cc.y)
+
+
+func dif(clave: String) -> Variant:
+	return DIFICULTADES[dificultad][clave]
+
+
+func usar_habilidad(nombre: String) -> void:
+	if seleccionado == null or terminado or not empezado:
+		return
+	var error := ""
+	match nombre:
+		"agacharse":
+			seleccionado.alternar_agachado()
+		"cavar":
+			if seleccionado.capa() != Mision.Capa.SUBSUELO:
+				error = "Bautista tiene que bajar al sótano por la trampilla para cavar."
+			else:
+				modo = "cavar"
+				poner_vista(true)
+				hud.aviso("Clic en el subsuelo: Bautista cava en línea recta hasta ahí.")
+		"plantar":
+			error = seleccionado.ordenar_plantar()
+		"silbar":
+			error = _ordenar(seleccionado, "silbar", null)
+		"piedra":
+			modo = "piedra"
+			poner_vista(false)
+			hud.aviso("Clic donde querés que caiga la piedra (hasta %d metros)." % int(Comando.ALCANCE_PIEDRA))
+		"agua":
+			error = _ordenar(seleccionado, "agua", null)
+		"golpear":
+			modo = "golpear"
+			poner_vista(false)
+			hud.aviso("Clic en el soldado: Bautista se le acerca y lo noquea. Mejor por la espalda.")
+		"atar":
+			var cerca := _cuerpo_cerca(seleccionado, 2.5, true)
+			if cerca:
+				error = _ordenar(seleccionado, "atar", cerca)
+			else:
+				modo = "atar"
+				poner_vista(false)
+				hud.aviso("Clic en un soldado desmayado: Benito lo ata y lo amordaza.")
+		"cargar":
+			if seleccionado.cargando:
+				seleccionado.soltar()
+			else:
+				var cerca := _cuerpo_cerca(seleccionado, 2.5, false)
+				if cerca:
+					error = _ordenar(seleccionado, "cargar", cerca)
+				else:
+					modo = "cargar"
+					poner_vista(false)
+					hud.aviso("Clic en un soldado desmayado o atado: Bautista se lo carga al hombro.")
+		"esconder":
+			error = _ordenar(seleccionado, "esconder", null)
+		"revisar":
+			var cuerpo := _cuerpo_cerca(seleccionado, 2.5, false)
+			if cuerpo and not cuerpo.revisado:
+				error = _ordenar(seleccionado, "revisar", cuerpo)
+			else:
+				modo = "revisar"
+				poner_vista(false)
+				hud.aviso("Clic en un soldado desmayado o atado: le revisan los bolsillos.")
+		"ginebra", "tabaco":
+			if seleccionado.inventario.get(nombre, 0) <= 0:
+				error = "%s no tiene %s. Revisá los bolsillos de algún soldado (R)." % [seleccionado.nombre, nombre]
+			else:
+				modo = nombre
+				poner_vista(false)
+				hud.aviso("Clic donde dejar %s (hasta %d m). El primer soldado que %s vea va a ir a buscarl%s." % [
+						"la ginebra" if nombre == "ginebra" else "el tabaco", int(Comando.ALCANCE_SENUELO),
+						"la" if nombre == "ginebra" else "lo", "a" if nombre == "ginebra" else "o"])
+	if not error.is_empty():
+		hud.aviso(error)
+
+
+func confirmar(c: Comando) -> void:
+	if _t_confirmar > 0.0 or sonido.hablando() or randf() > 0.5:
+		return
+	_t_confirmar = 6.0
+	sonido.voz("%s_ok_%d" % ["b" if c.id == "bautista" else "n", randi_range(1, 3)],
+			c.id, c.global_position + Vector3(0, 1.6, 0))
+
+
+# ------------------------------------------------------------------ entrada
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey:
+		var tk := e as InputEventKey
+		if tk.keycode == KEY_ALT:
+			mostrar_todo = tk.pressed
+			_marcas.visible = mostrar_todo
+	if e is InputEventKey and e.pressed and not e.echo:
+		var k := (e as InputEventKey).keycode
+		match fase:
+			"titulo":
+				if k == KEY_ENTER or k == KEY_SPACE:
+					_jugar()
+				return
+			"intro":
+				if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
+					_saltar = true
+				return
+			"briefing":
+				if k == KEY_ENTER:
+					_empezar()
+				return
+		if k == KEY_R and terminado and fase != "final":
+			reiniciar()
+			return
+		if k == KEY_F9 and fase != "final":
+			cargar_partida()
+			return
+		if not empezado or terminado:
+			return
+		if k == KEY_ESCAPE:
+			if not modo.is_empty():
+				modo = ""
+			elif hud.ayuda_visible:
+				hud.ocultar_ayuda()
+			elif hud.menu.visible:
+				_cerrar_menu()
+			else:
+				_abrir_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if hud.menu.visible:
+			return
+		var habs: Array = seleccionado.habilidades()
+		var claves := {}
+		for h in habs:
+			claves[h[2]] = h[0]
+		match k:
+			KEY_1, KEY_2:
+				var c: Comando = comandos[0 if k == KEY_1 else 1]
+				var ahora := Time.get_ticks_msec()
+				if _ultima_tecla == k and ahora - _t_tecla < 400:
+					camara.centrar_en(c.global_position)     # doble toque: la cámara va al comando
+				_ultima_tecla = k
+				_t_tecla = ahora
+				seleccionar(c, Input.is_key_pressed(KEY_CTRL))
+			KEY_F3:
+				camara.seguir = null if camara.seguir else seleccionado
+				hud.aviso("La cámara sigue a %s." % seleccionado.nombre if camara.seguir else "Cámara libre.", 1.5)
+			KEY_TAB:
+				poner_vista(not vista_sub)
+			KEY_SPACE:
+				alternar_pausa()
+			KEY_C:
+				for c in grupo:
+					c.alternar_agachado()
+			KEY_T:
+				dar_sena()
+			KEY_B:
+				pedir_campanas()
+			KEY_F1:
+				hud.mostrar_ayuda()
+			KEY_F5:
+				guardar_partida()
+			KEY_F:
+				usar_habilidad(claves.get("F", ""))
+			KEY_G:
+				usar_habilidad(claves.get("G", ""))
+			KEY_H:
+				usar_habilidad(claves.get("H", ""))
+			KEY_X:
+				usar_habilidad(claves.get("X", ""))
+			KEY_V:
+				usar_habilidad(claves.get("V", ""))
+			KEY_Z:
+				usar_habilidad(claves.get("Z", ""))
+			KEY_R:
+				usar_habilidad("revisar")
+			KEY_J:
+				usar_habilidad("ginebra")
+			KEY_K:
+				usar_habilidad("tabaco")
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton:
+		var b := e as InputEventMouseButton
+		if b.pressed and fase == "intro":
+			_saltar = true
+			return
+		if not empezado or terminado or hud.menu.visible:
+			return
+		if b.button_index == MOUSE_BUTTON_LEFT:
+			if b.pressed:
+				_arrastre_desde = b.position
+				_arrastrando = true
+			elif _arrastrando:
+				_arrastrando = false
+				hud.caja_seleccion(Rect2())
+				if b.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
+					_seleccion_por_caja(Rect2(_arrastre_desde, b.position - _arrastre_desde).abs())
+				else:
+					_clic(b.position)
+		elif b.button_index == MOUSE_BUTTON_RIGHT and b.pressed:
+			if modo.is_empty():
+				for c in grupo:
+					c.cancelar_accion()
+					_quitar_plan(c)
+			modo = ""
+	elif e is InputEventMouseMotion:
+		var m := e as InputEventMouseMotion
+		if _arrastrando and m.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
+			hud.caja_seleccion(Rect2(_arrastre_desde, m.position - _arrastre_desde).abs())
+		guardia_hover = _guardia_en(m.position)
+
+
+func _seleccion_por_caja(r: Rect2) -> void:
+	var dentro: Array[Comando] = []
+	for c in comandos:
+		if c.capa() == Mision.Capa.SUBSUELO and not vista_sub:
+			continue
+		if r.has_point(camara.a_pantalla(c.global_position + Vector3(0, 0.9, 0))):
+			dentro.append(c)
+	if dentro.is_empty():
+		return
+	seleccionar(dentro[0])
+	for i in range(1, dentro.size()):
+		seleccionar(dentro[i], true)
+	seleccionado = dentro[0]
+	hud.refrescar_habilidades(seleccionado)
+
+
+func _comando_en(pos: Vector2) -> Comando:
+	for c in comandos:
+		if c.capa() == Mision.Capa.SUBSUELO and not vista_sub:
+			continue
+		if camara.a_pantalla(c.global_position + Vector3(0, 0.9, 0)).distance_to(pos) < 38.0:
+			return c
+	return null
+
+
+func _guardia_en(pos: Vector2) -> Guardia:
+	var mejor: Guardia = null
+	var dist := 40.0
+	for g in guardias:
+		if g.escondido_en.x >= 0 or vista_sub:
+			continue
+		var alto := 0.4 if g.neutralizado() else 1.0
+		var d := camara.a_pantalla(g.global_position + Vector3(0, alto, 0)).distance_to(pos)
+		if d < dist:
+			dist = d
+			mejor = g
+	return mejor
+
+
+## Qué haría el comando elegido con un clic sobre ese soldado.
+func accion_sobre(g: Guardia) -> String:
+	if seleccionado == null or g == null:
+		return ""
+	if seleccionado.perfil == "pocero":
+		if g.activo():
+			return "golpear"
+		return "soltar" if seleccionado.cargando else ("cargar" if g.cargado_por == null else "")
+	if not g.activo() and g.estado == Guardia.Estado.INCONSCIENTE and g.cargado_por == null:
+		return "atar"
+	return ""
+
+
+func _clic(pos: Vector2) -> void:
+	var planear := Input.is_key_pressed(KEY_SHIFT)
+	if modo.is_empty():
+		var c := _comando_en(pos)
+		if c:
+			seleccionar(c, Input.is_key_pressed(KEY_CTRL))
+			return
+	var g := _guardia_en(pos)
+	if g and modo in ["", "golpear", "atar", "cargar", "revisar"]:
+		var que := modo if not modo.is_empty() else accion_sobre(g)
+		modo = ""
+		if que in ["golpear", "atar", "cargar", "revisar"]:
+			var err := _ordenar(seleccionado, que, g, planear)
+			if not err.is_empty():
+				hud.aviso(err)
+			return
+		if que == "soltar":
+			seleccionado.soltar()
+			return
+	if modo in ["golpear", "atar", "cargar", "revisar"]:
+		modo = ""
+		hud.aviso("Ahí no hay ningún soldado.", 2.0)
+		return
+	var celda: Variant = celda_en(pos)
+	if celda == null:
+		return
+	var cel: Vector3i = celda
+	match modo:
+		"cavar":
+			modo = ""
+			var err := _ordenar(seleccionado, "cavar", Vector2i(cel.x, cel.y), planear)
+			if not err.is_empty():
+				hud.aviso(err)
+			elif not _consejos.has("cavar") and not planear:
+				sonido.voz("b_cavar", "bautista")
+				_consejo("cavar", "Cada golpe de pala se oye (anillos). Si un soldado viene a ver, pará con clic derecho. Con campanas, el ruido se tapa.", 6.0)
+		"piedra":
+			modo = ""
+			var err := _ordenar(seleccionado, "piedra", Mision.celda_a_mundo(cel), planear)
+			if not err.is_empty():
+				hud.aviso(err)
+		"ginebra", "tabaco":
+			var tipo := modo
+			modo = ""
+			var err := _ordenar(seleccionado, "senuelo", [tipo, Mision.celda_a_mundo(cel)], planear)
+			if not err.is_empty():
+				hud.aviso(err)
+		_:
+			var ahora := Time.get_ticks_msec() / 1000.0
+			var doble := ahora - _ultimo_clic < 0.32
+			_ultimo_clic = ahora
+			var destinos := _destinos_grupo(cel)
+			var alguno := false
+			for i in grupo.size():
+				var err := _ordenar(grupo[i], "ir", [destinos[mini(i, destinos.size() - 1)], doble], planear)
+				alguno = alguno or err.is_empty()
+			if alguno and not planear:
+				confirmar(seleccionado)
+				efectos.anillo(Mision.celda_a_mundo(cel) + Vector3(0, 0.02, 0), 0.45, Color(1.0, 0.85, 0.35))
+			elif not alguno:
+				hud.aviso("%s no puede llegar ahí." % seleccionado.nombre, 2.0)
+
+
+## Celdas distintas para cada integrante del grupo (no se amontonan en la misma).
+func _destinos_grupo(cel: Vector3i) -> Array[Vector3i]:
+	var r: Array[Vector3i] = [cel]
+	for d in [Vector3i(1, 0, 0), Vector3i(0, 1, 0), Vector3i(-1, 0, 0), Vector3i(0, -1, 0), Vector3i(1, 1, 0), Vector3i(-1, -1, 0)]:
+		if r.size() >= grupo.size():
+			break
+		var n: Vector3i = cel + d
+		if nav.transitable_para(grupo[mini(r.size(), grupo.size() - 1)].perfil, n):
+			r.append(n)
+	return r
+
+
+## Celda bajo el cursor según la vista: subsuelo, o azotea si hay techo, o calle.
+func celda_en(pos: Vector2) -> Variant:
+	var r := camara.rayo(pos)
+	var o: Vector3 = r[0]
+	var d: Vector3 = r[1]
+	if absf(d.y) < 0.001:
+		return null
+	if vista_sub:
+		return _plano(o, d, Mision.ALTURA[Mision.Capa.SUBSUELO], Mision.Capa.SUBSUELO)
+	var arriba: Variant = _plano(o, d, Mision.ALTURA[Mision.Capa.AZOTEA], Mision.Capa.AZOTEA)
+	if arriba != null and mision.az(arriba.x, arriba.y) in "=R":
+		return arriba
+	return _plano(o, d, 0.0, Mision.Capa.SUPERFICIE)
+
+
+func _plano(o: Vector3, d: Vector3, y: float, capa: int) -> Variant:
+	var t := (y - o.y) / d.y
+	var p := o + d * t
+	var c := Vector3i(floori(p.x), floori(p.z), capa)
+	return c if mision.dentro(c.x, c.y) else null
+
+
+# ------------------------------------------------------------------ eventos del mundo
+func emitir_ruido(pos: Vector3, radio: float, tipo: String, subterraneo: bool) -> void:
+	var r := radio
+	var color: Color = COLORES_RUIDO.get(tipo, Color.WHITE)
+	if campanas > 0.0 and tipo in ["cavar", "plantar", "golpe"]:
+		r *= TAPA_CAMPANAS
+		color = color.lerp(Color(1, 0.95, 0.7), 0.5)
+	if tipo in ["cavar", "plantar", "golpe", "silbido", "piedra"]:
+		r *= dif("oido")
+	efectos.anillo(pos, r, color)
+	if subterraneo:
+		_ruidos_sub.append([pos, 0.6])
+	for g in guardias:
+		if Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= r:
+			g.oir(pos, tipo)
+
+
+func ruidos_subterraneos_activos() -> Array:
+	var r: Array = []
+	for n in _ruidos_sub:
+		r.append(n[0])
+	return r
+
+
+func registrar_oido(_g: Guardia) -> void:
+	veces_oido += 1
+	if _t_aviso_oido <= 0.0:
+		hud.aviso("Un soldado oyó algo y viene a ver. ¡Quietos!", 2.5)
+		_t_aviso_oido = 4.0
+	if _t_voz_aviso <= 0.0:
+		_t_voz_aviso = 14.0
+		var b := comandos[0]
+		if b.accion == "cavar":
+			sonido.voz("n_aviso", "benito", null, true)
+		elif b.capa() == Mision.Capa.SUBSUELO:
+			sonido.voz("b_quieto", "bautista", null, true)
+
+
+func lanzar_piedra(desde: Vector3, hasta: Vector3) -> void:
+	efectos.piedra(desde, hasta, _piedra_cayo.bind(hasta))
+
+
+## Un señuelo vuela en arco corto y cae casi sin ruido.
+func lanzar_senuelo(tipo: String, desde: Vector3, hasta: Vector3) -> void:
+	efectos.piedra(desde, hasta, _senuelo_cayo.bind(tipo, hasta))
+
+
+func _senuelo_cayo(tipo: String, donde: Vector3) -> void:
+	sonido.efecto("piedra", donde, -16.0, 0.2)
+	poner_senuelo(tipo, donde)
+
+
+func poner_senuelo(tipo: String, donde: Vector3) -> Dictionary:
+	var nodo := Node3D.new()
+	nodo.position = Vector3(donde.x, donde.y + 0.02, donde.z)
+	var mi := MeshInstance3D.new()
+	if tipo == "ginebra":
+		# botella cuadrada de ginebra holandesa, verde oscuro, tirada en el barro
+		var caja := BoxMesh.new()
+		caja.size = Vector3(0.1, 0.1, 0.26)
+		mi.mesh = caja
+		mi.position = Vector3(0, 0.05, 0)
+		mi.rotation_degrees.y = 30.0
+		mi.material_override = Estilo.material_acuarela(Color(0.16, 0.34, 0.2), false, false, 0.25)
+	else:
+		# paquete de tabaco en papel atado con hilo
+		var caja := BoxMesh.new()
+		caja.size = Vector3(0.18, 0.06, 0.12)
+		mi.mesh = caja
+		mi.position = Vector3(0, 0.03, 0)
+		mi.material_override = Estilo.material_acuarela(Color(0.62, 0.47, 0.28), false, false, 0.25)
+	nodo.add_child(mi)
+	var l := Label3D.new()
+	l.text = tipo
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0016
+	l.font_size = 24
+	l.outline_size = 8
+	l.modulate = Color(0.75, 0.9, 1.0, 0.85)
+	l.outline_modulate = Color(0.05, 0.06, 0.1)
+	l.position = Vector3(0, 0.55, 0)
+	nodo.add_child(l)
+	add_child(nodo)
+	var s := {"tipo": tipo, "pos": nodo.position, "nodo": nodo, "reservado": null, "tomado": false}
+	senuelos.append(s)
+	stats.senuelos += 1
+	return s
+
+
+## Un soldado levanta el señuelo: desaparece del piso.
+func tomar_senuelo(s: Dictionary) -> void:
+	s.tomado = true
+	if is_instance_valid(s.nodo):
+		s.nodo.queue_free()
+	senuelos.erase(s)
+
+
+## Bautista o Benito leyó la orden de guardia del oficial: quedan a la vista todas las rondas.
+func leer_orden() -> void:
+	if orden_leida:
+		return
+	orden_leida = true
+	sonido.efecto("papel", null, -2.0)
+	hud.aviso("La orden de guardia del oficial: horarios y recorridos de cada soldado. Ahora ves todas las rondas.", 6.0)
+
+
+func _piedra_cayo(donde: Vector3) -> void:
+	sonido.efecto("piedra", donde, 2.0)
+	emitir_ruido(donde, Comando.RUIDO_PIEDRA, "piedra", false)
+
+
+func celda_cavada(c: Vector2i) -> void:
+	mision.cavar(c.x, c.y)
+	nav.abrir_subsuelo(c.x, c.y)
+	subsuelo.cavada(c)
+	if campanas > 0.0:
+		celdas_con_campanas += 1
+	if mision.es_objetivo(c.x, c.y) and not llego_objetivo:
+		llego_objetivo = true
+		sonido.voz("b_objetivo", "bautista")
+		hud.aviso("Bautista está debajo de la cuadra. Que se pare en la zona roja y coloque la pólvora (G).", 5.0)
+
+
+func plantar_carga(pos: Vector3) -> void:
+	carga_lista = true
+	pos_carga = pos
+	var barril := MeshInstance3D.new()
+	var cil := CylinderMesh.new()
+	cil.top_radius = 0.3
+	cil.bottom_radius = 0.3
+	cil.height = 0.8
+	barril.mesh = cil
+	barril.material_override = Estilo.material_acuarela(Color(0.5, 0.35, 0.2), false)
+	barril.position = pos + Vector3(0.3, 0.4, 0.3)
+	subsuelo.add_child(barril)
+	sonido.voz("b_polvora", "bautista")
+	hud.aviso("La pólvora está colocada. Ahora, los dos de vuelta a la casa alquilada.", 5.0)
+
+
+func _tocar_campanas() -> void:
+	campanas = DUR_CAMPANAS
+	t_campana = ENTRE_CAMPANAS
+	sonido.efecto("campanas", null, 0.0, 0.0)
+	if _primera_campana:
+		_primera_campana = false
+		sonido.voz("b_campanas", "bautista")
+		hud.aviso("¡Campanas de San Ignacio! Mientras suenan, el ruido de la pala casi no se oye.", 5.0)
+
+
+## Un soldado da la alarma. Solo se pierde si descubren la mina; si no, la ciudad se
+## complica: tambores, refuerzos desde la Ranchería y soldados que buscan y disparan.
+func alarma(g: Guardia, motivo: String) -> void:
+	if terminado:
+		return
+	if motivo == "mina":
+		perder("mina")
+		return
+	var donde: Vector3 = g.foco if g else Vector3(15, 0, 12)
+	var nueva := not alarma_activa
+	alarma_activa = true
+	t_alarma = DUR_ALARMA
+	if nueva:
+		stats.alarmas += 1
+		sonido.efecto("tambores", null, 2.0, 0.0)
+		sonido.musica("alarma", 0.6, -2.0)
+		camara.sacudir(0.25)
+		var textos := {
+			"visto": "¡ALARMA! Los vieron. Escóndanse o salgan de su vista: con la alarma, disparan.",
+			"cuerpo": "¡ALARMA! Encontraron a un soldado tirado. Escondé los cuerpos la próxima vez.",
+			"desperto": "¡ALARMA! Un soldado se despertó. A los desmayados hay que atarlos.",
+			"sereno": "¡ALARMA! El sereno dio el grito.",
+		}
+		hud.aviso(textos.get(motivo, "¡ALARMA!"), 5.0)
+		if refuerzos_llamados < dif("refuerzos"):
+			_llamar_refuerzos(donde)
+	# cada soldado despierto: si ve a alguien, le apunta; si está cerca, va a buscar
+	for gg in guardias:
+		if gg == g or not gg.activo() or gg.estado == Guardia.Estado.ALARMA:
+			continue
+		var blanco: Comando = null
+		for c in comandos:
+			if gg.ve_a(c, true):
+				blanco = c
+				break
+		if blanco:
+			gg.entrar_en_alarma(blanco, blanco.global_position)
+		elif gg.global_position.distance_to(donde) < 16.0 and gg.estado != Guardia.Estado.DISTRAIDO:
+			gg.entrar_en_alarma(null, donde)
+
+
+## Un soldado ve a un comando con la alarma dada: la alarma no se calma y el disfraz cae.
+func avistado(c: Comando) -> void:
+	if alarma_activa:
+		t_alarma = DUR_ALARMA
+	c.quemado = true
+
+
+func _llamar_refuerzos(donde: Vector3) -> void:
+	refuerzos_llamados += 1
+	var salidas := [Vector2i(17, 9), Vector2i(18, 9)]
+	var rondas := [
+		[{"celda": Vector2i(3, 12), "espera": 3.0}, {"celda": Vector2i(32, 12), "espera": 3.0}],
+		[{"celda": Vector2i(32, 13), "espera": 3.0}, {"celda": Vector2i(3, 13), "espera": 3.0}],
+	]
+	for i in 2:
+		var d := {"id": "r%d_%d" % [refuerzos_llamados, i], "capa": Mision.Capa.SUPERFICIE, "tipo": "patrulla",
+				"puntos": rondas[i], "refuerzo": true}
+		var g := _crear_guardia(d)
+		g.global_position = Mision.celda_a_mundo(Vector3i(salidas[i].x, salidas[i].y, Mision.Capa.SUPERFICIE))
+		g.entrar_en_alarma(null, donde)
+	hud.aviso("Salen dos soldados más del portón de la Ranchería.", 3.5)
+
+
+func herir(c: Comando, _g: Guardia) -> void:
+	if terminado or c.t_gracia > 0.0:
+		return
+	c.recibir_herida()
+	hud.herido(c)
+	camara.sacudir(0.35)
+	if c.heridas <= 0:
+		perder("capturado")
+
+
+func _calmar_alarma() -> void:
+	alarma_activa = false
+	for c in comandos:
+		c.quemado = false
+	sonido.musica("noche", 3.0, -3.0)
+	hud.aviso("La alarma se calmó. Pero quedaron más soldados en la calle.", 4.0)
+
+
+func perder(motivo: String) -> void:
+	if terminado:
+		return
+	terminado = true
+	victoria = false
+	fase = "fin"
+	sonido.parar_musica(1.0)
+	var texto := ""
+	var voz := "derrota"
+	if motivo == "mina":
+		texto = "Un soldado se paró justo encima del túnel mientras Bautista cavaba y oyó los golpes bajo sus pies. "
+		texto += "La conspiración de las minas quedó al descubierto.\n\n[i]Cuando un soldado viene a ver, Bautista tiene que dejar de cavar (clic derecho) hasta que se vaya. Mejor cavar con campanas.[/i]"
+	else:
+		voz = "capturado"
+		texto = "Los casacas rojas los rodearon. La casa alquilada queda expuesta, y con ella, el plan de las minas.\n\n"
+		texto += "[i]Con la alarma, salí de la línea de tiro: los muros cortan la vista, y un barril o una carreta te esconden. "
+		texto += "Agachados, solo los ven de cerca. Cuidado con los cuerpos tirados: atalos y escondelos.[/i]"
+	camara.sacudir(0.4)
+	sonido.efecto("tambores", null, 2.0, 0.0)
+	await _esperar_fijo(1.8)
+	sonido.voz(voz, "narrador")
+	hud.mostrar_fin(false, texto, {}, stats)
+
+
+var cursor_activo := true       # el video de demostración lo apaga (no hay mouse)
+var mouse_prueba := Vector2(-1, -1)   # las sondas visuales simulan el cursor acá
+var _ultima_tecla := 0
+var _t_tecla := 0
+## La lente bajo el mouse ocupa una porción fija de la pantalla (como en Commandos: Origins,
+## Project Zomboid o Xenonauts): con la cámara alejada abre más metros, con zoom abre menos.
+const LENTE_PANTALLA := 0.19      # radio de la lente, en fracción del alto visible
+const LENTE_MIN := 3.0
+const LENTE_MAX := 8.5
+
+
+func radio_lente() -> float:
+	return clampf(camara.tam * LENTE_PANTALLA, LENTE_MIN, LENTE_MAX)
+var _caja_hover := Rect2()
+var _t_hover := 0.0
+var _cajas_edificio := {}
+var _alt_corte := 100.0
+var _caja_actual := Rect2()
+
+
+## Caja (en metros) del edificio techado que contiene la celda, con sus muros; vacía si es afuera.
+func caja_edificio(c: Vector3i) -> Rect2:
+	if c.z != Mision.Capa.SUPERFICIE or not mision.techada(c.x, c.y) or mision.sup(c.x, c.y) in "#W":
+		return Rect2()
+	var clave := Vector2i(c.x, c.y)
+	if _cajas_edificio.has(clave):
+		return _cajas_edificio[clave]
+	var visto := {clave: true}
+	var pila: Array[Vector2i] = [clave]
+	var mn := clave
+	var mx := clave
+	while not pila.is_empty():
+		var a: Vector2i = pila.pop_back()
+		mn = Vector2i(mini(mn.x, a.x), mini(mn.y, a.y))
+		mx = Vector2i(maxi(mx.x, a.x), maxi(mx.y, a.y))
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var b: Vector2i = a + d
+			if visto.has(b) or not mision.dentro(b.x, b.y):
+				continue
+			if mision.techada(b.x, b.y) and not mision.sup(b.x, b.y) in "#WG" and mision.sup(b.x, b.y) != "D":
+				visto[b] = true
+				pila.append(b)
+	var r := Rect2(mn.x - 1.0, mn.y - 1.0, mx.x - mn.x + 3.0, mx.y - mn.y + 3.0)
+	for k in visto:
+		_cajas_edificio[k] = r
+	return r
+
+
+## Ojo de buey sobre cada comando y corte del edificio del seleccionado (Commandos 2/3).
+func _actualizar_cortes(delta: float) -> void:
+	var en_juego := fase == "juego" and not terminado
+	for i in 2:
+		var v := Vector4(0, -100, 0, 0)
+		if en_juego and i < comandos.size():
+			var c: Comando = comandos[i]
+			if not c.escondido() and c.heridas > 0 and c.capa() != Mision.Capa.SUBSUELO:
+				var p := c.global_position
+				v = Vector4(p.x, p.y, p.z, maxf(RADIO_OJO, camara.tam * 0.075) * (0.75 if c.tendido else 1.0))
+		RenderingServer.global_shader_parameter_set("corte_a" if i == 0 else "corte_b", v)
+	# bajo el cursor: ojo de buey en el piso y, si apunta a un edificio, se le bajan los muros
+	var cur := Vector4(0, -100, 0, 0)
+	var hover := Rect2()
+	if en_juego and not vista_sub and cursor_activo:
+		var mp := get_viewport().get_mouse_position() if mouse_prueba.x < 0.0 else mouse_prueba
+		if get_viewport().get_visible_rect().has_point(mp) and mp.y < get_viewport().get_visible_rect().size.y - 130:
+			var p := camara.punto_en_piso(mp)
+			cur = Vector4(p.x, 0.0, p.z, radio_lente())
+			hover = caja_edificio(Vector3i(floori(p.x), floori(p.z), Mision.Capa.SUPERFICIE))
+	RenderingServer.global_shader_parameter_set("corte_c", cur)
+	if hover != _caja_hover:
+		_caja_hover = hover
+		_t_hover = 0.0
+	_t_hover += delta
+	var caja := Rect2()
+	if _caja_hover.size != Vector2.ZERO and _t_hover > 0.12:
+		caja = _caja_hover
+	elif en_juego:
+		var quien: Comando = seleccionado
+		if quien == null or caja_edificio(quien.celda()).size == Vector2.ZERO:
+			for c in comandos:
+				if caja_edificio(c.celda()).size != Vector2.ZERO:
+					quien = c
+					break
+		if quien:
+			caja = caja_edificio(quien.celda())
+	if caja.size != Vector2.ZERO:
+		if caja != _caja_actual:
+			_caja_actual = caja
+			_alt_corte = 4.6
+			RenderingServer.global_shader_parameter_set("corte_caja",
+					Vector4(caja.position.x, caja.position.y, caja.end.x, caja.end.y))
+		_alt_corte = move_toward(_alt_corte, ALTURA_CORTE, delta * 9.0)
+	elif _alt_corte < 50.0:
+		_alt_corte = move_toward(_alt_corte, 4.6, delta * 12.0)
+		if _alt_corte >= 4.6:
+			_alt_corte = 100.0
+			_caja_actual = Rect2()
+	RenderingServer.global_shader_parameter_set("corte_altura", _alt_corte)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_mecer_barcos(_t)
+	for i in _faroles.size():
+		if fase == "final":
+			break
+		_faroles[i].light_energy = 2.9 + sin(_t * 9.0 + i * 1.7) * 0.12 + sin(_t * 23.0 + i) * 0.08
+	for i in _antorchas.size():
+		var a: Array = _antorchas[i]
+		var f := sin(_t * 13.0 + i * 3.1) * 0.25 + sin(_t * 31.0 + i) * 0.15
+		(a[0] as OmniLight3D).light_energy = 2.0 + f
+		(a[1] as Node3D).scale = Vector3(1.0, 1.0 + f * 0.5, 1.0)
+	for i in _velas.size():
+		_velas[i].light_energy = 1.5 + sin(_t * 11.0 + i * 2.3) * 0.14 + sin(_t * 29.0 + i * 0.7) * 0.1
+	sonido.subsuelo = lerpf(sonido.subsuelo, 1.0 if vista_sub else 0.0, clampf(delta * 3.0, 0.0, 1.0))
+	if fase == "titulo":
+		camara.giro_objetivo += delta * 2.5
+	_actualizar_cortes(delta)
+	_dibujar_rutas()
+	if get_tree().paused or terminado or not empezado:
+		return
+	t_juego += delta
+	if alarma_activa:
+		t_alarma -= delta
+		if t_alarma <= 0.0:
+			_calmar_alarma()
+	for h in huellas.duplicate():
+		h.edad += delta
+		if h.edad > 30.0:
+			huellas.erase(h)
+	_t_aviso_oido -= delta
+	_t_confirmar -= delta
+	_t_voz_aviso -= delta
+	if campanas > 0.0:
+		campanas -= delta
+	else:
+		t_campana -= delta
+		if t_campana <= 0.0:
+			_tocar_campanas()
+	for n in _ruidos_sub.duplicate():
+		n[1] -= delta
+		if n[1] <= 0.0:
+			_ruidos_sub.erase(n)
+	if carga_lista:
+		var todos := true
+		for c in comandos:
+			if not mision.en_inicio(c.celda()):
+				todos = false
+		if todos:
+			_ganar()
+
+
+func _puntaje() -> Dictionary:
+	var estrellas := 3
+	if stats.alarmas > 0:
+		estrellas -= 1
+	if veces_oido > 3 or stats.heridas > 0 or t_juego > 480.0:
+		estrellas -= 1
+	estrellas = maxi(estrellas, 1)
+	var rangos := ["", "Vecino con agallas", "Pocero de ley", "Topo de Álzaga"]
+	var mencion := ""
+	if stats.noqueados == 0:
+		mencion = "Ni un chichón: nadie se enteró de nada"
+	elif stats.cuerpos_descubiertos == 0 and stats.alarmas == 0:
+		mencion = "Fantasmas del Buenos Aires ocupado"
+	return {"estrellas": estrellas, "rango": rangos[estrellas], "mencion": mencion,
+			"dificultad": DIFICULTADES[dificultad].nombre}
+
+
+func _ganar() -> void:
+	terminado = true
+	victoria = true
+	fase = "final"
+	var punt := _puntaje()
+	var texto := "[i]Tiempo: %d:%02d · Te oyeron %d %s · Cavaste %d metros al son de las campanas.[/i]\n\n" % [
+		int(t_juego) / 60, int(t_juego) % 60, veces_oido, "vez" if veces_oido == 1 else "veces", celdas_con_campanas]
+	if stats.noqueados > 0 or stats.alarmas > 0:
+		texto += "[i]Soldados noqueados: %d · atados: %d · cuerpos escondidos: %d · alarmas: %d · heridas: %d[/i]\n\n" % [
+			stats.noqueados, stats.atados, stats.cuerpos_escondidos, stats.alarmas, stats.heridas]
+	texto += "[b]Nota histórica.[/b] El plan de las minas existió: Felipe Sentenach y Gerardo Esteve y Llach, con fondos de Martín de Álzaga, "
+	texto += "cavaron túneles desde casas alquiladas hacia el Fuerte y la Ranchería. En la historia real nunca llegaron a encenderse: "
+	texto += "el 12 de agosto de 1806 la ciudad se recuperó peleando en la calle. Esta noche, el juego imagina qué habría pasado."
+	if OS.get_environment("RECONQUISTA_SIN_INTRO") == "1":
+		hud.mostrar_fin(true, texto, punt, stats)
+		return
+	poner_vista(false)
+	camara.bloqueada = true
+	hud.modo_cine(true)
+	sonido.parar_musica(2.0)
+	camara.plano(Vector3(12.5, 0, 13), 18.0, 45.0, 0.3)
+	var d := sonido.voz("final_1", "narrador")
+	await _esperar_fijo(d + 0.6)
+	hud.fundir(true, 1.2)
+	await _esperar_fijo(1.4)
+	_amanecer()
+	camara.plano(Vector3(13, 0, 10), 21.0, 70.0, 0.0)
+	hud.fundir(false, 1.8)
+	camara.plano(Vector3(13, 0, 9), 19.0, 55.0, 0.2)
+	d = sonido.voz("final_2", "narrador")
+	await _esperar_fijo(d * 0.55)
+	sonido.efecto("campanas", null, 0.0, 0.0)
+	await _esperar_fijo(d * 0.45 + 1.4)
+	sonido.efecto("explosion", null, 4.0, 0.0)
+	efectos.explosion(Vector3(12.5, Mision.ALTURA[Mision.Capa.AZOTEA], 8.8))
+	camara.sacudir(1.8)
+	await _esperar_fijo(0.6)
+	sonido.musica("victoria", 0.5, 0.0)
+	await _esperar_fijo(5.5)
+	hud.modo_cine(false)
+	hud.mostrar_fin(true, texto, punt, stats)
+
+
+## Cambia la noche por el alba del 12 de agosto.
+func _amanecer() -> void:
+	garua.emitting = false
+	var tw := create_tween().set_parallel()
+	tw.tween_property(_env, "background_color", Color(0.45, 0.38, 0.42), 2.0)
+	tw.tween_property(_env, "ambient_light_color", Color(0.78, 0.66, 0.62), 2.0)
+	tw.tween_property(_env, "ambient_light_energy", 0.62, 2.0)
+	tw.tween_property(_env, "fog_light_color", Color(0.75, 0.6, 0.55), 2.0)
+	tw.tween_property(_luna, "light_color", Color(1.0, 0.72, 0.5), 2.0)
+	tw.tween_property(_luna, "light_energy", 0.9, 2.0)
+	tw.tween_property(_luna, "rotation_degrees", Vector3(-22, -100, 0), 2.0)
+	for f in _faroles:
+		tw.tween_property(f, "light_energy", 0.4, 2.0)
+
+
+# ------------------------------------------------------------------ órdenes y la seña
+## Ejecuta una orden, o la deja preparada si se planea (Shift): con T, todas a la vez.
+func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> String:
+	if planear:
+		_quitar_plan(c)
+		plan[c] = {"tipo": tipo, "arg": arg, "marca": _marca_plan(c, tipo, arg)}
+		hud.aviso("Orden preparada para %s. Shift+orden para el otro; T da la seña y actúan juntos." % c.nombre, 3.5)
+		if plan.size() == 1 and not _consejos.has("sena"):
+			_consejos["sena"] = true
+			sonido.voz("n_sena", "benito")
+		return ""
+	match tipo:
+		"ir":
+			return "" if c.ordenar_ir(arg[0], arg[1]) else "%s no puede llegar ahí." % c.nombre
+		"cavar":
+			return c.ordenar_cavar(arg)
+		"piedra":
+			return c.tirar_piedra(arg)
+		"silbar":
+			return c.silbar()
+		"agua":
+			return c.ofrecer_agua()
+		"golpear":
+			return c.ordenar_golpear(arg)
+		"atar":
+			return c.ordenar_atar(arg)
+		"cargar":
+			return c.ordenar_cargar(arg)
+		"esconder":
+			return c.alternar_escondite()
+		"revisar":
+			return c.ordenar_revisar(arg)
+		"senuelo":
+			return c.dejar_senuelo(arg[0], arg[1])
+	return ""
+
+
+func dar_sena() -> void:
+	if plan.is_empty():
+		hud.aviso("No hay órdenes preparadas. Mantené Shift al dar una orden para prepararla.", 3.0)
+		return
+	var errores: Array[String] = []
+	for c in plan.keys():
+		var p: Dictionary = plan[c]
+		var err := _ordenar(c, p.tipo, p.arg)
+		if not err.is_empty():
+			errores.append(err)
+		_quitar_plan(c)
+	sonido.efecto("silbido", null, -10.0, 0.3)
+	hud.aviso("¡Ahora!" if errores.is_empty() else errores[0], 2.0)
+
+
+func _quitar_plan(c: Comando) -> void:
+	if plan.has(c):
+		var m: Node = plan[c].marca
+		if is_instance_valid(m):
+			m.queue_free()
+		plan.erase(c)
+
+
+func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
+	var donde := c.global_position
+	match tipo:
+		"ir":
+			donde = Mision.celda_a_mundo(arg[0])
+		"cavar":
+			donde = Mision.celda_a_mundo(Vector3i(arg.x, arg.y, Mision.Capa.SUBSUELO))
+		"piedra":
+			donde = arg
+		"senuelo":
+			donde = arg[1]
+		"golpear", "atar", "cargar", "revisar":
+			donde = (arg as Guardia).global_position
+	var l := Label3D.new()
+	var textos := {"ir": "ir", "cavar": "cavar", "piedra": "piedra", "silbar": "silbar", "agua": "agua",
+			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar"}
+	l.text = "%d · %s" % [comandos.find(c) + 1, arg[0] if tipo == "senuelo" else textos.get(tipo, tipo)]
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.002
+	l.font_size = 32
+	l.outline_size = 12
+	l.modulate = Color(0.55, 0.85, 1.0)
+	l.outline_modulate = Color(0.05, 0.08, 0.15)
+	l.position = donde + Vector3(0, 1.9, 0)
+	add_child(l)
+	var anillo := _anillo_seleccion()
+	anillo.visible = true
+	(anillo.material_override as StandardMaterial3D).albedo_color = Color(0.55, 0.85, 1.0)
+	anillo.position = Vector3(0, -1.85, 0)
+	l.add_child(anillo)
+	return l
+
+
+## Una vez por misión: el sacristán, que está en el plan, toca las campanas.
+func pedir_campanas() -> void:
+	if campana_pedida:
+		hud.aviso("El sacristán ya tocó una vez: no puede arriesgarse de nuevo.", 2.5)
+		return
+	if campanas > 0.0:
+		hud.aviso("Ya están sonando.", 1.5)
+		return
+	campana_pedida = true
+	var proxima := t_campana
+	_tocar_campanas()
+	t_campana = maxf(proxima, ENTRE_CAMPANAS * 0.6)
+	hud.aviso("¡El sacristán toca a deshora! Mientras suenan, el ruido se tapa.", 4.0)
+
+
+func _cuerpo_cerca(c: Comando, radio: float, solo_desmayados: bool) -> Guardia:
+	for g in guardias:
+		if g.activo() or g.cargado_por:
+			continue
+		if solo_desmayados and g.estado != Guardia.Estado.INCONSCIENTE:
+			continue
+		if g.global_position.distance_to(c.global_position) <= radio:
+			return g
+	return null
+
+
+# ------------------------------------------------------------------ escondites y huellas
+func escondite_libre(e: Vector2i) -> bool:
+	return escondites.has(e) and escondites[e] == null
+
+
+func ocupar_escondite(e: Vector2i, quien: Node) -> void:
+	escondites[e] = quien
+
+
+func liberar_escondite(e: Vector2i) -> void:
+	if escondites.has(e):
+		escondites[e] = null
+
+
+## Escondite libre pegado a la celda (en cruz o en diagonal).
+func escondite_libre_junto_a(c: Vector3i) -> Variant:
+	if c.z != Mision.Capa.SUPERFICIE:
+		return null
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var e := Vector2i(c.x + dx, c.y + dy)
+			if escondite_libre(e):
+				return e
+	return null
+
+
+func escondite_libre_cerca(c: Vector3i, radio: int) -> Variant:
+	var mejor: Variant = null
+	var dist := INF
+	for e in escondites:
+		if escondites[e] != null:
+			continue
+		var d := Vector2(e - Vector2i(c.x, c.y)).length()
+		if d <= radio and d < dist and celda_junto_a(e, c) != null:
+			dist = d
+			mejor = e
+	return mejor
+
+
+## La celda transitable pegada al escondite más cercana a `desde`.
+func celda_junto_a(e: Vector2i, desde: Vector3i) -> Variant:
+	var mejor: Variant = null
+	var dist := INF
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var n: Vector2i = e + d
+		if not mision.transitable(Mision.Capa.SUPERFICIE, n.x, n.y):
+			continue
+		var dd := Vector2(n - Vector2i(desde.x, desde.y)).length()
+		if dd < dist:
+			dist = dd
+			mejor = Vector3i(n.x, n.y, Mision.Capa.SUPERFICIE)
+	return mejor
+
+
+func dejar_huella(pos: Vector3, giro: float, honda: bool) -> void:
+	_id_huella += 1
+	efectos.huella(pos, giro, honda)
+	huellas.append({"id": _id_huella, "pos": Vector3(pos.x, 0.0, pos.z), "edad": 0.0, "hondas": honda})
+	if huellas.size() > 160:
+		huellas.pop_front()
+	if not _consejos.has("huellas"):
+		_consejo("huellas", "Con la garúa, el barro guarda las huellas. Si un soldado las ve, las sigue.", 5.0)
+
+
+# ------------------------------------------------------------------ marcas (Alt) y rutas
+func _preparar_marcas() -> void:
+	_marcas = Node3D.new()
+	_marcas.visible = false
+	add_child(_marcas)
+	for e in escondites:
+		_marca(Mision.celda_a_mundo(Vector3i(e.x, e.y, Mision.Capa.SUPERFICIE)) + Vector3(0, 1.3, 0), "escondite", Color(0.75, 0.95, 0.6))
+	for t in mision.trampillas:
+		_marca(Mision.celda_a_mundo(Vector3i(t.x, t.y, Mision.Capa.SUPERFICIE)) + Vector3(0, 0.9, 0), "trampilla al sótano", Color(1.0, 0.85, 0.5))
+	for esc in mision.escaleras:
+		var b: Vector2i = esc[0]
+		_marca(Mision.celda_a_mundo(Vector3i(b.x, b.y, Mision.Capa.SUPERFICIE)) + Vector3(0, 2.2, 0), "escalera a la azotea", Color(1.0, 0.85, 0.5))
+	_marca(Vector3(mision.zona_inicio.get_center().x, 2.6, mision.zona_inicio.get_center().y), "casa alquilada", Color(0.95, 0.95, 0.85))
+	_ruta_mat = StandardMaterial3D.new()
+	_ruta_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ruta_mat.vertex_color_use_as_albedo = true
+	_ruta_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ruta_mat.no_depth_test = true
+	_ruta_mi = MeshInstance3D.new()
+	_ruta_mi.mesh = _ruta_malla
+	_ruta_mi.material_override = _ruta_mat
+	_ruta_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ruta_mi)
+
+
+func _marca(p: Vector3, texto: String, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = texto
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0019
+	l.font_size = 28
+	l.outline_size = 10
+	l.modulate = color
+	l.outline_modulate = Color(0.06, 0.05, 0.04)
+	l.position = p
+	_marcas.add_child(l)
+
+
+## Recorrido de patrulla de un soldado (se calcula una vez).
+func camino_patrulla(g: Guardia) -> PackedVector3Array:
+	if _caminos_patrulla.has(g):
+		return _caminos_patrulla[g]
+	var puntos := PackedVector3Array()
+	if g.datos.tipo == "patrulla":
+		var ps: Array = g.datos.puntos
+		for i in ps.size():
+			var a: Vector2i = ps[i].celda
+			var b: Vector2i = ps[(i + 1) % ps.size()].celda
+			puntos.append_array(nav.camino(g.perfil, Vector3i(a.x, a.y, g.capa_guardia), Vector3i(b.x, b.y, g.capa_guardia)))
+	_caminos_patrulla[g] = puntos
+	return puntos
+
+
+## Líneas: camino del comando elegido, ruta del soldado bajo el mouse (o de todos con Alt).
+func _dibujar_rutas() -> void:
+	if _ruta_malla == null:
+		return
+	_ruta_malla.clear_surfaces()
+	if not empezado or terminado:
+		return
+	var lineas: Array = []
+	for c in grupo:
+		if c.moviendose():
+			var pts := PackedVector3Array([c.global_position])
+			pts.append_array(c.camino_actual)
+			lineas.append([pts, Color(1.0, 0.85, 0.35, 0.8)])
+	var a_mostrar: Array = []
+	if mostrar_todo or orden_leida:
+		a_mostrar = guardias.duplicate()
+	elif guardia_hover:
+		a_mostrar = [guardia_hover]
+	for g in a_mostrar:
+		if not g.activo():
+			continue
+		var ruta := camino_patrulla(g)
+		if ruta.size() > 1:
+			var col := Color(0.7, 0.6, 1.0, 0.7) if g.oficial else Color(0.95, 0.45, 0.35, 0.7)
+			lineas.append([ruta, col])
+	if lineas.is_empty():
+		return
+	_ruta_malla.surface_begin(Mesh.PRIMITIVE_LINES)
+	for l in lineas:
+		var pts: PackedVector3Array = l[0]
+		for i in pts.size() - 1:
+			var a := pts[i] + Vector3(0, 0.12, 0)
+			var b := pts[i + 1] + Vector3(0, 0.12, 0)
+			# punteado: segmentos cortos
+			var largo := a.distance_to(b)
+			var n := maxi(1, int(largo / 0.35))
+			for k in n:
+				if k % 2 == 1:
+					continue
+				_ruta_malla.surface_set_color(l[1])
+				_ruta_malla.surface_add_vertex(a.lerp(b, float(k) / n))
+				_ruta_malla.surface_set_color(l[1])
+				_ruta_malla.surface_add_vertex(a.lerp(b, minf(1.0, float(k + 1) / n)))
+	_ruta_malla.surface_end()
+
+
+# ------------------------------------------------------------------ guardar y cargar
+func guardar_partida() -> void:
+	if terminado or fase != "juego":
+		return
+	stats.guardados += 1
+	var cavadas: Array = []
+	for y in mision.alto:
+		for x in mision.ancho:
+			if mision.sub(x, y) == "_":
+				cavadas.append([x, y])
+	var d := {
+		"version": 1, "dificultad": dificultad, "t_juego": t_juego, "campanas": campanas, "t_campana": t_campana,
+		"campana_pedida": campana_pedida, "veces_oido": veces_oido, "llego_objetivo": llego_objetivo,
+		"carga_lista": carga_lista, "pos_carga": [pos_carga.x, pos_carga.y, pos_carga.z], "celdas_con_campanas": celdas_con_campanas, "stats": stats,
+		"refuerzos": refuerzos_llamados, "alarma": alarma_activa, "t_alarma": t_alarma, "cavadas": cavadas,
+		"comandos": comandos.map(func(c): return c.estado_guardado()),
+		"guardias": guardias.map(func(g): return g.estado_guardado()),
+		"cargando": comandos.map(func(c): return c.cargando.id if c.cargando else ""),
+		"consejos": _consejos.keys(),
+		"orden_leida": orden_leida,
+		"senuelos": senuelos.map(func(x): return [x.tipo, x.pos.x, x.pos.y, x.pos.z]),
+	}
+	var f := FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(d))
+		f.close()
+	sonido.efecto("papel", null, -2.0)
+	hud.aviso("Partida guardada (F9 para volver a este momento).", 2.5)
+
+
+func cargar_partida() -> void:
+	if not FileAccess.file_exists(RUTA_GUARDADO):
+		hud.aviso("No hay ninguna partida guardada (F5 guarda).", 2.5)
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(RUTA_GUARDADO))
+	if typeof(d) != TYPE_DICTIONARY:
+		hud.aviso("La partida guardada está dañada.", 2.5)
+		return
+	_pendiente = d
+	dificultad = int(d.get("dificultad", dificultad))
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _aplicar_guardado(d: Dictionary) -> void:
+	hud.ocultar_titulo()
+	fase = "juego"
+	t_juego = d.t_juego
+	llego_objetivo = true
+	campanas = 0.0
+	for xy in d.cavadas:
+		celda_cavada(Vector2i(int(xy[0]), int(xy[1])))
+	llego_objetivo = d.llego_objetivo
+	campanas = d.campanas
+	t_campana = d.t_campana
+	campana_pedida = d.campana_pedida
+	veces_oido = int(d.veces_oido)
+	celdas_con_campanas = int(d.celdas_con_campanas)
+	for k in d.stats:
+		stats[k] = int(d.stats[k])
+	for k in d.get("consejos", []):
+		_consejos[k] = true
+	orden_leida = d.get("orden_leida", false)
+	for sv in d.get("senuelos", []):
+		poner_senuelo(String(sv[0]), Vector3(sv[1], sv[2], sv[3]))
+	_consejos["cavar"] = true
+	# refuerzos que ya habían salido
+	var n_ref := int(d.refuerzos)
+	for e in d.guardias:
+		if String(e.id).begins_with("r") and String(e.id).contains("_"):
+			var partes := String(e.id).substr(1).split("_")
+			var i := int(partes[1])
+			var rondas := [
+				[{"celda": Vector2i(3, 12), "espera": 3.0}, {"celda": Vector2i(32, 12), "espera": 3.0}],
+				[{"celda": Vector2i(32, 13), "espera": 3.0}, {"celda": Vector2i(3, 13), "espera": 3.0}],
+			]
+			_crear_guardia({"id": e.id, "capa": Mision.Capa.SUPERFICIE, "tipo": "patrulla", "puntos": rondas[i], "refuerzo": true})
+	refuerzos_llamados = n_ref
+	for e in d.guardias:
+		for g in guardias:
+			if g.id == e.id:
+				g.restaurar(e)
+				if g.escondido_en.x >= 0:
+					ocupar_escondite(g.escondido_en, g)
+	for i in comandos.size():
+		comandos[i].restaurar(d.comandos[i])
+		var cid: String = d.cargando[i]
+		if not cid.is_empty():
+			for g in guardias:
+				if g.id == cid:
+					comandos[i].cargando = g
+					g.cargado_por = comandos[i]
+	if d.carga_lista:
+		var pc: Array = d.get("pos_carga", [12.5, -3.0, 9.5])
+		plantar_carga(Vector3(pc[0], pc[1], pc[2]))
+		sonido.callar()
+	alarma_activa = d.alarma
+	t_alarma = d.t_alarma
+	_consejos["inicio"] = true
+	empezado = false
+	_empezar()
+	if alarma_activa:
+		sonido.musica("alarma", 0.5, -2.0)
+	sonido.callar()
+	seleccionar(comandos[0])
+	camara.centrar_en(comandos[0].global_position)
+	hud.aviso("Partida cargada.", 2.0)

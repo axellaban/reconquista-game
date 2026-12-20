@@ -1,0 +1,130 @@
+# Reconquista · prototipo "Las minas"
+
+Sigilo táctico en el Buenos Aires de 1806. Bautista (el Pocero) cava desde el sótano
+de una casa alquilada hasta debajo de la cuadra de la Ranchería y coloca la pólvora;
+Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hecho con
+**Godot 4.7**, **Blender 5.3** y audio generado con **ElevenLabs**.
+
+## Qué hay en esta versión
+- **Flujo completo**: título → intro narrada (5 planos) → briefing → misión → final
+  cinemático (alba del 12 de agosto, campanas y voladura) → puntaje con estrellas y nota histórica.
+- **Sigilo sistémico**: las campanas de la iglesia tapan el ruido de la pala (cada 38 s,
+  durante 8 s); el sereno recorre la calle con su farol y canta la hora; un perro duerme en
+  el patio vecino y ladra si te acercás; Benito, vestido de aguatero, es invisible para los
+  soldados si camina tranquilo por la calle y puede ofrecerles agua (H) para entretenerlos.
+- **Táctica a lo Commandos, sin muertes**: Bautista noquea (X) y carga cuerpos (V); Benito
+  ata (X). Los cuerpos se esconden en barriles y carretas, y los comandos también (Z). Un
+  soldado que ve a un compañero tirado da la alarma; uno noqueado que nadie ató se despierta.
+  **Alarma escalonada**: tambores, música de alarma, dos refuerzos por vez desde el portón de
+  la Ranchería, búsqueda por las calles y mosquetes que apuntan (línea roja) y disparan.
+  Cada comando aguanta heridas (corazones) con unos segundos de gracia entre una y otra: la
+  misión solo se pierde si descubren la mina o si los atrapan.
+- **La seña**: Shift + cualquier orden la deja preparada (marca azul en el mundo); T da la seña
+  y todos actúan a la vez. Selección por caja y con Ctrl, camino y destino dibujados.
+- **Información**: pasar el ratón sobre un soldado muestra su ronda y su estado (y qué
+  acción hace el clic); Alt muestra escondites, trampillas, escaleras y todas las rondas;
+  flechas en el borde avisan de soldados que sospechan o buscan fuera de cámara;
+  "¡LO VEN!" parpadea en el retrato de quien está siendo visto.
+- **El oficial**: patrulla la calle principal, no se deja engañar por el disfraz de aguatero ni
+  acepta agua. **Huellas**: con la garúa, el barro guarda las pisadas y los soldados las siguen.
+  La casa alquilada es el refugio: los soldados no entran y lo que pasa adentro no se ve.
+- **Campanas a pedido** (B, una vez por misión), **guardado rápido** (F5/F9 y desde el menú),
+  **tres dificultades** (visión, oído, heridas, tiempo de desmayo, puntería y refuerzos) y
+  pantalla final con estadísticas y menciones.
+- **Sonido**: 28 efectos, 82 líneas de voz (narrador, protagonistas, sereno y soldados
+  ingleses en inglés con subtítulos), 4 temas musicales (incluida la de alarma); audio 3D posicional, ambiente que
+  cambia al bajar al túnel y filtro de "tierra" en el subsuelo.
+- **Imagen**: acuarela con texturas procedurales (revoque, ladrillo, baldosa, barro con
+  charcos y gotas de garúa, madera, piedra), borde de tinta, niebla, glow en faroles y
+  ventanas encendidas, humo de chimeneas, bandera británica de 1801 ondeando, utilería de
+  cuartel y patios, y ciudad de fondo con iglesia y campanario.
+- **El Río de la Plata a pocas cuadras**: agua barrosa "color de león" con camino de luna y
+  espuma contra la tosca; la flota británica fondeada lejos de la costa (fragatas y bergantines
+  con faroles de popa reflejados) y botes; la barranca, la Alameda con sus árboles, bancos y
+  faroles, el Fuerte con bastiones, garitas y cañones, carretas de ruedas enormes con bueyes
+  metidas en el agua y lavanderas sobre la tosca.
+- **Interiores y tejados**: casas de cal ocre, rosa, celeste y blanca con postigos verdes;
+  camas, mesas con mate y vela, baúles, aparadores, literas y armeros en la cuadra, mostrador
+  de pulpería con botellas y barriles; techos de teja española; velas que titilan adentro.
+- **Morral, bolsillos y señuelos**: cada comando lleva un morral (Bautista tabaco negro, Benito
+  un frasco de ginebra). R revisa los bolsillos de un soldado desmayado o atado (tabaco, ginebra;
+  el oficial lleva la **orden de guardia**, y leerla deja a la vista todas las rondas). J/K deja
+  o tira a pocos metros ginebra o tabaco: el primer soldado que lo ve va a buscarlo; con el tabaco
+  se queda fumando sin ver ni oír, con la ginebra queda borracho (ve a la mitad, oye poco, camina
+  lento). El oficial no cae en vicios.
+- **Movimiento realista**: aceleración y frenado, caminos suavizados, tres posturas (de pie,
+  agachado, cuerpo a tierra: casi invisible pero lentísimo) y animación al ritmo de la velocidad.
+
+## Jugar
+- Abrí el proyecto con Godot 4.7 (renderer Compatibility) y apretá F5.
+- Controles: clic elige y mueve (doble clic corre) · arrastrar elige a los dos · Ctrl+clic suma ·
+  clic sobre un soldado: golpear, atar o cargar · clic derecho cancela · 1/2 personaje ·
+  Tab subsuelo · **Bautista**: F cavar, G pólvora, X golpear, V cargar/soltar,
+  Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · Shift+orden
+  prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
+  Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
+- Cámara como en Commandos 2/3: rueda acerca hacia el mouse · Q/E gira 90° · Alt+rueda gira suave ·
+  Shift+rueda o RePág/AvPág inclina · Ctrl+botón del medio: giro libre de 360° e inclinación ·
+  botón del medio arrastra · Inicio vuelve a la vista normal · F3 sigue al elegido · doble 1/2 centra.
+- Visualización: con el mouse sobre una casa se le bajan los muros (corte con sección rayada);
+  "ojo de buey" que abre techos alrededor de los comandos y del cursor; siluetas de soldados
+  tapados (rojas), comandos (celestes) y sereno (ámbar) a través de los techos.
+
+## Un solo archivo manda: `misiones/las_minas.txt`
+El mapa (superficie, azotea, subsuelo y entidades) está escrito como texto legible.
+Blender construye el arte del nivel con ese archivo y Godot usa el mismo archivo para
+la lógica: cambiás una pared y se actualizan las dos cosas.
+
+## Reconstruir el arte con Blender
+```
+blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
+blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
+```
+La paleta vive en `blender/comun.py` (en sRGB, como se ve en pantalla).
+
+## Tests
+```
+godot --headless --path . --script res://tests/test_logica.gd
+RECONQUISTA_SIN_INTRO=1 PRUEBA=victoria godot --headless --path . --script res://tests/test_mision.gd
+RECONQUISTA_SIN_INTRO=1 PRUEBA=ruido    godot --headless --path . --script res://tests/test_mision.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_sistemas.gd
+RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
+CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
+CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd
+DEMO_RAPIDO=1 godot --headless --path . --script res://tests/demo.gd
+```
+`test_sistemas.gd` recorre noquear → atar → cargar → esconder, la seña, las huellas, el cuerpo
+descubierto (alarma sin derrota), heridas, guardar y cargar, y la captura (49 comprobaciones).
+`demo.gd` juega la partida completa, de la pantalla de título a la voladura (unos 2:05):
+emboscada al oficial en la puerta, lo atan dentro de la casa, Benito distrae al centinela,
+Bautista cava con las campanas y vuelven.
+Con el Movie Maker de Godot graba el video de gameplay sin cortes:
+```
+xvfb-run godot --path . --resolution 1280x720 --write-movie demo.avi --fixed-fps 30 --script res://tests/demo.gd
+ffmpeg -i demo.avi -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k demo.mp4
+```
+
+## Audio
+```
+ELEVENLABS_API_KEY=... python3 audio/generar_audio.py   # genera audio/crudo/*.mp3
+bash audio/procesar_audio.sh                            # normaliza a OGG en assets/audio/
+```
+`test_mision` juega la misión sola: "victoria" la gana, "ruido" comprueba que los guardias
+oyen la excavación y descubren la mina.
+
+## Export web
+```
+godot --headless --path . --export-release "Web" ../web/index.html
+python3 web/preparar_web.py ../web
+```
+`preparar_web.py` comprime el wasm y el pck (gzip y base64 en `.txt`) para que entren en
+el hosting de artifacts; la página los rearma en el navegador.
+
+## Estructura
+- `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil), geometria (línea de
+  visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
+  camara, hud, juego.
+- `shaders/` — acuarela (texturas procedurales, garúa, corte con tramado), cono, anillo de
+  ruido, papel (gradación nocturna y borde de tinta), bandera.
+- `audio/` — guion de voces y prompts de efectos/música, y el script de normalización.
+- `blender/` — generadores del nivel y de los personajes.

@@ -1,0 +1,221 @@
+class_name Mision
+extends RefCounted
+## Lee el archivo de misión (texto legible) y responde preguntas sobre el mapa.
+## Es la misma fuente que usa Blender para construir el arte del nivel.
+
+enum Capa { SUBSUELO = -1, SUPERFICIE = 0, AZOTEA = 1 }
+
+const ALTURA := {Capa.SUBSUELO: -3.0, Capa.SUPERFICIE: 0.0, Capa.AZOTEA: 4.02}
+const NOMBRES_CAPA := {"subsuelo": Capa.SUBSUELO, "superficie": Capa.SUPERFICIE, "azotea": Capa.AZOTEA}
+
+const SUP_TRANSITABLE := "._PDGT"
+const SUP_BLOQUEA_VISION := "#W"
+const SUP_COBERTURA_BAJA := "cbAkmualro"     # tapa a quien va agachado detrás (también los muebles)
+const SUP_MUEBLES := "kmualro"
+const SUP_TECHADA := "_TDG#Wkmualro"         # celdas con techo encima (nadie las ve desde arriba)
+
+var ancho := 0
+var alto := 0
+var superficie: PackedStringArray = []
+var azotea: PackedStringArray = []
+var subsuelo: Array = []              # Array de PackedByteArray editable (se cava)
+var comandos: Array = []              # [{id, x, y, capa}]
+var guardias: Array = []              # [{id, capa, tipo, puntos|centro, ...}]
+var escaleras: Array = []             # [[Vector2i base, Vector2i tope]]
+var trampillas: Array = []            # [Vector2i]
+var faroles: Array = []               # [Vector2i]
+var zona_inicio := Rect2i()
+var objetivo: Array = []              # celdas del subsuelo marcadas con !
+var perros: Array = []                # [Vector2i]
+var chimeneas: Array = []             # [Vector2i]
+var banderas: Array = []              # [Vector2i]
+var sereno: Array[Vector3i] = []      # recorrido del sereno
+
+
+static func cargar(ruta: String) -> Mision:
+	var m := Mision.new()
+	var texto := FileAccess.get_file_as_string(ruta)
+	if texto.is_empty():
+		push_error("No se pudo leer la misión: %s" % ruta)
+		return m
+	m._parsear(texto)
+	return m
+
+
+func _parsear(texto: String) -> void:
+	var seccion := ""
+	var crudo_sub: PackedStringArray = []
+	for linea_bruta in texto.split("\n"):
+		var linea := linea_bruta.strip_edges(false, true)
+		if linea.begins_with("[") and linea.ends_with("]"):
+			seccion = linea.substr(1, linea.length() - 2)
+			continue
+		if linea.strip_edges().is_empty() or seccion.is_empty():
+			continue
+		match seccion:
+			"superficie":
+				superficie.append(linea)
+			"azotea":
+				azotea.append(linea)
+			"subsuelo":
+				crudo_sub.append(linea)
+			"entidades":
+				if not linea.begins_with("#"):
+					_entidad(linea.split(" ", false))
+	alto = superficie.size()
+	ancho = superficie[0].length() if alto > 0 else 0
+	for y in crudo_sub.size():
+		var fila := crudo_sub[y].to_ascii_buffer()
+		subsuelo.append(fila)
+		for x in fila.size():
+			if fila[x] == 33:   # "!"
+				objetivo.append(Vector2i(x, y))
+	for y in alto:
+		for x in ancho:
+			if superficie[y][x] == "T":
+				trampillas.append(Vector2i(x, y))
+			elif superficie[y][x] == "L":
+				faroles.append(Vector2i(x, y))
+
+
+func _entidad(p: PackedStringArray) -> void:
+	match p[0]:
+		"comando":
+			comandos.append({"id": p[1], "x": int(p[2]), "y": int(p[3]), "capa": NOMBRES_CAPA[p[4]]})
+		"escalera":
+			escaleras.append([Vector2i(int(p[1]), int(p[2])), Vector2i(int(p[3]), int(p[4]))])
+		"perro":
+			perros.append(Vector2i(int(p[1]), int(p[2])))
+		"chimenea":
+			chimeneas.append(Vector2i(int(p[1]), int(p[2])))
+		"bandera":
+			banderas.append(Vector2i(int(p[1]), int(p[2])))
+		"sereno":
+			for i in range(1, p.size()):
+				var xy := p[i].split(",")
+				sereno.append(Vector3i(int(xy[0]), int(xy[1]), Capa.SUPERFICIE))
+		"inicio":
+			zona_inicio = Rect2i(int(p[1]), int(p[2]), int(p[3]) - int(p[1]) + 1, int(p[4]) - int(p[2]) + 1)
+		"guardia", "oficial":
+			var g := {"id": p[1], "capa": NOMBRES_CAPA[p[2]], "tipo": p[3], "oficial": p[0] == "oficial"}
+			if p[3] == "patrulla":
+				var puntos: Array = []
+				for i in range(4, p.size()):
+					var partes := p[i].split(":")
+					var xy := partes[0].split(",")
+					puntos.append({"celda": Vector2i(int(xy[0]), int(xy[1])),
+							"espera": float(partes[1]) if partes.size() > 1 else 0.0})
+				g["puntos"] = puntos
+			else:
+				var xy := p[4].split(",")
+				g["centro"] = Vector2i(int(xy[0]), int(xy[1]))
+				g["angulo"] = float(p[5])
+				g["barrido"] = float(p[6])
+			guardias.append(g)
+
+
+# ------------------------------------------------------------------ consultas
+func dentro(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < ancho and y < alto
+
+
+func sup(x: int, y: int) -> String:
+	return superficie[y][x] if dentro(x, y) else "#"
+
+
+func az(x: int, y: int) -> String:
+	return azotea[y][x] if dentro(x, y) else "~"
+
+
+func sub(x: int, y: int) -> String:
+	if not dentro(x, y):
+		return "#"
+	return char(subsuelo[y][x])
+
+
+func techada(x: int, y: int) -> bool:
+	return az(x, y) in "=R"
+
+
+func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
+	if not dentro(x, y):
+		return false
+	match capa:
+		Capa.SUPERFICIE:
+			# la casa alquilada es el refugio: los soldados no entran a las casas de los vecinos
+			if perfil.begins_with("guardia") and sup(x, y) != "." and zona_inicio.grow(1).has_point(Vector2i(x, y)):
+				return false
+			return sup(x, y) in SUP_TRANSITABLE
+		Capa.AZOTEA:
+			var c := az(x, y)
+			return c == "=" or (c == "R" and perfil.begins_with("guardia"))
+		Capa.SUBSUELO:
+			return sub(x, y) in "o_"
+	return false
+
+
+func bloquea_vision(capa: int, x: int, y: int) -> bool:
+	if not dentro(x, y):
+		return true
+	if capa == Capa.SUPERFICIE:
+		return sup(x, y) in SUP_BLOQUEA_VISION
+	return false
+
+
+## La calle pública: ahí un aguatero no llama la atención.
+func es_calle(x: int, y: int) -> bool:
+	return sup(x, y) in ".Lc" and not techada(x, y)
+
+
+## Barriles y carretas: ahí se esconde un comando o un cuerpo (uno por celda).
+func escondites() -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	for y in alto:
+		for x in ancho:
+			if sup(x, y) in "bc":
+				r.append(Vector2i(x, y))
+	return r
+
+
+func cobertura_baja(x: int, y: int) -> bool:
+	return sup(x, y) in SUP_COBERTURA_BAJA
+
+
+## Tiempo que lleva cavar una celda (0 = no se puede).
+func tiempo_cavar(x: int, y: int) -> float:
+	match sub(x, y):
+		"x", "!":
+			return 2.4
+		"#":
+			return 6.5
+	return 0.0
+
+
+func cavar(x: int, y: int) -> void:
+	var fila: PackedByteArray = subsuelo[y]
+	fila[x] = 95    # "_" = túnel cavado
+	subsuelo[y] = fila
+
+
+func es_objetivo(x: int, y: int) -> bool:
+	return Vector2i(x, y) in objetivo
+
+
+func en_inicio(c: Vector3i) -> bool:
+	var xy := Vector2i(c.x, c.y)
+	if c.z == Capa.SUBSUELO:
+		return sub(c.x, c.y) == "o"
+	return c.z == Capa.SUPERFICIE and zona_inicio.has_point(xy)
+
+
+static func celda_a_mundo(c: Vector3i) -> Vector3:
+	return Vector3(c.x + 0.5, ALTURA[c.z], c.y + 0.5)
+
+
+static func mundo_a_celda(p: Vector3) -> Vector3i:
+	var capa := Capa.SUPERFICIE
+	if p.y > 2.0:
+		capa = Capa.AZOTEA
+	elif p.y < -1.5:
+		capa = Capa.SUBSUELO
+	return Vector3i(floori(p.x), floori(p.z), capa)

@@ -1,0 +1,62 @@
+; Configuración del proyecto Godot. Se edita a mano o desde el editor.
+
+config_version=5
+
+[application]
+
+config/name="Reconquista - Las minas (prototipo)"
+config/description="Prototipo de la misión 3 de RECONQUISTA: táctica y sigilo en el Buenos Aires de 1806."
+run/main_scene="res://escenas/principal.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+limits/opengl/max_lights_per_object=16
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+
+[shader_globals]
+
+lluvia={
+"type": "float",
+"value": 1.0
+}
+
+corte_a={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}
+corte_b={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}
+corte_c={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}
+corte_caja={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+corte_altura={
+"type": "float",
+"value": 100.0
+}
+vista_subsuelo={
+"type": "float",
+"value": 0.0
+}

@@ -1,0 +1,116 @@
+# RECONQUISTA - Mision 3: Las minas (prototipo)
+# Cada celda = 1 metro. x crece hacia el este, y hacia el sur.
+# SUPERFICIE: . calle  # muro  W ventana  D puerta  G porton  _ interior  P patio
+#             A aljibe  b barriles  c carreta  L farol  T trampilla al sotano
+#             muebles (no se pasa, tapan agachado): k cama  m mesa  u baul  a aparador
+#             l litera  r armero  o mostrador de pulperia
+# AZOTEA:     = azotea transitable  R techo del cuartel (solo guardias)  ~ sin techo
+# SUBSUELO:   x tierra (se cava)  # cimiento de piedra (lento)  o sotano  ! bajo la cuadra (objetivo)
+
+[superficie]
+....############################....
+....#PPPPPPPPPPPPPPPPPPPPPPPPPP#....
+....#PbbPPPPPPPPPPPPPPPPPPPPPPP#....
+....WPPPPPPPPPPPPPPPAPPPPPPPPPPW..L.
+....#PPPPPPPPPPPPPPPPPPPPPPPPPP#....
+....#PPPPPPPbPPPPPPPPPPPPPPPbbP#....
+....#PPPPPPPPPPPPPPPPPPPPPPPPPP#....
+....#####D#######DD#######D#####....
+.L..Wll_____ll_______ll______llW....
+....#r________________________r#....
+....##WW##WW##W##GG##W##WW##WW##....
+.......L.....................L......
+..c.................................
+........................cc..........
+....................................
+##W#D#W###W#D##W###W#D##W####W#D#W##
+#kk____a#u______a#kk_____a#______aa#
+#_______#________#________#oooo____#
+#_______#__T_____#___mm___#________#
+#mm____u#mm____kk#_______u#______mm#
+####D#######D########D#########D####
+#PPPPPPP#PPPPPPPP#PPPPPPPP#PPPPPPPP#
+#PbbPPPP#PAPPPPPP#PPAPPPPP#PPPPPPPP#
+#PPPPPPP#PPPPPPPP#PPPPPPPP#PPPAPPPP#
+#PPPPPPP#PPPPPPPP#PPPPPPPP#PPPPPPPP#
+####################################
+
+[azotea]
+~~~~RRRRRRRRRRRRRRRRRRRRRRRRRRRR~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~R~~~~~~~~~~~~~~~~~~~~~~~~~~R~~~~
+~~~~RRRRRRRRRRRRRRRRRRRRRRRRRRRR~~~~
+~~~~RRRRRRRRRRRRRRRRRRRRRRRRRRRR~~~~
+~~~~RRRRRRRRRRRRRRRRRRRRRRRRRRRR~~~~
+~~~~RRRRRRRRRRRRRRRRRRRRRRRRRRRR~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+====================================
+====================================
+====================================
+====================================
+====================================
+====================================
+=~~~~~~~=~~~~~~~~=~~~~~~~~=~~~~~~~~=
+=~~~~~~~=~~~~~~~~=~~~~~~~~=~~~~~~~~=
+=~~~~~~~=~~~~~~~~=~~~~~~~~=~~~~~~~~=
+=~~~~~~~=~~~~~~~~=~~~~~~~~=~~~~~~~~=
+====================================
+
+[subsuelo]
+xxxx############################xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxxxxxxxxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxx!!!!xxxxxxxxxxxxxxxx#xxxx
+xxxx#xxxxxx!!!!xxxxxxxxxxxxxxxx#xxxx
+xxxx############################xxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxoooxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxoooxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxoooxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+[entidades]
+# tipo id x y capa ...
+comando bautista 11 17 superficie
+comando benito 13 18 superficie
+escalera 16 23 17 23
+escalera 25 22 26 22
+escalera 34 23 35 23
+inicio 9 16 16 19
+guardia g1 superficie patrulla 1,13:2 34,13:2
+guardia g2 superficie patrulla 2,1:2 2,11 33,11:1 33,1:2 33,11 2,11:1
+guardia g3 superficie centinela 17,11 72 40
+guardia g4 azotea centinela 27,9 135 70
+guardia g5 superficie patrulla 7,3 27,3 27,5 7,5
+# el oficial de ronda: a él no lo engaña el disfraz de aguatero
+oficial o1 superficie patrulla 30,14:6 5,14:6
+# vecindario: el perro del patio, el sereno que canta la hora, chimeneas y la bandera inglesa
+perro 19 23
+sereno 1,12 34,12
+chimenea 3 16
+chimenea 14 17
+chimenea 22 19
+chimenea 30 16
+bandera 15 4

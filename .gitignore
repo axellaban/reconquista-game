@@ -1,0 +1,9 @@
+# Godot: caché de importación (se regenera al abrir el proyecto)
+.godot/
+*.import.tmp
+# Salidas que se regeneran
+/web/
+*.zip
+# Videos: van a YouTube/Vimeo, no al repositorio
+*.mp4
+*.avi
