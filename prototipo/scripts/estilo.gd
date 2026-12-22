@@ -40,7 +40,7 @@ const COLOR_REAL := {
 	"piedra": Color(0.52, 0.48, 0.42), "tosca": Color(0.44, 0.39, 0.33), "madera": Color(0.36, 0.26, 0.18),
 	"madera_clara": Color(0.50, 0.36, 0.23), "verde_puerta": Color(0.18, 0.28, 0.23), "teja": Color(0.56, 0.32, 0.21),
 	"pasto": Color(0.30, 0.33, 0.19), "paja": Color(0.60, 0.50, 0.32), "terracota": Color(0.55, 0.33, 0.22),
-	"hojas": Color(0.30, 0.33, 0.24), "hojas_ombu": Color(0.27, 0.31, 0.22), "hojas_sauce": Color(0.34, 0.35, 0.24),
+	"hojas": Color(0.225, 0.235, 0.195), "hojas_ombu": Color(0.205, 0.225, 0.18), "hojas_sauce": Color(0.25, 0.25, 0.19),
 	"hojas_parra": Color(0.27, 0.31, 0.21), "hojas_malvon": Color(0.28, 0.31, 0.24), "pastito": Color(0.34, 0.34, 0.25),
 	"casaca": Color(0.44, 0.10, 0.08), "blanco": Color(0.64, 0.60, 0.52), "vivos": Color(0.62, 0.51, 0.33),
 	"capote": Color(0.24, 0.26, 0.32), "esclavina": Color(0.29, 0.31, 0.37), "azul": Color(0.25, 0.32, 0.42), "chaleco": Color(0.24, 0.28, 0.27),
@@ -48,6 +48,48 @@ const COLOR_REAL := {
 	"manta": Color(0.40, 0.41, 0.42), "gris": Color(0.45, 0.45, 0.46), "negro": Color(0.13, 0.12, 0.115), "cuero": Color(0.32, 0.21, 0.13),
 	"bronce": Color(0.68, 0.52, 0.24), "piel": Color(0.66, 0.46, 0.36), "piel_oscura": Color(0.34, 0.21, 0.145),
 }
+
+## Barcos, botes, carretas y bueyes: van con las UV de la malla (en metros) y la sombra pintada en los vértices.
+## material -> [color, textura, metros, relieve]
+const BARCO := {
+	"b_negro": [Color(0.075, 0.075, 0.082), "madera", 1.9, 0.7], "b_ocre": [Color(0.60, 0.43, 0.19), "madera", 1.9, 0.6],
+	"b_cubierta": [Color(0.47, 0.39, 0.29), "madera", 1.5, 1.0], "b_madera": [Color(0.30, 0.205, 0.13), "mueble", 0.9, 1.0],
+	"b_madera_clara": [Color(0.50, 0.375, 0.245), "mueble", 0.9, 1.0], "b_mastil": [Color(0.52, 0.385, 0.23), "mueble", 1.4, 0.8],
+	"b_vela": [Color(0.44, 0.40, 0.32), "tela", 0.6, 1.4], "b_lona": [Color(0.40, 0.385, 0.33), "tela", 0.5, 1.0],
+	"b_cabo": [Color(0.115, 0.095, 0.075), "", 1.0, 0.0], "b_cabo_claro": [Color(0.44, 0.35, 0.23), "lana", 0.12, 1.0],
+	"b_hierro": [Color(0.075, 0.075, 0.08), "cuero", 0.6, 0.5], "b_bronce": [Color(0.55, 0.40, 0.18), "cuero", 0.6, 0.3],
+	"b_rojo": [Color(0.36, 0.085, 0.06), "mueble", 0.9, 0.8], "b_hueco": [Color(0.015, 0.014, 0.014), "", 1.0, 0.0],
+	"b_paja": [Color(0.66, 0.53, 0.33), "paja", 0.9, 1.3], "b_cana": [Color(0.50, 0.42, 0.24), "", 1.0, 0.0],
+	"b_pelo": [Color(1.0, 1.0, 1.0), "lana", 0.5, 0.7], "b_pelo_liso": [Color(0.30, 0.20, 0.13), "lana", 0.3, 0.7],
+	"b_cuerno": [Color(0.62, 0.56, 0.44), "", 1.0, 0.0],
+}
+
+
+static func aplicar_barco(raiz: Node, sombras := true) -> void:
+	for mi: MeshInstance3D in raiz.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombras else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in mi.mesh.get_surface_count():
+			var nombre := mi.mesh.surface_get_material(i).resource_name
+			if nombre == "luz":
+				mi.set_surface_override_material(i, material_acuarela(Color(1.0, 0.72, 0.36), true, false, EMISIVOS["luz"], "luz", true))
+				continue
+			var b: Array = BARCO[nombre]
+			if not _cache.has(nombre):
+				var m := ShaderMaterial.new()
+				m.shader = SHADER_ACUARELA
+				m.set_shader_parameter("color", b[0])
+				m.set_shader_parameter("usar_color_vertice", true)
+				m.set_shader_parameter("doble_cara", true)
+				m.set_shader_parameter("sombra_pie", 0.0)
+				if b[1] != "":
+					m.set_shader_parameter("patron", 16)
+					m.set_shader_parameter("tex_color", _tex(b[1] + "_color"))
+					m.set_shader_parameter("tex_relieve", _tex(b[1] + "_relieve"))
+					m.set_shader_parameter("metros", b[2])
+					m.set_shader_parameter("relieve", b[3])
+				_cache[nombre] = m
+			mi.set_surface_override_material(i, _cache[nombre])
+
 
 const SHADER_SILUETA := preload("res://shaders/silueta.gdshader")
 static var _cache := {}

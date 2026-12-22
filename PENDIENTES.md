@@ -8,16 +8,13 @@ Texturas, piezas y follaje fotográficos · luz física con sombras · lluvia, r
 anatomía y caras reales, retratos nuevos · río barroso · muros cortados limpios · acecho, carro, pólvora y cañón ·
 el mouse ya no abre un círculo · exportación web comprimida (51 MB).
 
+Animaciones propias calculadas con cinemática inversa (marcha, recarga, pala, atar, cargar) · túnel, sótano y final rehechos ·
+flota con cubiertas, jarcia y velas aferradas · Fuerte con baluartes, troneras y garitas · carretas con bueyes, botes,
+barranca con cárcavas y río con oleaje.
+
 ## Falta, de mayor a menor impacto
-1. **Animaciones propias**: hoy son de una librería general; faltan marcha con mosquete al hombro, golpe, atar y cargar.
-2. **Rendimiento**: hasta ~2540 llamadas de dibujo en la vista general; medir en una placa real y agrupar mallas.
-3. **Barcos y carretas de la costa**: son las piezas más simples que quedan (velas, jarcias, toldo de cuero, bueyes).
-4. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.
-5. **Funciones**: caballos, bote en el río y tipos de misión nuevos (rescate, robo de documentos, defensa).
-6. **Segunda misión** para mostrar que el sistema escala.
-
-
-## Tanda del 22/12 (mañana)
-Hecho: túnel y sótano rehechos (malla propia con vetas, puntales, velas, cámara más cerca e inclinada, luna apagada bajo tierra);
-final con tres estallidos, boquete en la azotea, columna de humo y soldados que reaccionan; sin siluetas, conos ni consejos en las cinemáticas.
-Sigue faltando: animaciones propias (marcha con mosquete, pala, golpe, atar, cargar), fluidez medida con placa de video, barcos y carretas de la costa, caballos, bote y segunda misión.
+1. **Rendimiento**: medir en una placa de video real y, si hace falta, agrupar mallas (el entorno de trabajo no tiene placa).
+2. **Funciones**: caballos, bote en el río y tipos de misión nuevos (rescate, robo de documentos, defensa).
+3. **Segunda misión** para mostrar que el sistema escala.
+4. **Casas de fondo**: las que rodean la manzana tienen menos detalle que las del mapa jugable.
+5. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.

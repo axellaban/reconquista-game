@@ -42,6 +42,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;      // la normal es la de la copa, no la de la tarjeta
 	}
+	t.rgb = mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.62);      // de noche el verde se apaga
 	ALBEDO = color.rgb * t.rgb * 2.0 * mix(0.30, 1.25, tono);
 	ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.33))) * vec3(0.19, 0.22, 0.31), penumbra_nivel(pos_mundo) * 0.85);
 	ROUGHNESS = 0.6;

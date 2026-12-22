@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float lluvia;
+global uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 uniform vec3 hondo : source_color = vec3(0.215, 0.205, 0.175);
 uniform vec3 bajo : source_color = vec3(0.40, 0.335, 0.245);
 uniform vec3 cielo : source_color = vec3(0.15, 0.18, 0.25);
@@ -26,6 +27,15 @@ float olas(vec2 p, float t) {
 	return h;
 }
 
+// oleaje corto del río: crestas alargadas que corren con el viento
+float mar(vec2 p, float t) {
+	vec2 q = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p;
+	float h = texture(macro, q * vec2(0.075, 0.150) + vec2(0.0, t * 0.020)).r;
+	h += texture(macro, q * vec2(0.22, 0.50) + vec2(t * 0.012, t * 0.045)).g * 0.40;
+	h += texture(macro, p * vec2(0.86, 0.74) + vec2(-t * 0.05, t * 0.06)).b * 0.17;
+	return h;
+}
+
 void vertex() {
 	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -33,42 +43,43 @@ void vertex() {
 void fragment() {
 	float t = TIME;
 	vec2 p = pm.xz;
-	float e = 0.06;
-	float h0 = olas(p, t);
-	float hx = olas(p + vec2(e, 0.0), t);
-	float hz = olas(p + vec2(0.0, e), t);
-	vec3 nm = normalize(vec3(-(hx - h0) / e * 0.20, 1.0, -(hz - h0) / e * 0.20));
+	float e = 0.09;
+	float h0 = mar(p, t);
+	vec2 pend = vec2(mar(p + vec2(e, 0.0), t) - h0, mar(p + vec2(0.0, e), t) - h0) / e;
+	vec3 nm = normalize(vec3(-pend.x * 0.62, 1.0, -pend.y * 0.62));
 	// anillos de garúa
 	vec2 celda = floor(p / 0.9);
 	vec2 c0 = (celda + vec2(hash(celda), hash(celda + 3.1))) * 0.9;
 	float ft = fract(t * 0.9 + hash(celda + 7.0));
 	float r = length(p - c0);
-	float anillo = smoothstep(0.03, 0.0, abs(r - ft * 0.4)) * (1.0 - ft) * lluvia;
-	nm.xz += (p - c0) / max(r, 0.001) * anillo * 0.6;
+	float anillo = smoothstep(0.03, 0.0, abs(r - ft * 0.34)) * (1.0 - ft) * smoothstep(0.0, 0.25, ft) * lluvia;
+	vec3 ola = nm;
+	nm.xz += (p - c0) / max(r, 0.001) * anillo * 0.35;
 	nm = normalize(nm);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nm, 0.0)).xyz);
 	// color: más barroso cerca de la orilla, más oscuro mar adentro
 	float lejos = smoothstep(orilla, orilla + 40.0, pm.x);
 	vec3 base = mix(bajo, hondo, lejos);
-	base *= mix(0.86, 1.10, smoothstep(0.25, 0.75, h0));
+	base *= mix(0.72, 1.16, smoothstep(0.45, 1.10, h0));
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	// espuma contra la tosca: franjas que van y vienen
 	float d = pm.x - orilla + (ruido(p * 0.6) - 0.5) * 1.4;
 	float franja = sin(d * 5.0 - t * 1.6) * 0.5 + 0.5;
 	float espuma = smoothstep(1.6, 0.0, d) * smoothstep(0.35, 0.9, franja * ruido(p * 3.0 + t * 0.3) * 1.6);
-	espuma = max(espuma, smoothstep(0.35, 0.0, d));
-	// camino de luna: destellos donde la ola inclinada refleja la luna (detrás de la vista)
+	// la resaca deja encaje, no una banda pareja
+	float encaje = texture(macro, p * 0.55 + vec2(t * 0.012, -t * 0.006)).b * 0.6 + texture(macro, p * 1.30 - t * 0.011).g * 0.4;
+	espuma = max(espuma * 0.8, smoothstep(1.3, -0.3, d) * smoothstep(0.50, 0.62, encaje));
+	// la luna se quiebra en las caras de las olas: chispas donde la cara la devuelve hacia la vista
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	// la luna se refleja en la ola grande: manchas alargadas, no puntitos
-	vec2 der = normalize(INV_VIEW_MATRIX[0].xz);
-	vec2 pl = vec2(dot(p, der) * 0.55, dot(p, vec2(-der.y, der.x)) * 2.6);
-	float g0 = ruido(pl + vec2(t * 0.30, t * 0.22)) * 0.65 + ruido(pl * vec2(2.0, 1.7) - vec2(t * 0.4, t * 0.3)) * 0.35;
-	vec3 rw = reflect(-vw, nm);
-	vec3 luna = normalize(vec3(-vw.x, vw.y, -vw.z) + vec3(0.0, 0.16, 0.0));
-	float destello = smoothstep(0.72, 0.80, g0) * 0.30 + pow(max(dot(rw, luna), 0.0), 1400.0) * 0.12;
+	vec3 rw = reflect(-vw, ola);
+	vec3 luna = normalize(vec3(-vw.x, vw.y, -vw.z) + vec3(0.0, 0.10, 0.0));
+	float cl = max(dot(rw, luna), 0.0);
+	float destello = pow(cl, 150.0) * 0.16 + pow(cl, 24.0) * 0.050;
+	// el cielo encapotado en las caras que miran lejos
+	float cara = clamp(dot(normalize(vec3(-vw.x, 0.0, -vw.z)), vec3(nm.x, 0.0, nm.z)) * 2.4 + 0.5, 0.0, 1.0);
 	float camino = smoothstep(0.55, 0.92, ruido(p * 0.035 + vec2(t * 0.01, 0.0)));
-	ALBEDO = mix(base, vec3(0.75, 0.74, 0.68), espuma * 0.7);
-	EMISSION = cielo * fres * 0.5 + vec3(0.5, 0.55, 0.7) * anillo * 0.08
+	ALBEDO = mix(base, vec3(0.55, 0.54, 0.49), espuma * 0.75);
+	EMISSION = cielo * (fres * 0.5 + cara * cara * 0.20) + vec3(0.5, 0.55, 0.7) * anillo * 0.08
 			+ vec3(0.85, 0.9, 1.0) * destello * 0.9 * camino * (1.0 - espuma);
 	ROUGHNESS = mix(0.08, 0.9, espuma);
 }

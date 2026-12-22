@@ -77,6 +77,11 @@ PALETA = {
 }
 
 
+def ruido(x, y):
+    from mathutils import noise
+    return noise.noise(Vector((x, y, 0.37)))
+
+
 def argumentos():
     """Devuelve los argumentos que siguen a '--' en la línea de comandos."""
     if "--" in sys.argv:

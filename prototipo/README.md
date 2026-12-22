@@ -152,7 +152,7 @@ el hosting de artifacts; la página los rearma en el navegador.
 ## Créditos de material libre (CC0, sin obligación de atribución)
 - **Poly Haven**: texturas de muros, pisos, maderas y tierra, y piezas 3D (muebles, rocas, plantas, cañón).
 - **ambientCG**: hojas y pastos.
-- **Quaternius**, Universal Animation Library: esqueleto y animaciones.
+- **Quaternius**, Universal Animation Library: esqueleto y parte de las animaciones de los comandos (las de soldados, oficial y sereno, y las de pala, atar y cargar, son propias).
 - **MakeHuman / MPFB2**: malla humana, variaciones anatómicas y pesos base de los personajes.
 
 Las construcciones, la ropa, los sombreros, las armas, los barcos, los carros, los shaders y la interfaz son propios.

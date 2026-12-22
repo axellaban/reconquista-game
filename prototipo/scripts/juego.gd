@@ -591,11 +591,11 @@ func _rio() -> void:
 	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(agua)
 	var flota := [
-		["fragata", Vector3(92, 0, 6), 200.0, true],
-		["fragata", Vector3(126, 0, 34), 190.0, true],
-		["bergantin", Vector3(76, 0, 22), 215.0, true],
-		["bergantin", Vector3(84, 0, -16), 170.0, false],
-		["fragata", Vector3(150, 0, -10), 205.0, false],
+		["fragata", Vector3(104, 0, 4), 200.0, true],
+		["fragata", Vector3(134, 0, 40), 190.0, true],
+		["bergantin", Vector3(88, 0, 24), 212.0, true],
+		["bergantin", Vector3(92, 0, -26), 170.0, false],
+		["fragata", Vector3(160, 0, -14), 205.0, false],
 		["bote", Vector3(58.5, 0, 9), 120.0, false],
 		["bote", Vector3(61, 0, 21), 75.0, false],
 		["bote", Vector3(57, 0, -3), 160.0, false],
@@ -607,9 +607,9 @@ func _rio() -> void:
 		b.position = f[1] + Vector3(0, NIVEL_RIO, 0)
 		b.rotation_degrees.y = f[2]
 		add_child(b)
-		Estilo.aplicar(b, true, true)
-		for mi in b.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Estilo.aplicar_barco(b, f[1].x < 110.0)
+		if f[0] != "bote":
+			_ensena(b, Vector3(-21.6, 11.4, -0.6) if f[0] == "fragata" else Vector3(-15.1, 7.6, -0.5), 3.6 if f[0] == "fragata" else 2.6)
 		_barcos.append([b, b.position.y, i * 1.7])
 		if f[3]:
 			# el farol de popa se refleja en el agua
@@ -617,9 +617,58 @@ func _rio() -> void:
 			l.light_color = Color(1.0, 0.7, 0.38)
 			l.light_energy = 1.5
 			l.omni_range = 14.0
-			var largo := 20.0 if f[0] == "fragata" else 13.0
-			l.position = Vector3(-largo - 0.8, 4.5 if f[0] == "fragata" else 3.2, 0)
+			l.position = Vector3(-22.4, 7.6, 0) if f[0] == "fragata" else Vector3(-15.2, 5.2, 0)
 			b.add_child(l)
+			# y otro sobre la cubierta: la guardia de noche
+			var g := l.duplicate() as OmniLight3D
+			g.light_energy = 1.1
+			g.omni_range = 11.0
+			g.position = Vector3(-9.0, 7.4, 1.6) if f[0] == "fragata" else Vector3(-6.0, 4.8, 1.2)
+			b.add_child(g)
+	_carretas_del_rio()
+
+
+## Lecho de la orilla: la tosca que baja mansa (la misma pendiente que en construir_nivel.py).
+func _lecho(x: float) -> float:
+	if x < 52.0:
+		return lerpf(NIVEL_RIO + 0.32, NIVEL_RIO - 0.15, clampf((x - 47.6) / 4.4, 0.0, 1.0))
+	return lerpf(NIVEL_RIO - 0.15, NIVEL_RIO - 1.2, clampf((x - 52.0) / 18.0, 0.0, 1.0))
+
+
+## Las carretas de ruedas altas entraban al río a buscar gente y carga: los botes no llegaban a la orilla.
+func _carretas_del_rio() -> void:
+	for d in [[54.0, 4.0, 0.12], [56.5, 15.0, -0.2], [54.0, 27.0, 0.25]]:
+		var c: Node3D = (load("res://assets/barcos/carreta.glb") as PackedScene).instantiate()
+		var giro: float = PI + d[2]
+		c.position = Vector3(d[0], _lecho(d[0]), d[1])
+		c.rotation.y = giro
+		add_child(c)
+		Estilo.aplicar_barco(c)
+		for s: float in [-1.0, 1.0]:
+			var b: Node3D = (load("res://assets/barcos/buey_%s.glb" % ("a" if s < 0.0 else "b")) as PackedScene).instantiate()
+			var p := c.position + Vector3(3.55 + s * 0.08, 0, s * 0.56).rotated(Vector3.UP, giro)
+			b.position = Vector3(p.x, _lecho(p.x), p.z)
+			b.rotation.y = giro + s * 0.03
+			add_child(b)
+			Estilo.aplicar_barco(b)
+
+
+## El pabellón rojo de la marina británica, a popa.
+func _ensena(barco: Node3D, pos: Vector3, largo: float) -> void:
+	var tela := MeshInstance3D.new()
+	var plano := PlaneMesh.new()
+	plano.size = Vector2(largo, largo * 0.5)
+	plano.orientation = PlaneMesh.FACE_Z
+	plano.subdivide_width = 18
+	plano.subdivide_depth = 9
+	tela.mesh = plano
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/bandera.gdshader")
+	mat.set_shader_parameter("ensena", true)
+	tela.material_override = mat
+	tela.position = pos + Vector3(-largo * 0.5, 0, 0)
+	tela.rotation.y = PI
+	barco.add_child(tela)
 
 
 func _mecer_barcos(t: float) -> void:

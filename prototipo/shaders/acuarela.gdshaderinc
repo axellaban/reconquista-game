@@ -217,6 +217,9 @@ void fragment() {
 				nt += clamp(vec2(p0 - px, p0 - py) * 1.9, -0.55, 0.55) * pliegues;
 				base *= mix(1.0, mix(0.87, 1.05, smoothstep(-0.4, 0.9, p0)), pliegues);
 			}
+			if (patron == 16) {
+				moja *= 0.35;      // lona, paja y madera de los barcos: chupan el agua, no espejan
+			}
 			base *= 1.0 - moja * 0.30;       // lo mojado se oscurece
 			if (patron >= 16) {
 				// ropa: la trama se arma con las derivadas de la pantalla (no hacen falta tangentes)

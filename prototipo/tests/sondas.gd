@@ -167,6 +167,10 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(60, 0, 8), 34.0, 225.0, 0.0)
 		"barco":
 			cam.plano(Vector3(76, 0, 22), 30.0, 225.0, 0.0)
+		"fuerte":
+			cam.plano(Vector3(38, 0, -14), 24.0, 225.0, 0.0)
+		"costa":
+			cam.plano(Vector3(52, -2, 10), 13.0, 225.0, 0.0)
 		"alameda":
 			cam.plano(Vector3(42, 0, 8), 20.0, 45.0, 0.0)
 		"patio":

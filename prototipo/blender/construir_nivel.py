@@ -918,34 +918,6 @@ class Nivel:
             self.f.copa("hojas_ombu", (q[0], q[1], q[2] + 0.25 * e), (1.15 * e, 1.15 * e, 0.85 * e), 46, 0.95 * e, 0.7)
         self.f.copa("hojas_ombu", (cx, cy, z + h + 1.75 * e), (1.5 * e, 1.5 * e, 1.05 * e), 64, 1.0 * e, 0.8)
 
-    def buey(self, cx, cy, z, ang, pelo):
-        rot = ang
-        dx, dy = math.cos(rot), math.sin(rot)
-        self.c.caja(pelo, (cx, cy, z + 1.0), (1.9, 0.75, 0.8), rot_z=rot)
-        self.c.caja(pelo, (cx + dx * 1.15, cy + dy * 1.15, z + 1.05), (0.55, 0.42, 0.45), rot_z=rot)
-        for s in (-1, 1):
-            self.c.cono("blanco", (cx + dx * 1.2 - dy * s * 0.3, cy + dy * 1.2 + dx * s * 0.3, z + 1.35), 0.05, 0.01, 0.35, lados=4)
-        for fx in (-0.7, 0.7):
-            for fy in (-0.25, 0.25):
-                self.c.caja(pelo, (cx + dx * fx - dy * fy, cy + dy * fx + dx * fy, z + 0.3), (0.16, 0.16, 0.6), rot_z=rot)
-
-    def carreta_grande(self, cx, cy, z, ang):
-        """Carreta de ruedas altísimas: así se bajaba a la gente y la carga de los botes."""
-        dx, dy = math.cos(ang), math.sin(ang)
-        self.c.caja("madera_clara", (cx, cy, z + 1.5), (2.6, 1.3, 0.12), rot_z=ang)
-        self.c.caja("paja", (cx, cy, z + 2.2), (2.5, 1.3, 1.2), rot_z=ang)          # techo de cuero y paja
-        for s in (-1, 1):
-            ox, oy = -dy * s * 0.75, dx * s * 0.75
-            rot = comun.Matrix.Rotation(ang, 4, "Z")
-            self.c.cilindro("madera", (cx + ox, cy + oy, z + 1.2), 1.2, 0.12, lados=16, eje="y", rot=rot)
-            self.c.cilindro("hierro", (cx + ox, cy + oy, z + 1.2), 0.18, 0.16, lados=8, eje="y", rot=rot)
-        lanza = comun.Matrix.Rotation(ang, 4, "Z")
-        self.c.cilindro("madera", (cx + dx * 2.8, cy + dy * 2.8, z + 1.1), 0.06, 3.2, lados=5, eje="x", rot=lanza)
-        for s in (-1, 1):
-            self.buey(cx + dx * 4.0 - dy * s * 0.6, cy + dy * 4.0 + dx * s * 0.6, z, ang,
-                      self.rng.choice(["cuero", "madera_clara", "blanco", "negro"]))
-        self.c.caja("madera", (cx + dx * 4.6, cy + dy * 4.6, z + 1.25), (0.12, 1.8, 0.12), rot_z=ang)   # yugo
-
     def ropa_en(self, x0, x1, y, z):
         self.c.cilindro("madera", (x0, y, z + 0.9), 0.03, 1.8, lados=5)
         self.c.cilindro("madera", (x1, y, z + 0.9), 0.03, 1.8, lados=5)
@@ -958,37 +930,120 @@ class Nivel:
             x += ancho + self.rng.uniform(0.1, 0.3)
 
     def fuerte(self, x0, y0, x1, y1):
-        """El Fuerte de Buenos Aires sobre la barranca, con la bandera inglesa desde el 27 de junio."""
-        h = 5.5
+        """El Fuerte de Buenos Aires sobre la barranca: cortinas en talud, cuatro baluartes con garita,
+        cordón de piedra, parapeto con troneras y cañones, y la casa de los virreyes adentro."""
+        h, g, f, t = 5.4, 1.9, 0.9, 2.9
         X0, X1, Y0, Y1 = x0, x1, -y1, -y0
+        V2 = lambda x, y: comun.Vector((x, y))
+        pts = []
+        # contorno antihorario; cada baluarte: flanco, cara, punta, cara, flanco
+        for (cx, cy, sx, sy) in ((X0, Y0, -1, -1), (X1, Y0, 1, -1), (X1, Y1, 1, 1), (X0, Y1, -1, 1)):
+            q = [V2(cx, cy - sy * g), V2(cx + sx * f, cy - sy * g), V2(cx + sx * t, cy + sy * t), V2(cx - sx * g, cy + sy * f), V2(cx - sx * g, cy)]
+            pts += q if sx * sy > 0 else q[::-1]
+        n = len(pts)
+        nor = []
+        for i in range(n):
+            d = (pts[(i + 1) % n] - pts[i]).normalized()
+            nor.append(V2(d.y, -d.x))
+        mit = []
+        for i in range(n):
+            a, b_ = nor[i - 1], nor[i]
+            m = (a + b_).normalized()
+            mit.append(m / max(0.45, m.dot(b_)))
+        en = lambda i, d, z: (pts[i % n].x + mit[i % n].x * d, pts[i % n].y + mit[i % n].y * d, z)
+        piso, alto, gr = h - 0.15, 1.15, 0.75
+        for i in range(n):
+            j = i + 1
+            self.c.quad("piedra", [en(i, 1.35, -3.9), en(j, 1.35, -3.9), en(j, 0.55, 0.6), en(i, 0.55, 0.6)])
+            self.c.quad("piedra", [en(i, 0.55, 0.6), en(j, 0.55, 0.6), en(j, 0.0, h), en(i, 0.0, h)])
+            # cordón
+            r = 0.17
+            for k in range(6):
+                a0, a1 = -math.pi / 2 + math.pi * k / 6, -math.pi / 2 + math.pi * (k + 1) / 6
+                self.c.quad("cornisa", [en(i, math.cos(a0) * r, h + math.sin(a0) * r), en(j, math.cos(a0) * r, h + math.sin(a0) * r),
+                                        en(j, math.cos(a1) * r, h + math.sin(a1) * r), en(i, math.cos(a1) * r, h + math.sin(a1) * r)])
+            # parapeto: merlones con el canto en pendiente y troneras abiertas en abanico
+            p0, p1 = pts[i], pts[j % n]
+            L = (p1 - p0).length
+            tron = max(0, int((L - 1.2) / 2.3))
+            cortes = [0.0]
+            for k in range(tron):
+                c_ = (k + 0.5) / tron
+                cortes += [c_ - 0.32 / L, c_ + 0.32 / L]
+            cortes.append(1.0)
+            def q(s_, d, z):
+                a, b_ = comun.Vector(en(i, d, z)), comun.Vector(en(j, d, z))
+                return tuple(a.lerp(b_, s_))
+            for k in range(0, len(cortes), 2):
+                s0, s1 = cortes[k], cortes[k + 1]
+                e0 = 0.16 / L if k else 0.0
+                e1 = 0.16 / L if k + 2 < len(cortes) else 0.0
+                A = [q(s0 + e0, 0, h), q(s1 - e1, 0, h), q(s1 - e1, 0, h + alto - 0.22), q(s0 + e0, 0, h + alto - 0.22)]
+                D = [q(s0, -gr, piso), q(s1, -gr, piso), q(s1, -gr, h + alto), q(s0, -gr, h + alto)]
+                self.c.quad("piedra", A)
+                self.c.quad("piedra", [D[1], D[0], D[3], D[2]])
+                self.c.quad("piedra", [A[3], A[2], D[2], D[3]])
+                self.c.quad("piedra", [A[1], D[1], D[2], A[2]])
+                self.c.quad("piedra", [D[0], A[0], A[3], D[3]])
+            for k in range(tron):
+                c_ = (k + 0.5) / tron
+                self.c.quad("piedra", [q(c_ - 0.5 / L, 0, h + .02), q(c_ + 0.5 / L, 0, h + .02), q(c_ + 0.5 / L, -gr, h + .12), q(c_ - 0.5 / L, -gr, h + .12)])
+                if (L > 5 and k % 2 == 0) or (3 < L < 5 and k == 0):
+                    m = comun.Vector(q(c_, -gr - 0.35, piso))
+                    self.pieza("canon", m.x, m.y, piso, math.atan2(nor[i].y, nor[i].x), 0.52)
+        # adarve: explanada de los baluartes y de las cortinas, y el muro que da al patio
+        for k in range(4):
+            q5 = [pts[k * 5 + j] for j in range(5)]
+            ce = V2((X0, X1, X1, X0)[k], (Y0, Y0, Y1, Y1)[k])
+            ci = ce + V2((1, -1, -1, 1)[k], (1, 1, -1, -1)[k]) * 2.6
+            for j in range(4):
+                self.c.quad("ladrillo", [(q5[j].x, q5[j].y, piso), (q5[j + 1].x, q5[j + 1].y, piso), (ci.x, ci.y, piso), (ci.x, ci.y, piso)][:3])
+        w = 2.6
+        for (a, b_, c_, d) in ((X0, Y0, X1, Y0 + w), (X0, Y1 - w, X1, Y1), (X0, Y0 + w, X0 + w, Y1 - w), (X1 - w, Y0 + w, X1, Y1 - w)):
+            self.c.quad("ladrillo", [(a, b_, piso - .02), (c_, b_, piso - .02), (c_, d, piso - .02), (a, d, piso - .02)])
+        ix0, ix1, iy0, iy1 = X0 + w, X1 - w, Y0 + w, Y1 - w
+        for (a, b_, c_, d) in ((ix0, iy0, ix1, iy0), (ix1, iy0, ix1, iy1), (ix1, iy1, ix0, iy1), (ix0, iy1, ix0, iy0)):
+            self.c.quad("piedra", [(a, b_, 0), (c_, d, 0), (c_, d, piso), (a, b_, piso)][::-1])
+            m = (comun.Vector((a, b_, 0)) + comun.Vector((c_, d, 0))) / 2
+        self.c.quad("ladrillo", [(ix0, iy0, 0.03), (ix1, iy0, 0.03), (ix1, iy1, 0.03), (ix0, iy1, 0.03)])
+        # garitas en las puntas
+        for k in range(4):
+            p = comun.Vector(en(k * 5 + 2, -0.25, 0))
+            for r0, r1, z0, z1, mat in ((0.15, 0.62, h - 0.9, h - 0.05, "piedra"), (0.70, 0.70, h - 0.05, h + 0.10, "cornisa"), (0.56, 0.56, h + 0.10, h + 1.95, "cal"),
+                                        (0.72, 0.72, h + 1.95, h + 2.08, "cornisa"), (0.66, 0.50, h + 2.08, h + 2.38, "cal"), (0.50, 0.12, h + 2.38, h + 2.66, "cal"), (0.08, 0.08, h + 2.66, h + 2.86, "cornisa")):
+                self.c.cono(mat, (p.x, p.y, (z0 + z1) / 2), r0, r1, z1 - z0, lados=14)
+            for j in range(5):
+                a = 2 * math.pi * j / 5 + 0.3
+                self.c.caja("negro", (p.x + math.cos(a) * 0.55, p.y + math.sin(a) * 0.55, h + 1.25), (0.05, 0.16, 0.5), rot_z=a)
+        # portón hacia la plaza (oeste), con su frontis y su farol
         cx, cy = (X0 + X1) / 2, (Y0 + Y1) / 2
-        for (a, b, c_, d) in ((X0, Y0, X1, Y0), (X0, Y1, X1, Y1), (X0, Y0, X0, Y1), (X1, Y0, X1, Y1)):
-            mx, my = (a + c_) / 2, (b + d) / 2
-            L = math.dist((a, b), (c_, d))
-            horiz = b == d
-            self.c.caja("piedra", (mx, my, h / 2), (L, 1.6, h) if horiz else (1.6, L, h))
-            self.c.caja("piedra", (mx, my, h + 0.4), (L, 0.5, 0.8) if horiz else (0.5, L, 0.8))
-        for (bx, by) in ((X0, Y0), (X1, Y0), (X0, Y1), (X1, Y1)):
-            self.c.caja("piedra", (bx, by, h / 2), (4.6, 4.6, h), rot_z=math.pi / 4)
-            # garita en la punta del bastión
-            gx = bx + (2.9 if bx == X1 else -2.9)
-            gy = by + (2.9 if by == Y1 else -2.9)
-            self.c.cilindro("cal", (gx, gy, h + 0.8), 0.45, 1.6, lados=10)
-            self.c.cono("cal", (gx, gy, h + 1.9), 0.55, 0.05, 0.6, lados=10)
-            for k in range(2):
-                a = math.atan2(gy - by, gx - bx) + (k - 0.5) * 0.9
-                rot = comun.Matrix.Rotation(a, 4, "Z") @ comun.Matrix.Rotation(math.radians(90 - 6), 4, "Y")
-                self.c.cilindro("bronce", (bx + math.cos(a) * 1.6, by + math.sin(a) * 1.6, h + 0.55), 0.14, 1.8, lados=8, rot=rot)
-        # portón hacia la plaza (oeste) y la casa de los virreyes adentro
-        self.c.caja("madera", (X0 - 0.82, cy, 1.6), (0.1, 2.6, 3.2))
-        self.c.caja("cal", (X0 - 0.85, cy, 4.0), (0.3, 3.2, 1.6))
-        self.c.caja("cal", (cx, cy, 3.5), (X1 - X0 - 5, (Y1 - Y0) * 0.45, 7.0))
-        self.prisma("teja", cx - (X1 - X0 - 5) / 2 - 0.3, cx + (X1 - X0 - 5) / 2 + 0.3,
-                    cy - (Y1 - Y0) * 0.225 - 0.3, cy + (Y1 - Y0) * 0.225 + 0.3, 6.95, 2.2)
-        for k in range(6):
-            x = cx - (X1 - X0 - 5) / 2 + 1.0 + k * (X1 - X0 - 7) / 5
-            self.c.caja("luz" if self.rng.random() < 0.4 else "ventana", (x, cy - (Y1 - Y0) * 0.225 - 0.02, 4.8), (0.7, 0.04, 1.2))
-        self.c.quad("ladrillo", [(X0, Y0, 0.02), (X1, Y0, 0.02), (X1, Y1, 0.02), (X0, Y1, 0.02)])
+        self.c.caja("cal", (X0 - 0.55, cy, 2.6), (1.3, 4.4, 6.4))
+        self.c.caja("cornisa", (X0 - 0.60, cy, 5.9), (1.7, 4.8, 0.28))
+        self.prisma("cornisa", X0 - 1.35, X0 + 0.1, cy - 2.3, cy + 2.3, 6.02, 0.9)
+        self.c.caja("madera", (X0 - 1.21, cy, 1.5), (0.1, 2.3, 3.0))
+        for s_ in (-1, 1):
+            self.c.caja("cornisa", (X0 - 1.25, cy + s_ * 1.55, 2.2), (0.22, 0.5, 4.4))
+        self.c.caja("luz", (X0 - 1.5, cy - 1.55, 3.3), (0.22, 0.22, 0.34))
+        # casa de los virreyes
+        hx, hy = (ix1 - ix0) / 2 - 0.5, (iy1 - iy0) / 2 - 1.6
+        self.c.caja("cal", (cx, cy, 3.6), (hx * 2, hy * 2, 7.2))
+        self.c.caja("zocalo", (cx, cy, 0.4), (hx * 2 + 0.12, hy * 2 + 0.12, 0.8))
+        for z in (3.7, 7.2):
+            self.c.caja("cornisa", (cx, cy, z), (hx * 2 + 0.5, hy * 2 + 0.5, 0.2))
+        self.prisma("teja", cx - hx - 0.35, cx + hx + 0.35, cy - hy - 0.35, cy + hy + 0.35, 7.3, 1.7)
+        self.c.caja("ladrillo", (cx + hx * 0.4, cy + hy * 0.5, 8.9), (0.6, 0.6, 1.8))
+        for z in (2.1, 5.4):
+            for k in range(3):
+                for s_ in (-1, 1):
+                    x = cx + (k - 1) * hx * 0.62
+                    self.c.caja("luz" if self.rng.random() < 0.45 else "ventana", (x, cy + s_ * (hy + 0.01), z), (0.62, 0.05, 1.15))
+                    self.c.caja("cornisa", (x, cy + s_ * (hy + 0.06), z + 0.72), (0.9, 0.16, 0.14))
+                    self.c.caja("cornisa", (x, cy + s_ * (hy + 0.06), z - 0.66), (0.9, 0.18, 0.10))
+            for k in range(4):
+                for s_ in (-1, 1):
+                    y = cy + (k - 1.5) * hy * 0.48
+                    self.c.caja("luz" if self.rng.random() < 0.45 else "ventana", (cx + s_ * (hx + 0.01), y, z), (0.05, 0.62, 1.15))
+                    self.c.caja("cornisa", (cx + s_ * (hx + 0.06), y, z + 0.72), (0.16, 0.9, 0.14))
 
     def rio(self):
         top, bajo = 0.0, RIO_Z + 0.2
@@ -1005,44 +1060,48 @@ class Nivel:
                 self.c.cono("hierro", (39.6, -y - 2.0, 3.3), 0.2, 0.02, 0.16, lados=4)
         self.c.caja("cal", (44.1, -(ya + yb) / 2, 0.35), (0.35, yb - ya, 0.7))
         self.c.caja("ladrillo", (44.1, -(ya + yb) / 2, 0.73), (0.45, yb - ya, 0.06))
-        # barranca: pasto que baja hasta la tosca, con el borde comido por la lluvia
-        paso = 2.0
+        # barranca: baja hasta la tosca con cárcavas que abrió la lluvia; la costa no es una línea recta
+        ruido = lambda x, y, e: comun.ruido(x * e, y * e)
+        def suelo(x, y):
+            """Alto del terreno de la costa (y del juego)."""
+            if x < 48.0:
+                f = max(0.0, (x - 44.3) / 3.7)
+                z = top - 0.02 + (bajo + 0.12 - top) * (f ** 1.15)
+                return z + (0.45 * ruido(x * 0.6, y, 0.55) + 0.16 * ruido(x, y, 1.6)) * math.sin(math.pi * min(1.0, f)) ** 0.7
+            f = min(1.0, (x - 48.0) / 4.0)
+            z = bajo + 0.12 + (RIO_Z - 0.15 - bajo - 0.12) * f if x < 52.0 else RIO_Z - 0.15 - 1.05 * (x - 52.0) / 18.0
+            return z + (0.17 * ruido(x, y, 0.42) + 0.07 * ruido(x + 40, y, 1.3)) * min(1.0, (x - 47.9) * 2)
+        xs = [44.3 + 3.7 * k / 7 for k in range(8)] + [48.0 + 0.6 * k for k in range(1, 11)] + [58.0, 70.0]
         y = ya
         while y < yb:
-            j1, j2 = self.rng.uniform(-0.4, 0.4), self.rng.uniform(-0.4, 0.4)
-            self.c.quad("pasto", [(44.3, -y, top - 0.02), (44.3, -y - paso, top - 0.02),
-                                  (48.0 + j2, -y - paso, bajo + 0.1), (48.0 + j1, -y, bajo + 0.1)])
-            y += paso
+            for x0, x1 in zip(xs, xs[1:]):
+                mat = "pasto" if x1 < 47.0 + 0.9 * ruido(3.0, y, 0.5) else "tosca"
+                self.c.quad(mat, [(x0, -y, suelo(x0, y)), (x0, -y - 1.0, suelo(x0, y + 1.0)), (x1, -y - 1.0, suelo(x1, y + 1.0)), (x1, -y, suelo(x1, y))])
+            y += 1.0
         for _ in range(620):
             t = self.rng.random()
             x = 44.4 + t * 3.7
             yy = self.rng.uniform(ya + 1, yb - 1)
-            self.f.mata("pastito", (x, -yy, top - t * (top - bajo - 0.1) - 0.05), self.rng.uniform(0.35, 0.85))
+            self.f.mata("pastito", (x, -yy, suelo(x, yy) - 0.04), self.rng.uniform(0.35, 0.85))
         for _ in range(160):
             self.f.mata("pastito", (self.rng.uniform(38.5, 43.8), -self.rng.uniform(ya + 1, yb - 1), -0.03), self.rng.uniform(0.2, 0.4))
-        # la tosca: playa de roca blanda que entra mansa al río
-        self.c.quad("tosca", [(47.6, -yb, bajo + 0.12), (47.6, -ya, bajo + 0.12), (52.0, -ya, RIO_Z - 0.15), (52.0, -yb, RIO_Z - 0.15)])
-        self.c.quad("tosca", [(52.0, -yb, RIO_Z - 0.15), (52.0, -ya, RIO_Z - 0.15), (70.0, -ya, RIO_Z - 1.2), (70.0, -yb, RIO_Z - 1.2)])
-        for k in range(70):
-            x = self.rng.uniform(47.8, 55.0)
+        for k in range(58):                       # rocas escaneadas, medio hundidas en la tosca y el agua
+            x = self.rng.triangular(47.8, 56.0, 50.0)
             y = self.rng.uniform(ya + 2, yb - 2)
-            z = bajo + 0.1 - (x - 47.6) / 4.4 * (bajo - RIO_Z + 0.25)
-            t = self.rng.uniform(0.3, 1.2)
-            self.c.caja("tosca", (x, -y, z), (t * 1.4, t, t * 0.5), rot_z=self.rng.uniform(0, 3))
+            z = suelo(x, y)
+            t = self.rng.choice([0.25, 0.35, 0.45, 0.6, 0.9])
+            self.pieza("roca", x, -y, z - 0.16 * t, self.rng.uniform(0, 6.28), t, t * self.rng.uniform(0.45, 0.8))
         # lavanderas: tinas, ropa tendida sobre las piedras y en sogas
         for y0 in (-2.0, 9.0, 21.0, 33.0):
             self.ropa_en(48.5, 51.5, -y0, bajo - 0.2)
             for k in range(3):
                 x = self.rng.uniform(48.6, 51.0)
                 yy = -y0 - self.rng.uniform(1.0, 3.0)
-                z = bajo + 0.1 - (x - 47.6) / 4.4 * (bajo - RIO_Z + 0.25)
+                z = suelo(x, -yy)
                 self.c.cilindro("madera_clara", (x, yy, z + 0.2), 0.35, 0.4, lados=10)
                 self.c.cilindro("agua", (x, yy, z + 0.41), 0.3, 0.02, lados=10)
-                self.c.caja(self.rng.choice(["blanco", "tela_1", "tela_3"]), (x + 0.8, yy, z + 0.05), (0.9, 0.6, 0.03), rot_z=self.rng.uniform(0, 3))
-        # carretas metidas en el agua esperando a los botes
-        for (x, y, a) in ((53.5, 4.0, 0.1), (55.5, 15.0, -0.2), (53.0, 27.0, 0.25)):
-            z = RIO_Z - 0.15 - (x - 52.0) / 18.0 * 1.05
-            self.carreta_grande(x, -y, z, math.pi + a)
+                self.c.caja(self.rng.choice(["blanco", "tela_1", "tela_3"]), (x + 0.8, yy, suelo(x + 0.8, -yy) + 0.05), (0.9, 0.6, 0.03), rot_z=self.rng.uniform(0, 3))
+        # las carretas, los bueyes y los botes los pone el juego (assets/barcos)
         # rampa del fuerte y el fuerte
         self.fuerte(33.5, -30.0, 44.0, -14.5)
 
