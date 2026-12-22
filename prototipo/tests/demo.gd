@@ -9,6 +9,8 @@ var t := 0.0          # tiempo total
 var tp := 0.0         # tiempo en el paso actual
 var rapido := false
 var _alarma_vista := false
+var _pidio_farol := false
+var _volvio := false
 
 
 func _initialize() -> void:
@@ -147,8 +149,26 @@ func _process(delta: float) -> bool:
 			if not _n().moviendose():
 				var err: String = _n().ofrecer_agua()
 				print("  agua: ", "ok" if err.is_empty() else err)
+				_ir(45)
+		45:  # con el soldado entretenido, Benito va a apagar el farol de la esquina
+			_seguir(_n(), 13.0)
+			if tp > 2.6 and not _pidio_farol:
+				_pidio_farol = true
+				var err: String = _n().ordenar_apagar(2)
+				print("  farol: ", "ok" if err.is_empty() else err)
+			if _pidio_farol and _n().accion == "" and not _n().moviendose() or tp > 16.0:
+				print("  farol apagado: ", not juego.faroles[2].encendido)
+				_ir(46)
+		46:  # se aleja; el sereno deja la ronda para ir a encenderlo
+			_seguir(_n(), 15.0)
+			if tp > 1.2 and not _n().moviendose() and not _volvio:
+				_volvio = true
+				_n().ordenar_ir(Vector3i(14, 13, 0), false)
+			if tp > 5.0:
 				_ir(5)
 		5:  # Bautista empieza a cavar: con campanas si están cerca, si no igual
+			if tp > 2.0 and juego.campanas <= 0.0 and not juego.campana_pedida:
+				juego.pedir_campanas()
 			if tp > 2.5 and (juego.campanas > 0.0 or tp > 30.0):
 				juego.seleccionar(_b())
 				juego.poner_vista(true)
@@ -188,7 +208,7 @@ func _process(delta: float) -> bool:
 		10:
 			if tp > 7.0:
 				print("DEMO terminada: victoria=%s, %d estrellas, %.1f s totales" % [juego.victoria, juego._puntaje().get("estrellas", -1), t])
-				quit(0)
+				quit(0 if juego.victoria else 1)
 				return true
 	if juego.alarma_activa and not _alarma_vista:
 		_alarma_vista = true

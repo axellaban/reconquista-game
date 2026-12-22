@@ -4,7 +4,7 @@ extends MeshInstance3D
 ## muros y, si el guardia está en un techo, se apoya sobre techos o calle según la celda.
 
 const SHADER := preload("res://shaders/cono.gdshader")
-const RAYOS := 22
+const RAYOS := 34
 const PASO := 0.5
 
 var guardia: Guardia
@@ -30,10 +30,11 @@ func preparar(g: Guardia, m: Mision) -> void:
 
 
 func _process(_delta: float) -> void:
+	_mat.set_shader_parameter("alerta", guardia.alerta if guardia.estado == Guardia.Estado.SOSPECHA else 0.0)
 	var col := guardia.color_cono()
 	if col != _ultimo_color:
 		_mat.set_shader_parameter("color", col)
-		_mat.set_shader_parameter("opacidad", 0.55 if guardia.estado == Guardia.Estado.ALARMA else 0.42)
+		_mat.set_shader_parameter("opacidad", 0.5 if guardia.estado == Guardia.Estado.ALARMA else 0.36)
 		_ultimo_color = col
 	var pos := guardia.global_position
 	if pos.distance_to(_ultima_pos) < 0.04 and absf(angle_difference(guardia.mirada, _ultima_mirada)) < 0.01:
@@ -62,8 +63,40 @@ func _reconstruir() -> void:
 			var p := origen + dir * dist
 			if dist > 0.0 and guardia.capa_guardia == Mision.Capa.SUPERFICIE \
 					and mision.bloquea_vision(Mision.Capa.SUPERFICIE, floori(p.x), floori(p.y)):
+				# el cono termina justo contra el muro, no medio metro antes
+				var a := dist - PASO
+				var b := dist
+				for _k in 5:
+					var m := (a + b) * 0.5
+					var pm := origen + dir * m
+					if mision.bloquea_vision(Mision.Capa.SUPERFICIE, floori(pm.x), floori(pm.y)):
+						b = m
+					else:
+						a = m
+				var pf := origen + dir * a
+				muestras.append(Vector3(pf.x, _altura(pf.x, pf.y), pf.y))
+				dists.append(a / Guardia.ALCANCE)
 				break
-			muestras.append(Vector3(p.x, _altura(p.x, p.y), p.y))
+			var h := _altura(p.x, p.y)
+			if dist > 0.0 and absf(h - muestras[-1].y) > 1.0:
+				# borde del techo: dos puntos en el mismo lugar, uno arriba y otro abajo
+				var a := dist - PASO
+				var b := dist
+				var ha := muestras[-1].y
+				for _k in 5:
+					var m := (a + b) * 0.5
+					var pm := origen + dir * m
+					if absf(_altura(pm.x, pm.y) - ha) < 0.5:
+						a = m
+					else:
+						b = m
+				var pa := origen + dir * a
+				var pb := origen + dir * b
+				muestras.append(Vector3(pa.x, ha, pa.y))
+				dists.append(a / Guardia.ALCANCE)
+				muestras.append(Vector3(pb.x, h, pb.y))
+				dists.append(b / Guardia.ALCANCE)
+			muestras.append(Vector3(p.x, h, p.y))
 			dists.append(dist / Guardia.ALCANCE)
 			if dist >= Guardia.ALCANCE:
 				break
@@ -76,16 +109,21 @@ func _reconstruir() -> void:
 		var da: PackedFloat32Array = rayos[i][1]
 		var b: PackedVector3Array = rayos[i + 1][0]
 		var db: PackedFloat32Array = rayos[i + 1][1]
-		var n := maxi(a.size(), b.size())
-		for j in n - 1:
-			var ja := mini(j, a.size() - 1)
-			var ja1 := mini(j + 1, a.size() - 1)
-			var jb := mini(j, b.size() - 1)
-			var jb1 := mini(j + 1, b.size() - 1)
-			if ja != ja1:
-				_tri(verts, uvs, a[ja], da[ja], a[ja1], da[ja1], b[jb], db[jb])
-			if jb != jb1:
-				_tri(verts, uvs, a[ja1], da[ja1], b[jb1], db[jb1], b[jb], db[jb])
+		var ua := float(i) / RAYOS
+		var ub := float(i + 1) / RAYOS
+		# se cosen los dos rayos avanzando siempre el más corto (tienen cortes en lugares distintos)
+		var ja := 0
+		var jb := 0
+		while ja < a.size() - 1 or jb < b.size() - 1:
+			var avanza_a := jb >= b.size() - 1 or (ja < a.size() - 1 and da[ja + 1] <= db[jb + 1])
+			if avanza_a:
+				if _mismo_nivel(a[ja], a[ja + 1], b[jb]):
+					_tri(verts, uvs, a[ja], Vector2(da[ja], ua), a[ja + 1], Vector2(da[ja + 1], ua), b[jb], Vector2(db[jb], ub))
+				ja += 1
+			else:
+				if _mismo_nivel(a[ja], b[jb + 1], b[jb]):
+					_tri(verts, uvs, a[ja], Vector2(da[ja], ua), b[jb + 1], Vector2(db[jb + 1], ub), b[jb], Vector2(db[jb], ub))
+				jb += 1
 	_malla.clear_surfaces()
 	if verts.is_empty():
 		return
@@ -96,10 +134,14 @@ func _reconstruir() -> void:
 	_malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
-func _tri(v: PackedVector3Array, uv: PackedVector2Array, p1: Vector3, d1: float, p2: Vector3, d2: float, p3: Vector3, d3: float) -> void:
+func _mismo_nivel(p: Vector3, q: Vector3, r: Vector3) -> bool:
+	return absf(p.y - q.y) < 1.0 and absf(q.y - r.y) < 1.0
+
+
+func _tri(v: PackedVector3Array, uv: PackedVector2Array, p1: Vector3, u1: Vector2, p2: Vector3, u2: Vector2, p3: Vector3, u3: Vector2) -> void:
 	v.append(p1)
 	v.append(p2)
 	v.append(p3)
-	uv.append(Vector2(d1, 0))
-	uv.append(Vector2(d2, 0))
-	uv.append(Vector2(d3, 0))
+	uv.append(u1)
+	uv.append(u2)
+	uv.append(u3)

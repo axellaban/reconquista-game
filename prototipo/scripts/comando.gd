@@ -21,6 +21,7 @@ const ALCANCE_AGUA := 2.6
 const VEL_CARGANDO := 1.25
 const PASO_HUELLA := 0.62
 const TIEMPO_REVISAR := 1.6
+const TIEMPO_APAGAR := 1.4
 const ALCANCE_SENUELO := 7.0
 ## Lo que se puede llevar encima: [nombre visible, artículo]
 const OBJETOS := {"tabaco": ["tabaco", "el"], "ginebra": ["ginebra", "la"], "orden": ["orden de guardia", "la"]}
@@ -44,6 +45,7 @@ var quemado := false                  # lo vieron con la alarma dada: el disfraz
 var objetivo: Guardia = null          # a quién va a golpear, atar o alzar
 var _que_hara := ""
 var objetivo_escondite := Vector2i(-1, -1)
+var farol_objetivo := -1
 var _t_repath := 0.0
 var _tic_ruido := 0.0
 var _vela: OmniLight3D
@@ -96,7 +98,7 @@ func habilidades() -> Array:
 		return [["cavar", "Cavar", "F"], ["plantar", "Pólvora", "G"], ["golpear", "Golpear", "X"],
 				["cargar", "Soltar" if cargando else "Cargar", "V"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 	return [["silbar", "Silbar", "F"], ["piedra", "Piedra", "G"], ["agua", "Agua", "H"],
-			["atar", "Atar", "X"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
+			["atar", "Atar", "X"], ["apagar", "Apagar", "L"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 
 
 func escondido() -> bool:
@@ -223,6 +225,58 @@ func silbar() -> String:
 	juego.sonido.efecto("silbido", global_position + Vector3(0, 1.6, 0), 0.0, 0.05)
 	juego.emitir_ruido(global_position, RUIDO_SILBIDO, "silbido", false)
 	return ""
+
+
+# ------------------------------------------------------------------ faroles
+## Benito va hasta el farol y lo apaga con un chorro del cántaro. Mientras lo hace no engaña a nadie.
+func ordenar_apagar(i: int) -> String:
+	if perfil != "aguatero":
+		return "Para apagar un farol hace falta el agua de Benito."
+	if i < 0:
+		return "No hay ningún farol encendido cerca."
+	if not juego.faroles[i].encendido:
+		return "Ese farol ya está apagado."
+	if capa() != Mision.Capa.SUPERFICIE:
+		return "Los faroles están en la calle."
+	if escondido():
+		salir_del_escondite()
+	cancelar_accion()
+	farol_objetivo = i
+	accion = "ir_farol"
+	var f: Vector2i = juego.faroles[i].celda
+	var c := celda()
+	if maxi(absi(c.x - f.x), absi(c.y - f.y)) > 1:
+		var junto: Variant = juego.celda_junto_a(f, c)
+		var puntos: PackedVector3Array = juego.nav.camino(perfil, c, junto) if junto != null else PackedVector3Array()
+		if puntos.is_empty():
+			cancelar_accion()
+			return "Benito no puede llegar hasta ese farol."
+		ir_por(puntos)
+	return ""
+
+
+func _procesar_ir_farol(delta: float) -> bool:
+	if not moviendose():
+		var f: Dictionary = juego.faroles[farol_objetivo]
+		if not f.encendido:
+			cancelar_accion()
+			return false
+		mirar_hacia(Vector3(f.celda.x + 0.5, 0, f.celda.y + 0.5) - global_position, 1.0, 100.0)
+		accion = "apagar"
+		progreso = 0.0
+		return false
+	var movio := mover(delta)
+	animacion_de_movimiento(movio)
+	return movio
+
+
+func _procesar_apagar(delta: float) -> void:
+	progreso += delta
+	animar("Idle_Torch_Loop")
+	if progreso >= TIEMPO_APAGAR:
+		accion = ""
+		progreso = 0.0
+		juego.apagar_farol(farol_objetivo, false)
 
 
 # ------------------------------------------------------------------ inventario y señuelos
@@ -578,6 +632,17 @@ func alternar_escondite() -> String:
 	return ""
 
 
+func ordenar_esconderse_en(e: Vector2i) -> String:
+	if cargando:
+		return "Con un cuerpo a cuestas no entra. Soltalo junto al escondite (V)."
+	if escondido():
+		salir_del_escondite()
+	cancelar_accion()
+	objetivo_escondite = e
+	accion = "esconderse"
+	return ""
+
+
 func _procesar_esconderse(delta: float) -> bool:
 	var junto: Variant = juego.celda_junto_a(objetivo_escondite, celda())
 	if junto == null:
@@ -686,6 +751,10 @@ func _process(delta: float) -> void:
 			_procesar_alzar(delta)
 		"revisar":
 			_procesar_revisar(delta)
+		"ir_farol":
+			se_movio = _procesar_ir_farol(delta)
+		"apagar":
+			_procesar_apagar(delta)
 		"esconderse":
 			se_movio = _procesar_esconderse(delta)
 		_:
@@ -820,6 +889,8 @@ func progreso_accion() -> float:
 		return progreso / TIEMPO_ATAR
 	if accion == "revisar":
 		return progreso / TIEMPO_REVISAR
+	if accion == "apagar":
+		return progreso / TIEMPO_APAGAR
 	return -1.0
 
 
@@ -840,6 +911,10 @@ func texto_estado() -> String:
 			hace = {"golpe": "va a golpear", "atar": "va a atar", "alzar": "va a cargar", "revisar": "va a revisar"}.get(_que_hara, "")
 		"esconderse":
 			hace = "va a esconderse"
+		"ir_farol":
+			hace = "va al farol"
+		"apagar":
+			hace = "apagando el farol"
 	if escondido():
 		return "escondido"
 	var partes: Array[String] = []

@@ -3,7 +3,7 @@
 El artifact acepta archivos de hasta 32 MB, de tipos conocidos, y godot.wasm
 pesa ~40 MB; el .pck no es un tipo que sirva. Los dos viajan comprimidos con
 gzip y en base64 (index.wasm.gz.b64.txt ~13 MB, index.pck.gz.b64.txt) y el
-navegador los rearma con DecompressionStream antes de dárselos a Godot.
+navegador junta las partes (si hay más de una) y los rearma con DecompressionStream antes de dárselos a Godot.
 
 Uso:  python3 web/preparar_web.py ../web
 """
@@ -24,11 +24,15 @@ PARCHE = """<script>
 		if (!(nombre in empaquetados)) {
 			return original(recurso, opciones);
 		}
-		const r = await original(url.replace(nombre, nombre + '.gz.b64.txt'), opciones);
-		if (!r.ok) {
-			return r;
-		}
-		const binario = atob((await r.text()).trim());
+		const partes = nombre === 'index.pck' ? PARTES_PCK : 1;
+		const textos = await Promise.all([...Array(partes).keys()].map(async (i) => {
+			const r = await original(url.replace(nombre, nombre + (i ? '.' + (i + 1) : '') + '.gz.b64.txt'), opciones);
+			if (!r.ok) {
+				throw new Error('No se pudo bajar ' + nombre + ': ' + r.status);
+			}
+			return (await r.text()).trim();
+		}));
+		const binario = textos.map(atob).join('');
 		const bytes = new Uint8Array(binario.length);
 		for (let i = 0; i < binario.length; i++) {
 			bytes[i] = binario.charCodeAt(i);
@@ -44,20 +48,29 @@ BUSCAR = """<meta name="claude:search" content="Prototipo jugable de un juego de
 """
 
 
+POR_PARTE = 15_000_000   # bytes comprimidos por archivo: en base64 quedan en 20 MB
+
+
 def main(carpeta: str) -> None:
     d = pathlib.Path(carpeta)
+    partes_pck = 1
     for nombre in ("index.wasm", "index.pck"):
         binario = d / nombre
         if binario.exists():
-            datos = base64.b64encode(gzip.compress(binario.read_bytes(), compresslevel=9))
-            (d / (nombre + ".gz.b64.txt")).write_bytes(datos)
+            datos = gzip.compress(binario.read_bytes(), compresslevel=9)
+            trozos = [datos[i:i + POR_PARTE] for i in range(0, len(datos), POR_PARTE)]
+            for i, trozo in enumerate(trozos):
+                sufijo = f".{i + 1}" if i else ""
+                (d / f"{nombre}{sufijo}.gz.b64.txt").write_bytes(base64.b64encode(trozo))
+            if nombre == "index.pck":
+                partes_pck = len(trozos)
             binario.unlink()
     html = (d / "index.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="en">', '<html lang="es">')
     if "claude:search" not in html:
         html = html.replace("</title>", "</title>\n" + BUSCAR, 1)
     if "gz.b64.txt" not in html:
-        html = html.replace('<script src="index.js"></script>', PARCHE + '<script src="index.js"></script>', 1)
+        html = html.replace('<script src="index.js"></script>', PARCHE.replace("PARTES_PCK", str(partes_pck)) + '<script src="index.js"></script>', 1)
     html = html.replace("background-color: #242424;", "background-color: #141a2b;")
     (d / "index.html").write_text(html, encoding="utf-8")
     print("WEB OK:", sorted(p.name for p in d.iterdir()))

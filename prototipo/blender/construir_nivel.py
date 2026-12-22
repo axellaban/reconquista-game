@@ -14,7 +14,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
-import comun  # noqa: E402
+import comun
+from mathutils import Vector  # noqa: E402
 
 ALTO = 4.0          # altura de muros y azoteas
 PRETIL = 0.55       # altura del pretil de las azoteas
@@ -22,6 +23,19 @@ MUROS = set("#WDG")
 MUEBLES = "kmualro"
 RIO_X = 50.0       # donde empieza el agua
 RIO_Z = -3.25      # nivel del río (debajo de la barranca)
+
+
+class Elevado:
+    """Constructor corrido en altura: lo que arma casas al ras sirve igual sobre un techo."""
+
+    def __init__(self, c, z):
+        self._c, self._z = c, z
+
+    def __getattr__(self, nombre):
+        f = getattr(self._c, nombre)
+        if nombre in ("caja", "cilindro", "cono", "tarjeta", "copa", "mata", "cortina"):
+            return lambda mat, c, *a, **k: f(mat, (c[0], c[1], c[2] + self._z), *a, **k)
+        return f
 
 
 def leer_mision(ruta):
@@ -53,6 +67,8 @@ class Nivel:
         self.entidades = entidades
         self.rng = comun.azar(1806)
         self.c = comun.Constructor()
+        self.f = comun.Follaje(comun.azar(807))
+        self.luces = []          # ventanas encendidas: el juego les pone el resplandor en la calle
 
     def s(self, x, y):
         if 0 <= y < self.alto and 0 <= x < self.ancho:
@@ -134,40 +150,56 @@ class Nivel:
         """True si el vano corre de este a oeste (muro horizontal en el mapa)."""
         return self.s(x - 1, y) in MUROS or self.s(x + 1, y) in MUROS
 
-    def ventana(self, x, y, caras):
+    def es_calle(self, x, y):
+        return self.s(x, y) in ".Lc"
+
+    def en_cara(self, x, y, nombre):
+        """Marco local de una cara de muro: devuelve f(lado, afuera, alto) -> posición y g(l, a, h) -> medidas."""
         cx, cy, _ = self.centro(x, y)
-        for nombre in caras:
+        signo = 1 if nombre[0] == "+" else -1
+        if nombre[1] == "y":
+            return (lambda l, a, h: (cx + l, cy + signo * (0.5 + a), h)), (lambda l, a, h: (l, a, h))
+        return (lambda l, a, h: (cx + signo * (0.5 + a), cy + l, h)), (lambda l, a, h: (a, l, h))
+
+    def ventana(self, x, y, caras):
+        for nombre in sorted(caras):
             if nombre == "+z":
                 continue
-            eje_x = nombre in ("+y", "-y")
-            signo = 1 if nombre[0] == "+" else -1
-            off = 0.52 * signo
-            pos = (cx, cy + off, 2.0) if eje_x else (cx + off, cy, 2.0)
-            medidas = (0.7, 0.03, 1.2) if eje_x else (0.03, 0.7, 1.2)
-            encendida = self.rng.random() < (0.3 if y < 11 else 0.22)
-            self.c.caja("luz" if encendida else "ventana", pos, medidas)
-            # marco de madera y reja de hierro
-            marco = (0.86, 0.05, 0.1) if eje_x else (0.05, 0.86, 0.1)
-            for dz in (-0.65, 0.65):
-                p = (pos[0], pos[1], 2.0 + dz)
-                self.c.caja("madera", p, marco)
-            # postigos abiertos contra la pared, pintados
-            for lado in (-1, 1):
-                if eje_x:
-                    pp = (cx + lado * 0.62, cy + off * 1.06, 2.0)
-                    mm = (0.36, 0.04, 1.25)
-                else:
-                    pp = (cx + off * 1.06, cy + lado * 0.62, 2.0)
-                    mm = (0.04, 0.36, 1.25)
-                self.c.caja(self.pintura(y), pp, mm)
-            for i in range(5):
-                t = -0.28 + i * 0.14
-                p = (cx + t, cy + off * 1.05, 2.0) if eje_x else (cx + off * 1.05, cy + t, 2.0)
-                self.c.cilindro("hierro", p, 0.015, 1.2, lados=5)
-            barra = (0.7, 0.03, 0.03) if eje_x else (0.03, 0.7, 0.03)
-            for dz in (-0.3, 0.3):
-                p = (pos[0] + (0 if eje_x else off * 0.03), pos[1] + (off * 0.03 if eje_x else 0), 2.0 + dz)
-                self.c.caja("hierro", p, barra)
+            p, m = self.en_cara(x, y, nombre)
+            dx, dy = {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}[nombre]
+            calle = self.es_calle(x + dx, y + dy)
+            encendida = self.rng.random() < (0.3 if y < 11 else 0.34)
+            self.c.caja("luz" if encendida else "ventana", p(0, 0.02, 1.95), m(0.74, 0.03, 1.3))
+            if encendida:
+                self.luces.append((p(0, 0.02, 1.95), (dx, -dy)))
+            # bastidor de la hoja: cruz de madera sobre el vidrio
+            self.c.caja("madera", p(0, 0.045, 1.95), m(0.05, 0.03, 1.3))
+            for h in (1.72, 2.18):
+                self.c.caja("madera", p(0, 0.045, h), m(0.74, 0.03, 0.035))
+            for l in (-0.39, 0.39):
+                self.c.caja("cornisa", p(l, 0.04, 1.95), m(0.1, 0.09, 1.5))
+            # antepecho y tejadillo de tejas sobre la reja
+            self.c.caja("cornisa", p(0, 0.13, 1.23), m(1.02, 0.3, 0.09))
+            self.c.caja("cornisa", p(0, 0.09, 1.14), m(0.86, 0.2, 0.09))
+            self.c.caja("cornisa", p(0, 0.12, 2.72), m(1.04, 0.28, 0.08))
+            if calle:
+                self.c.caja("teja", p(0, 0.15, 2.8), m(1.1, 0.36, 0.07))
+                # reja volada: la jaula de hierro típica de las casas porteñas
+                for k in range(6):
+                    l = -0.375 + k * 0.15
+                    self.c.cilindro("hierro", p(l, 0.23, 1.97), 0.014, 1.42, lados=5)
+                for l in (-0.39, 0.39):
+                    for a in (0.08, 0.15):
+                        self.c.cilindro("hierro", p(l, a, 1.97), 0.012, 1.42, lados=4)
+                for h in (1.45, 1.95, 2.45):
+                    self.c.caja("hierro", p(0, 0.23, h), m(0.8, 0.022, 0.03))
+                    for l in (-0.39, 0.39):
+                        self.c.caja("hierro", p(l, 0.12, h), m(0.022, 0.23, 0.03))
+            else:
+                for lado in (-1, 1):
+                    self.c.caja(self.pintura(y), p(lado * 0.62, 0.05, 1.95), m(0.36, 0.04, 1.35))
+                    for h in (1.6, 2.3):
+                        self.c.caja(self.pintura(y), p(lado * 0.62, 0.075, h), m(0.26, 0.02, 0.5))
 
     def puerta(self, x, y):
         cx, cy, _ = self.centro(x, y)
@@ -176,21 +208,160 @@ class Nivel:
         self.c.caja(self.tinte(x, y), (cx, cy, (ALTO + dintel) / 2), (1.0, 1.0, ALTO - dintel))
         viga = (1.05, 1.02, 0.14)
         self.c.caja("madera", (cx, cy, dintel + 0.07), viga if horizontal else (viga[1], viga[0], viga[2]))
-        # hoja de la puerta abierta contra la jamba
+        # hoja de tableros abierta contra la jamba, con herrajes
         if horizontal:
             self.c.caja(self.pintura(y), (cx - 0.42, cy - 0.3, dintel / 2), (0.07, 0.6, dintel - 0.05))
+            for h in (0.55, 1.75):
+                self.c.caja(self.pintura(y), (cx - 0.375, cy - 0.3, h), (0.03, 0.42, 0.8))
+            for h in (0.3, 1.2, 2.1):
+                self.c.caja("hierro", (cx - 0.37, cy - 0.3, h), (0.02, 0.58, 0.05))
         else:
             self.c.caja(self.pintura(y), (cx - 0.3, cy - 0.42, dintel / 2), (0.6, 0.07, dintel - 0.05))
+        # umbral de piedra gastado y portada con molduras del lado de la calle
+        for nombre, (dx, dy) in (("+y", (0, -1)), ("-y", (0, 1)), ("+x", (1, 0)), ("-x", (-1, 0))):
+            if self.s(x + dx, y + dy) in "#WD":
+                continue
+            p, m = self.en_cara(x, y, nombre)
+            self.c.caja("piedra", p(0, 0.02, 0.035), m(1.0, 0.36, 0.07))
+            if self.es_calle(x + dx, y + dy):
+                for l in (-0.58, 0.58):
+                    self.c.caja("cornisa", p(l, 0.05, 1.3), m(0.18, 0.12, 2.6))
+                    self.c.caja("cornisa", p(l, 0.07, 0.15), m(0.24, 0.17, 0.3))
+                    self.c.caja("cornisa", p(l, 0.07, 2.52), m(0.24, 0.17, 0.12))
+                self.c.caja("cornisa", p(0, 0.08, 2.72), m(1.5, 0.2, 0.2))
+                self.c.caja("cornisa", p(0, 0.12, 2.87), m(1.66, 0.28, 0.09))
+                self.c.caja("cornisa", p(0, 0.07, 3.05), m(0.5, 0.14, 0.28))
+                # farolito y llamador
+                self.c.cilindro("bronce", p(0.58, 0.13, 1.5), 0.04, 0.03, lados=8)
 
     def porton(self, x, y):
         cx, cy, _ = self.centro(x, y)
         dintel = 3.0
         self.c.caja("cal", (cx, cy, (ALTO + dintel) / 2), (1.0, 1.0, ALTO - dintel))
         self.c.caja("madera", (cx, cy, dintel + 0.09), (1.02, 1.1, 0.18))
-        if self.s(x - 1, y) != "G":
-            self.c.caja("madera", (cx - 0.45, cy - 0.45, dintel / 2), (0.08, 0.9, dintel - 0.05))
-        if self.s(x + 1, y) != "G":
-            self.c.caja("madera", (cx + 0.45, cy - 0.45, dintel / 2), (0.08, 0.9, dintel - 0.05))
+        izq, der = self.s(x - 1, y) != "G", self.s(x + 1, y) != "G"
+        for es, lado in ((izq, -1), (der, 1)):
+            if not es:
+                continue
+            self.c.caja("madera", (cx + lado * 0.45, cy - 0.45, dintel / 2), (0.08, 0.9, dintel - 0.05))
+            for h in (0.4, 1.0, 1.6, 2.2, 2.7):
+                self.c.caja("hierro", (cx + lado * 0.4, cy - 0.45, h), (0.02, 0.88, 0.07))
+            # portada de piedra del cuartel: pilares almohadillados con remate
+            px = cx + lado * 0.68
+            for k in range(9):
+                self.c.caja("piedra", (px, cy - 0.62, 0.2 + k * 0.4), (0.46 if k % 2 else 0.4, 0.3 if k % 2 else 0.25, 0.38))
+            self.c.caja("cornisa", (px, cy - 0.64, 3.72), (0.6, 0.42, 0.14))
+            self.c.cono("piedra", (px, cy - 0.62, 4.95), 0.16, 0.02, 0.5, lados=8)
+            self.c.caja("piedra", (px, cy - 0.62, 4.68), (0.34, 0.34, 0.1))
+            self.c.caja("cornisa", (px, cy - 0.62, 4.2), (0.42, 0.42, 0.9))
+        # frontis triangular sobre las dos hojas
+        if izq:
+            mx = cx + 0.5
+            self.c.caja("cornisa", (mx, cy - 0.62, 3.85), (2.5, 0.34, 0.14))
+            self.prisma("cornisa", mx - 1.15, mx + 1.15, cy - 0.72, cy - 0.52, 3.92, 0.02)
+            for k in range(7):
+                w = 2.2 - k * 0.32
+                self.c.caja("cornisa", (mx, cy - 0.6, 3.98 + k * 0.12), (w, 0.22, 0.12))
+            self.c.cilindro("casaca", (mx, cy - 0.74, 4.25), 0.24, 0.05, lados=16, eje="y")
+            self.c.cilindro("bronce", (mx, cy - 0.77, 4.25), 0.12, 0.04, lados=12, eje="y")
+
+    # ------------------------------------------------------------------ fachadas y veredas
+    def fachadas(self):
+        """Cornisas hacia la calle, veredas de ladrillo con cordón y postes de ñandubay, bandos pegados."""
+        dirs = {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}
+        for y in range(self.alto):
+            for x in range(self.ancho):
+                ch = self.s(x, y)
+                if ch in "#WDG":
+                    for nombre, (dx, dy) in dirs.items():
+                        if not (self.es_calle(x + dx, y + dy) and 0 <= y + dy < self.alto and 0 <= x + dx < self.ancho):
+                            continue
+                        p, m = self.en_cara(x, y, nombre)
+                        # las esquinas salientes estiran la moldura para que no quede un hueco
+                        e = 0.0
+                        self.c.caja("cornisa", p(0, 0.06, ALTO - 0.02), m(1.0 + e, 0.16, 0.12))
+                        self.c.caja("cornisa", p(0, 0.1, ALTO + 0.09), m(1.0 + e, 0.24, 0.1))
+                        self.c.caja("cornisa", p(0, 0.03, ALTO - 0.42), m(1.0 + e, 0.07, 0.06))
+                        if ch in "#W" and self.rng.random() < 0.13:
+                            # bando de Beresford, pegado y medio arrancado
+                            l, h = self.rng.uniform(-0.25, 0.25), self.rng.uniform(1.35, 1.75)
+                            if ch == "#":
+                                self.c.caja("papel", p(l, 0.022, h), m(0.42, 0.012, 0.58))
+                                for k in range(6):
+                                    self.c.caja("ventana", p(l + (0 if k else 0), 0.03, h + 0.2 - k * 0.07), m(0.18 if k == 0 else 0.32, 0.006, 0.03 if k == 0 else 0.012))
+                    continue
+                if ch != ".":
+                    continue
+                for nombre, (dx, dy) in dirs.items():
+                    v = self.s(x + dx, y + dy)
+                    if v not in "#WDG" or not (0 <= x + dx < self.ancho and 0 <= y + dy < self.alto):
+                        continue
+                    cx, cy, _ = self.centro(x, y)
+                    # vereda: ladrillo de canto junto al muro y cordón de piedra
+                    self.c.caja("vereda", (cx + dx * 0.05, cy - dy * 0.05, 0.02), (0.9 if dx else 1.0, 0.9 if dy else 1.0, 0.07), caras={"+z", "+x", "-x", "+y", "-y"})
+                    self.c.caja("piedra", (cx - dx * 0.42, cy + dy * 0.42, 0.025), (0.14 if dx else 0.98, 0.14 if dy else 0.98, 0.09))
+                    k = x if dy else y
+                    if k % 3 == 0 and v in "#W":
+                        px, py = cx - dx * 0.43, cy + dy * 0.43
+                        incl = self.rng.uniform(-0.03, 0.03)
+                        rot = comun.Matrix.Rotation(incl, 4, "X")
+                        self.c.cilindro("madera", (px, py, 0.48), 0.075, 1.0, lados=7, rot=rot)
+                        self.c.cono("madera", (px, py + incl * 0.4, 1.02), 0.085, 0.03, 0.09, lados=7)
+                        self.c.cilindro("hierro", (px, py, 0.82), 0.082, 0.05, lados=7)
+
+    def verde(self):
+        """Yuyos al pie de los muros, enredaderas y naranjos en los patios."""
+        r = self.rng
+        dirs = {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}
+        for y in range(self.alto):
+            for x in range(self.ancho):
+                ch = self.s(x, y)
+                if ch not in ".P":
+                    continue
+                for nombre, (dx, dy) in dirs.items():
+                    if self.s(x + dx, y + dy) != "#":
+                        continue
+                    cx, cy, _ = self.centro(x, y)
+                    for _ in range(3 if ch == "P" else 2):
+                        if r.random() < 0.42:
+                            t = r.uniform(-0.45, 0.45)
+                            self.f.mata("pastito", (cx + dx * 0.44 + (t if dy else 0), cy - dy * 0.44 + (t if dx else 0), 0.02), r.uniform(0.18, 0.42))
+        # enredaderas: trepan por algunos muros de patio
+        for (x, y, nombre, ancho) in ((16, 22, "-x", 2.6), (26, 23, "+x", 2.2), (31, 2, "-x", 3.0), (4, 4, "+x", 3.2), (8, 23, "+x", 2.0)):
+            if self.s(x, y) not in "#W":
+                continue
+            p, _m = self.en_cara(x, y, nombre)
+            eje_y = nombre[1] == "y"
+            sg = 1 if nombre[0] == "+" else -1
+            n = (0, sg, 0.35) if eje_y else (sg, 0, 0.35)
+            for _ in range(70):
+                h = r.uniform(0.1, 3.9) ** 1.0
+                l = r.gauss(0, ancho * 0.24) * (1.1 - 0.12 * h)
+                q = p(l, 0.06 + r.uniform(0, 0.1), h)
+                s_ = r.uniform(0.22, 0.4)
+                g = r.uniform(-0.6, 0.6)
+                t = Vector((math.cos(g), 0, math.sin(g))) if eje_y else Vector((0, math.cos(g), math.sin(g)))
+                a = Vector((-math.sin(g), 0, math.cos(g))) if eje_y else Vector((0, -math.sin(g), math.cos(g)))
+                self.f.tarjeta("hojas_parra", q, t * s_, a * s_, n, self.f.cuarto(), r.uniform(0.6, 1.0), (0.15, 0.15))
+        for (x, y) in ((14, 23), (30, 22), (21, 23)):
+            if self.s(x, y) == "P":
+                cx, cy, _ = self.centro(x, y)
+                self.naranjo(cx + 0.2, cy)
+
+    def naranjo(self, cx, cy):
+        """Naranjo amargo en un arriate de ladrillo."""
+        r = self.rng
+        self.c.cilindro("ladrillo", (cx, cy, 0.14), 0.52, 0.28, lados=12)
+        self.c.cilindro("barro", (cx, cy, 0.29), 0.42, 0.02, lados=12)
+        self.c.cilindro("madera", (cx, cy, 1.0), 0.07, 1.6, lados=6)
+        for a in (0.4, 2.5, 4.6):
+            rot = comun.Matrix.Rotation(a, 4, "Z") @ comun.Matrix.Rotation(0.6, 4, "Y")
+            self.c.cilindro("madera", (cx + math.cos(a) * 0.22, cy + math.sin(a) * 0.22, 1.95), 0.035, 0.7, lados=5, rot=rot)
+        self.f.copa("hojas", (cx, cy, 2.5), (0.95, 0.95, 0.85), 95, 0.62, 0.5, abajo=-0.7)
+        for _ in range(16):
+            a, z = r.uniform(0, 6.28), r.uniform(-0.6, 0.7)
+            k = math.sqrt(1 - z * z)
+            self.c.cono("naranja", (cx + math.cos(a) * k * 0.92, cy + math.sin(a) * k * 0.92, 2.5 + z * 0.82), 0.075, 0.05, 0.11, lados=7)
 
     # ------------------------------------------------------------------ techos
     def techos(self):
@@ -201,7 +372,7 @@ class Nivel:
                 cx, cy, _ = self.centro(x, y)
                 if self.s(x, y) not in "#W":
                     self.c.caja("cal", (cx, cy, ALTO - 0.4), (1.0, 1.0, 0.8), caras={"-z"})
-                k = 0.95 + self.rng.uniform(-0.05, 0.05)
+                k = 0.92 + self.rng.uniform(-0.05, 0.05) + 0.10 * math.sin(x * 0.7 + math.sin(y * 0.9) * 1.4) * math.cos(y * 0.6 + x * 0.21)
                 esquinas = [(x, -y - 1, ALTO + 0.01), (x + 1, -y - 1, ALTO + 0.01), (x + 1, -y, ALTO + 0.01), (x, -y, ALTO + 0.01)]
                 self.c.quad("azotea", esquinas, [(k, k, k, 1.0)] * 4)
                 # pretil en los bordes que dan al vacío
@@ -215,6 +386,77 @@ class Nivel:
                 # bajada de agua (gárgola) de madera hacia la calle, de vez en cuando
                 if self.s(x, y + 1) == "." and self.rng.random() < 0.12:
                     self.c.caja("madera", (cx, cy - 0.75, ALTO - 0.15), (0.12, 0.6, 0.1))
+
+    def azoteas(self):
+        """La vida en los techos: medianeras, ropa tendida, tinajas, malvones, claraboyas y palomar."""
+        r = self.rng
+        suelo_c, suelo_f = self.c, self.f
+        self.c, self.f = Elevado(suelo_c, ALTO), Elevado(suelo_f, ALTO)
+        # medianeras bajas entre casa y casa (se pisan), con su hilada de ladrillo
+        for x in (8, 17, 26):
+            for y in range(15, 21):
+                self.c.caja("cal_sombra", (x + 0.5, -y - 0.5, 0.09), (0.26, 1.0, 0.18))
+                self.c.caja("ladrillo", (x + 0.5, -y - 0.5, 0.20), (0.32, 1.0, 0.05))
+        # canaletas de ladrillo que llevan la lluvia al aljibe
+        for x0, x1 in ((0.7, 7.9), (9.1, 16.9), (18.1, 25.9), (27.1, 35.3)):
+            self.c.caja("ladrillo", ((x0 + x1) / 2, -18.05, 0.03), (x1 - x0, 0.07, 0.05))
+            self.c.caja("ladrillo", ((x0 + x1) / 2, -18.30, 0.03), (x1 - x0, 0.07, 0.05))
+        for x0, x1, y in ((1.2, 6.2, 19.6), (18.6, 23.4, 16.2), (28.0, 33.6, 19.4), (10.0, 13.4, 19.7)):
+            self.ropa_en(x0, x1, -y, 0.0)
+        for x, y in ((0.75, 15.9), (1.45, 15.75), (16.2, 15.8), (25.2, 20.2), (24.6, 20.35), (35.2, 15.8), (9.3, 20.2)):
+            self.tinaja(x, -y)
+        for x, y in ((3.2, 15.45), (4.0, 15.45), (10.4, 15.45), (11.0, 15.45), (12.9, 15.45), (20.2, 15.45), (21.0, 15.45), (29.0, 15.45),
+                     (32.4, 15.45), (33.0, 15.45), (35.45, 17.6), (35.45, 18.4), (0.5, 18.2), (0.5, 19.0), (14.6, 20.5), (15.3, 20.5), (22.0, 20.5), (30.6, 20.5)):
+            self.maceta(x, -y)
+        # claraboyas: la vela de adentro se ve desde arriba
+        for k, (x, y) in enumerate(((5.6, 17.2), (15.4, 18.9), (20.4, 18.9), (31.5, 17.2))):
+            self.c.caja("cal", (x, -y, 0.16), (1.0, 0.8, 0.32))
+            self.c.caja("luz" if k in (1, 3) else "ventana", (x, -y, 0.34), (0.82, 0.62, 0.04))
+            for d in (-0.2, 0.2):
+                self.c.caja("hierro", (x + d, -y, 0.37), (0.03, 0.66, 0.03))
+            self.c.caja("hierro", (x, -y, 0.37), (0.86, 0.03, 0.03))
+        # palomar
+        x, y = 24.9, -16.0
+        for dx in (-0.4, 0.4):
+            for dy in (-0.3, 0.3):
+                self.c.caja("madera", (x + dx, y + dy, 0.5), (0.07, 0.07, 1.0))
+        self.c.caja("madera_clara", (x, y, 1.3), (1.0, 0.8, 0.7))
+        for dx in (-0.28, 0.0, 0.28):
+            for z in (1.18, 1.44):
+                self.c.caja("ventana", (x + dx, y - 0.41, z), (0.14, 0.03, 0.15))
+        self.c.caja("madera", (x, y - 0.48, 1.03), (1.0, 0.16, 0.03))
+        self.c.cono("teja", (x, y, 1.82), 0.82, 0.06, 0.36, lados=4)
+        # trastos: leña, tejas de repuesto, esterilla con banquito, catre y brasero
+        self.lena(27.6, -20.0)
+        self.lena(8.9 - 1.4, -20.1)
+        for i in range(5):
+            self.c.caja("teja", (13.9 + (i % 2) * 0.03, -15.7, 0.05 + i * 0.07), (0.62, 0.42, 0.06), rot_z=0.06 * (i % 3))
+        self.c.caja("paja", (34.0, -17.4, 0.025), (1.0, 1.7, 0.03), rot_z=0.12)
+        self.c.caja("madera_clara", (33.0, -17.2, 0.32), (0.4, 0.4, 0.05))
+        for dx in (-0.15, 0.15):
+            for dy in (-0.15, 0.15):
+                self.c.caja("madera", (33.0 + dx, -17.2 + dy, 0.15), (0.04, 0.04, 0.3))
+        self.c.cono("hierro", (2.6, -17.3, 0.2), 0.16, 0.30, 0.18, lados=10)
+        self.c.cilindro("ladrillo", (2.6, -17.3, 0.28), 0.24, 0.02, lados=10)
+        # el techo del cuartel: baldes de arena, cureña rota, armazón de la bandera y barriles
+        for x, y in ((5.2, 7.7), (5.75, 7.65), (31.2, 7.7)):
+            self.c.cilindro("madera_clara", (x, -y, 0.42), 0.29, 0.84, lados=12)
+            for z in (0.16, 0.68):
+                self.c.cilindro("hierro", (x, -y, z), 0.30, 0.05, lados=12)
+        for x in (9.2, 9.7, 22.4, 22.9):
+            self.c.cono("cuero", (x, -10.4, 0.14), 0.12, 0.16, 0.28, lados=9)
+        self.c.caja("madera", (14.4, -7.6, 0.14), (1.9, 0.18, 0.24), rot_z=0.2)
+        self.c.cilindro("madera", (15.7, -7.6, 0.06), 0.42, 0.1, lados=14)
+        for x in (8.5, 13.5, 19.0, 25.0, 29.5):
+            self.c.caja("cal", (x, -8.9, 0.14), (0.9, 0.9, 0.28))
+            self.c.caja("ventana", (x, -8.9, 0.30), (0.72, 0.72, 0.04))
+            for d in (-0.18, 0.0, 0.18):
+                self.c.caja("hierro", (x + d, -8.9, 0.34), (0.03, 0.76, 0.03))
+        # yuyos en las juntas
+        for _ in range(60):
+            x, y = r.uniform(0.6, 35.4), r.choice((15.42, 20.6)) if r.random() < 0.7 else r.uniform(15.6, 20.4)
+            self.f.mata("pastito", (x, -y, 0.02), r.uniform(0.12, 0.26))
+        self.c, self.f = suelo_c, suelo_f
 
     # ------------------------------------------------------------------ utilería
     def utileria(self):
@@ -242,10 +484,17 @@ class Nivel:
                         self.c.cilindro("madera", (cx, cy + dy, 0.6), 0.6, 0.08, lados=14, eje="y")
                     self.c.caja("madera", (cx + 1.3, cy, 0.6), (1.4, 0.08, 0.08))
                 elif ch == "L":
-                    self.c.cilindro("madera", (cx, cy, 1.4), 0.06, 2.8, lados=6)
-                    self.c.caja("hierro", (cx, cy, 2.85), (0.3, 0.3, 0.06))
-                    self.c.caja("luz", (cx, cy, 3.05), (0.22, 0.22, 0.34))
-                    self.c.cono("hierro", (cx, cy, 3.3), 0.2, 0.02, 0.16, lados=4)
+                    # farol de aceite: la llama y el vidrio los pone el juego, porque se pueden apagar
+                    self.c.caja("piedra", (cx, cy, 0.12), (0.36, 0.36, 0.24))
+                    self.c.cilindro("madera", (cx, cy, 1.45), 0.07, 2.7, lados=8)
+                    self.c.cilindro("hierro", (cx, cy, 0.3), 0.09, 0.12, lados=8)
+                    self.c.caja("madera", (cx, cy, 2.3), (0.7, 0.05, 0.05))
+                    self.c.caja("hierro", (cx, cy, 2.83), (0.34, 0.34, 0.05))
+                    for sx in (-0.14, 0.14):
+                        for sy in (-0.14, 0.14):
+                            self.c.caja("hierro", (cx + sx, cy + sy, 3.05), (0.03, 0.03, 0.42))
+                    self.c.cono("hierro", (cx, cy, 3.35), 0.3, 0.05, 0.2, lados=4)
+                    self.c.cilindro("hierro", (cx, cy, 3.5), 0.03, 0.12, lados=6)
                 elif ch == "T":
                     self.c.caja("madera", (cx, cy, 0.05), (0.9, 0.9, 0.06))
                     self.c.caja("hierro", (cx + 0.25, cy, 0.09), (0.08, 0.3, 0.03))
@@ -319,10 +568,17 @@ class Nivel:
             cx1, _, _ = self.centro(x1, y)
             self.c.caja("madera", ((cx0 + cx1) / 2, cy, alto), (cx1 - cx0, 0.04, 0.04))
             for x in range(x0, x1 + 1):
-                if self.rng.random() < 0.75:
-                    cx, cy2, _ = self.centro(x, y)
-                    r = self.rng.uniform(0.35, 0.55)
-                    self.c.cilindro("hoja", (cx + self.rng.uniform(-0.2, 0.2), cy2, alto + 0.08), r, 0.16, lados=7)
+                cx, cy2, _ = self.centro(x, y)
+                for _ in range(9):
+                    t = self.rng.uniform(0.3, 0.52)
+                    g = self.rng.uniform(0, 6.28)
+                    inc = Vector((self.rng.uniform(-0.35, 0.35), self.rng.uniform(-0.35, 0.35), 1)).normalized()
+                    u = inc.cross(Vector((math.cos(g), math.sin(g), 0))).normalized()
+                    self.f.tarjeta("hojas_parra", (cx + self.rng.uniform(-0.6, 0.6), cy2 + self.rng.uniform(-0.6, 0.6), alto + self.rng.uniform(0.0, 0.22)),
+                                   u * t, inc.cross(u) * t, inc, self.f.cuarto(), self.rng.uniform(0.6, 1.0), (0.25, 0.25))
+                if self.rng.random() < 0.3:      # racimos
+                    for k in range(4):
+                        self.c.cono("poncho", (cx + self.rng.uniform(-0.05, 0.05), cy2 + self.rng.uniform(-0.05, 0.05), alto - 0.12 - k * 0.06), 0.06 - k * 0.011, 0.05 - k * 0.011, 0.07, lados=6)
         cx, cy, _ = self.centro(x0, y1)
         self.c.cilindro("madera", (cx + 0.15, cy, alto / 2), 0.09, alto, lados=6)   # el tronco de la parra
 
@@ -344,11 +600,15 @@ class Nivel:
     def maceta(self, cx, cy):
         r = self.rng.uniform(0.14, 0.22)
         self.c.cono("terracota", (cx, cy, 0.15), r * 0.8, r, 0.3, lados=9)
-        self.c.cilindro("hoja", (cx, cy, 0.42), r * 1.4, 0.3, lados=7)
+        self.f.copa("hojas_malvon", (cx, cy, 0.42), (r * 1.5, r * 1.5, 0.24), 14, 0.26, 0.2)
+        for _ in range(5):
+            a = self.rng.uniform(0, 6.28)
+            self.c.cono("flor", (cx + math.cos(a) * r, cy + math.sin(a) * r, 0.6 + self.rng.uniform(-0.05, 0.08)), 0.045, 0.02, 0.05, lados=6)
 
     def tinaja(self, cx, cy):
-        self.c.cilindro("terracota", (cx, cy, 0.45), 0.32, 0.9, lados=12)
-        self.c.cilindro("terracota", (cx, cy, 0.95), 0.2, 0.1, lados=12)
+        for z0, z1, r0, r1 in ((0.0, 0.22, 0.17, 0.29), (0.22, 0.52, 0.29, 0.36), (0.52, 0.76, 0.36, 0.27), (0.76, 0.88, 0.27, 0.17), (0.88, 0.97, 0.18, 0.23)):
+            self.c.cono("terracota", (cx, cy, (z0 + z1) / 2), r0, r1, z1 - z0, lados=14)
+        self.c.cilindro("ventana", (cx, cy, 0.965), 0.17, 0.02, lados=12)
 
     def lena(self, cx, cy):
         for fila in range(3):
@@ -647,7 +907,7 @@ class Nivel:
 
     def ciudad(self):
         x0, y0, x1, y1 = -18, -44, 44, self.alto + 18
-        self.c.quad("barro", [(x0, -y1, -0.03), (x1, -y1, -0.03), (x1, -y0, -0.03), (x0, -y0, -0.03)])
+        self.c.quad("barro", [(x0, -y1, -0.012), (x1, -y1, -0.012), (x1, -y0, -0.012), (x0, -y0, -0.012)], [(0.92, 0.92, 0.92, 1.0)] * 4)
         manzanas = [
             (-15, -17, 0, -4), (4, -17, 32, -4),
             (-15, 0, 0, 11),
@@ -664,15 +924,48 @@ class Nivel:
         self.rio()
 
     # ------------------------------------------------------------------ el río
+    def rama(self, a, b, r1, r2, mat="madera"):
+        a, b = Vector(a), Vector(b)
+        d = b - a
+        bm = self.c.bm(mat)
+        import bmesh
+        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=r1, radius2=r2, depth=d.length)
+        m = d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bmesh.ops.transform(bm, matrix=m, verts=res["verts"])
+        bmesh.ops.translate(bm, vec=(a + b) / 2, verts=res["verts"])
+
     def arbol(self, cx, cy, z=0.0, escala=1.0):
-        """Ombú o sauce de la Alameda: tronco grueso y copa de matas."""
-        self.c.cilindro("madera", (cx, cy, z + 1.3 * escala), 0.28 * escala, 2.6 * escala, lados=7)
+        """Ombú de la Alameda (tronco ancho, raíces y copa abierta) o sauce llorón."""
+        r = self.rng
+        e = escala
+        if r.random() < 0.4:
+            # sauce
+            h = 2.9 * e
+            self.rama((cx, cy, z - 0.1), (cx + 0.2 * e, cy, z + h), 0.24 * e, 0.14 * e)
+            for k in range(4):
+                a = k * 1.57 + r.uniform(-0.3, 0.3)
+                self.rama((cx + 0.2 * e, cy, z + h * 0.92), (cx + math.cos(a) * 1.2 * e, cy + math.sin(a) * 1.2 * e, z + h + 0.95 * e), 0.09 * e, 0.03 * e)
+            # copa en mechones de alturas distintas: cascadas, no un canasto
+            for k in range(6):
+                a = k * 1.05 + r.uniform(-0.25, 0.25)
+                rr = r.uniform(0.75, 1.25) * e
+                q = (cx + 0.1 + math.cos(a) * rr, cy + math.sin(a) * rr, z + h + r.uniform(0.35, 1.0) * e)
+                self.f.copa("hojas_sauce", q, (0.75 * e, 0.75 * e, 0.42 * e), 12, 0.8 * e, 0.8, abajo=0.0)
+                self.f.cortina("hojas_sauce", (q[0], q[1], q[2] + 0.2 * e), 0.72 * e, r.uniform(1.4, 2.7) * e, 13, 0.75 * e)
+            self.f.copa("hojas_sauce", (cx + 0.1, cy, z + h + 1.15 * e), (0.95 * e, 0.95 * e, 0.5 * e), 26, 0.9 * e, 0.8, abajo=0.0)
+            return
+        h = 1.9 * e
+        self.rama((cx, cy, z - 0.1), (cx, cy, z + h), 0.42 * e, 0.27 * e)
+        for k in range(6):
+            a = k * 1.05 + r.uniform(-0.2, 0.2)
+            self.rama((cx + math.cos(a) * 0.18 * e, cy + math.sin(a) * 0.18 * e, z + 0.45 * e),
+                      (cx + math.cos(a) * 0.85 * e, cy + math.sin(a) * 0.85 * e, z - 0.05), 0.17 * e, 0.05 * e)
         for k in range(5):
-            a = k * 1.3 + self.rng.uniform(0, 0.6)
-            r = self.rng.uniform(0.6, 1.0) * escala
-            ox, oy = math.cos(a) * 0.9 * escala, math.sin(a) * 0.9 * escala
-            self.c.cono("hoja", (cx + ox, cy + oy, z + 3.0 * escala + self.rng.uniform(-0.3, 0.4)), r * 1.5, r * 0.6, r * 1.3, lados=7)
-        self.c.cono("hoja", (cx, cy, z + 3.6 * escala), 1.4 * escala, 0.4 * escala, 1.6 * escala, lados=8)
+            a = k * 1.257 + r.uniform(-0.25, 0.25)
+            q = (cx + math.cos(a) * 1.15 * e, cy + math.sin(a) * 1.15 * e, z + h + r.uniform(0.9, 1.4) * e)
+            self.rama((cx, cy, z + h * 0.9), q, 0.16 * e, 0.05 * e)
+            self.f.copa("hojas_ombu", (q[0], q[1], q[2] + 0.25 * e), (1.15 * e, 1.15 * e, 0.85 * e), 46, 0.95 * e, 0.7)
+        self.f.copa("hojas_ombu", (cx, cy, z + h + 1.75 * e), (1.5 * e, 1.5 * e, 1.05 * e), 64, 1.0 * e, 0.8)
 
     def buey(self, cx, cy, z, ang, pelo):
         rot = ang
@@ -769,6 +1062,13 @@ class Nivel:
             self.c.quad("pasto", [(44.3, -y, top - 0.02), (44.3, -y - paso, top - 0.02),
                                   (48.0 + j2, -y - paso, bajo + 0.1), (48.0 + j1, -y, bajo + 0.1)])
             y += paso
+        for _ in range(620):
+            t = self.rng.random()
+            x = 44.4 + t * 3.7
+            yy = self.rng.uniform(ya + 1, yb - 1)
+            self.f.mata("pastito", (x, -yy, top - t * (top - bajo - 0.1) - 0.05), self.rng.uniform(0.35, 0.85))
+        for _ in range(160):
+            self.f.mata("pastito", (self.rng.uniform(38.5, 43.8), -self.rng.uniform(ya + 1, yb - 1), -0.03), self.rng.uniform(0.2, 0.4))
         # la tosca: playa de roca blanda que entra mansa al río
         self.c.quad("tosca", [(47.6, -yb, bajo + 0.12), (47.6, -ya, bajo + 0.12), (52.0, -ya, RIO_Z - 0.15), (52.0, -yb, RIO_Z - 0.15)])
         self.c.quad("tosca", [(52.0, -yb, RIO_Z - 0.15), (52.0, -ya, RIO_Z - 0.15), (70.0, -ya, RIO_Z - 1.2), (70.0, -yb, RIO_Z - 1.2)])
@@ -799,12 +1099,21 @@ class Nivel:
         self.suelo()
         self.muros()
         self.techos()
+        self.azoteas()
         self.utileria()
         self.escaleras()
         self.vecindario()
         self.muebles()
+        self.fachadas()
+        self.verde()
         self.ciudad()
-        return self.c.crear_objetos("nivel")
+        objetos = self.c.crear_objetos("nivel", trozo=18.0) + self.f.crear_objetos("verde")
+        for i, (p, d) in enumerate(self.luces):
+            e = bpy.data.objects.new(f"resplandor_{i}", None)
+            e.location = p
+            e.rotation_euler = (0, 0, math.atan2(d[1], d[0]))
+            bpy.context.scene.collection.objects.link(e)
+        return objetos
 
 
 def main():
@@ -814,6 +1123,8 @@ def main():
     capas, entidades = leer_mision(ruta_mision)
     objetos = Nivel(capas, entidades).construir()
     for o in objetos:
+        if o.name.startswith("verde"):
+            continue
         for poly in o.data.polygons:
             poly.use_smooth = False
     os.makedirs(os.path.dirname(os.path.abspath(ruta_salida)), exist_ok=True)

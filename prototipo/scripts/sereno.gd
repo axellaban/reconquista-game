@@ -17,6 +17,13 @@ var _t_grito := 0.0
 var _t_quieto := 0.0
 var _foco := Vector3.ZERO
 var _t := 0.0
+## Un farol apagado es su trabajo: va, lo enciende y sigue la ronda.
+const T_ENCENDER := 2.6
+const NOTA_FAROL := 12.0
+var farol_a_encender := -1
+var _t_encender := 0.0
+var _t_nota := 0.0
+var _rotos_vistos := {}
 
 
 func configurar(recorrido: Array[Vector3i]) -> void:
@@ -68,7 +75,59 @@ func _process(delta: float) -> void:
 			mirar_hacia(_foco - global_position, delta, 6.0)
 		animar("Idle_Torch_Loop")
 		return
+	if _atender_faroles(delta):
+		return
 	_caminar(delta)
+
+
+## Devuelve true mientras se ocupa de un farol (y deja su recorrido libre: también sirve de distracción).
+func _atender_faroles(delta: float) -> bool:
+	if farol_a_encender < 0:
+		_t_nota -= delta
+		if _t_nota > 0.0:
+			return false
+		_t_nota = 0.5
+		var mejor := NOTA_FAROL
+		for i in juego.faroles.size():
+			var f: Dictionary = juego.faroles[i]
+			if f.encendido:
+				continue
+			var d := Vector2(global_position.x - f.celda.x - 0.5, global_position.z - f.celda.y - 0.5).length()
+			if f.roto:
+				if d < 5.0 and not _rotos_vistos.has(i):
+					_rotos_vistos[i] = true
+					_t_quieto = 2.5
+					_foco = Vector3(f.celda.x + 0.5, 0, f.celda.y + 0.5)
+					_decir("¡Me rompieron el farol! ¡Mal nacidos!", 3.0)
+				continue
+			if d < mejor:
+				mejor = d
+				farol_a_encender = i
+		if farol_a_encender < 0:
+			return false
+		_decir("¿Otra vez apagado? Ya voy, ya voy…", 3.0)
+		_t_encender = 0.0
+		var c: Vector2i = juego.faroles[farol_a_encender].celda
+		var junto: Variant = juego.celda_junto_a(c, celda())
+		if junto == null:
+			farol_a_encender = -1
+			return false
+		detener()
+		ir_por(juego.nav.camino("guardia_superficie", celda(), junto))
+	var f: Dictionary = juego.faroles[farol_a_encender]
+	if f.encendido or f.roto:
+		farol_a_encender = -1
+		return false
+	if mover(delta):
+		animar("Walk_Loop", ritmo("Walk"))
+		return true
+	mirar_hacia(Vector3(f.celda.x + 0.5, 0, f.celda.y + 0.5) - global_position, delta, 6.0)
+	animar("Idle_Torch_Loop")
+	_t_encender += delta
+	if _t_encender >= T_ENCENDER:
+		juego.encender_farol(farol_a_encender)
+		farol_a_encender = -1
+	return true
 
 
 func _caminar(delta: float) -> void:

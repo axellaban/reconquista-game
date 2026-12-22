@@ -1,26 +1,18 @@
 // Cono de visión pintado como una aguada sobre el suelo.
-// UV.x = distancia normalizada al guardia (0..1). La zona cercana (donde se ve
-// incluso a quien va agachado) es lisa; la lejana va rayada.
+// UV.x = distancia normalizada al guardia (0..1) · UV.y = ángulo (0..1).
+// La zona cercana (donde se ve incluso a quien va agachado) es lisa; la lejana va rayada.
+// Donde no hay luz el cono se apaga: ahí ven mucho menos.
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
 
+global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
+global uniform vec4 mapa_caja;
 uniform vec4 color : source_color = vec4(0.45, 0.75, 0.35, 1.0);
 uniform float cerca = 0.5;     // proporción del alcance que es zona cercana
 uniform float opacidad = 0.55;
+uniform float alerta = 0.0;    // 0..1: la sospecha llena el cono desde el guardia
 
 varying vec3 pos_mundo;
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float ruido(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
 
 void vertex() {
 	pos_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -28,15 +20,29 @@ void vertex() {
 
 void fragment() {
 	float d = UV.x;
+	float w = fwidth(d) + 0.0001;
+	float luz = texture(mapa_luz, (pos_mundo.xz - mapa_caja.xy) / (mapa_caja.zw - mapa_caja.xy)).r;
+	float visto = mix(0.42, 1.0, smoothstep(0.08, 0.5, luz));
 	float a = opacidad;
 	if (d > cerca) {
-		float rayas = step(0.5, fract((pos_mundo.x + pos_mundo.z) * 1.6));
-		a *= mix(0.35, 0.8, rayas);
+		float f = fract(d * 22.0);
+		float fw = clamp(w * 22.0, 0.001, 0.5);
+		float raya = smoothstep(0.42 - fw, 0.42 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
+		a *= mix(0.22, 0.72, raya);
 	}
-	// borde de aguada: más pigmento cerca del final del alcance
-	a *= mix(0.85, 1.25, smoothstep(0.75, 1.0, d));
-	a *= mix(0.75, 1.15, ruido(pos_mundo.xz * 2.5));
-	a *= smoothstep(1.0, 0.94, d);
-	ALBEDO = color.rgb;
-	ALPHA = clamp(a, 0.0, 1.0);
+	a *= visto;
+	// contorno: el límite de la zona cercana y el final del alcance se leen de un vistazo
+	float borde = 1.0 - smoothstep(0.0, 0.012 + w, abs(d - cerca));
+	borde = max(borde, smoothstep(0.985 - w, 0.99, d));
+	float lado = min(UV.y, 1.0 - UV.y) * d;
+	borde = max(borde, 1.0 - smoothstep(0.0, 0.006 + w, lado));
+	a = max(a, borde * 0.62);
+	a *= smoothstep(0.0, 0.06, d);
+	vec3 c = color.rgb * mix(0.75, 1.1, luz);
+	// la sospecha avanza como una marea roja
+	float marea = smoothstep(alerta + 0.02, alerta - 0.02, d) * step(0.02, alerta);
+	c = mix(c, vec3(1.0, 0.3, 0.12), marea * 0.75);
+	a = max(a, marea * 0.5);
+	ALBEDO = c;
+	ALPHA = clamp(a, 0.0, 0.9);
 }

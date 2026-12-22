@@ -7,6 +7,7 @@ const RUTA_MISION := "res://misiones/las_minas.txt"
 const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
 const RADIO_OJO := 1.5           # ojo de buey para ver a los comandos tapados por muros
 const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
+const LUZ_FAROL := 2.6
 const DUR_CAMPANAS := 8.0
 const ENTRE_CAMPANAS := 38.0
 const TAPA_CAMPANAS := 0.3          # el ruido de cavar se oye a esta fracción con campanas
@@ -56,6 +57,9 @@ var garua: CPUParticles3D
 var _env: Environment
 var _luna: DirectionalLight3D
 var _faroles: Array[OmniLight3D] = []
+var faroles: Array = []               # [{celda, luz, vidrio, halo, encendido, roto, nivel}]
+var luces: Luces                       # cuánta luz llega a cada punto de la calle
+var ventanas_luz: Array = []          # [[posición xz, dirección xz]]
 var _ruidos_sub: Array = []
 var _ultimo_clic := -10.0
 var _t_aviso_oido := 0.0
@@ -73,7 +77,7 @@ var t_alarma := 0.0
 var refuerzos_llamados := 0
 var campana_pedida := false
 var stats := {"noqueados": 0, "atados": 0, "cuerpos_escondidos": 0, "cuerpos_descubiertos": 0,
-		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0}
+		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0}
 var escondites := {}                   # Vector2i -> Node (o null si está libre)
 var huellas: Array = []                # [{id, pos, edad, hondas}]
 var senuelos: Array = []               # [{tipo, pos, nodo, reservado, tomado}]
@@ -101,6 +105,7 @@ func _ready() -> void:
 	var nivel: Node3D = (load(RUTA_NIVEL) as PackedScene).instantiate()
 	Estilo.aplicar(nivel, true)
 	add_child(nivel)
+	_resplandores(nivel)
 	subsuelo = Subsuelo.new()
 	subsuelo.preparar(mision)
 	subsuelo.visible = false
@@ -118,8 +123,12 @@ func _ready() -> void:
 	for e in mision.escondites():
 		escondites[e] = null
 	_vecindario()
+	luces = Luces.new()
+	add_child(luces)
+	luces.preparar(self)
 	_preparar_marcas()
 	_posproceso()
+	poner_calidad(calidad)
 	hud = Hud.new()
 	add_child(hud)
 	hud.construir(self)
@@ -149,8 +158,8 @@ func _entorno() -> void:
 	_env.background_mode = Environment.BG_COLOR
 	_env.background_color = Color(0.07, 0.08, 0.14)
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.42, 0.42, 0.6)
-	_env.ambient_light_energy = 0.46
+	_env.ambient_light_color = Color(0.30, 0.42, 0.86)
+	_env.ambient_light_energy = 0.21
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.tonemap_white = 1.6
 	_env.glow_enabled = true
@@ -170,24 +179,88 @@ func _entorno() -> void:
 	we.environment = _env
 	add_child(we)
 	_luna = DirectionalLight3D.new()
-	_luna.light_color = Color(0.72, 0.78, 1.0)
-	_luna.light_energy = 0.62
+	_luna.light_color = Color(0.60, 0.74, 1.0)
+	_luna.light_energy = 0.27
 	_luna.shadow_enabled = true
-	_luna.shadow_opacity = 0.75
+	_luna.shadow_opacity = 0.9
 	_luna.directional_shadow_max_distance = 80.0
 	_luna.rotation_degrees = Vector3(-52, -35, 0)
 	add_child(_luna)
 	for f in mision.faroles:
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.66, 0.32)
-		l.light_energy = 2.9
-		l.omni_range = 8.5
-		l.omni_attenuation = 1.4
-		l.position = Vector3(f.x + 0.5, 3.0, f.y + 0.5)
-		add_child(l)
-		_faroles.append(l)
+		_crear_farol(f)
 	_velas_interiores()
 	_antorchas_porton()
+
+
+## Un farol de la calle: vidrio, llama, luz con sombras y halo. Se puede apagar (agua o piedrazo).
+func _crear_farol(f: Vector2i) -> void:
+	var base := Vector3(f.x + 0.5, 3.0, f.y + 0.5)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.64, 0.30)
+	l.light_energy = LUZ_FAROL
+	l.omni_range = 9.0
+	l.omni_attenuation = 1.3
+	l.shadow_enabled = true
+	l.shadow_bias = 0.06
+	l.shadow_blur = 1.6
+	l.position = base + Vector3(0, 0.45, 0)
+	add_child(l)
+	var vidrio := MeshInstance3D.new()
+	var caja := BoxMesh.new()
+	caja.size = Vector3(0.24, 0.38, 0.24)
+	vidrio.mesh = caja
+	vidrio.position = base + Vector3(0, 0.05, 0)
+	vidrio.material_override = _material_llama()
+	vidrio.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(vidrio)
+	var halo := _halo(base + Vector3(0, 0.05, 0), 3.4, 0.42)
+	_faroles.append(l)
+	faroles.append({"celda": f, "luz": l, "vidrio": vidrio, "halo": halo, "encendido": true, "roto": false, "nivel": 1.0})
+
+
+func _material_llama() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.78, 0.42) * 2.2
+	return m
+
+
+func _halo(pos: Vector3, diametro: float, fuerza: float, color := Color(1.0, 0.66, 0.32)) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * diametro
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/halo.gdshader")
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("fuerza", fuerza)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	add_child(mi)
+	return mi
+
+
+## Las ventanas encendidas (marcadas en Blender) tiran su cuadro de luz sobre la calle.
+func _resplandores(nivel: Node3D) -> void:
+	var i := 0
+	for n in nivel.find_children("resplandor_*", "Node3D", true, false):
+		var p: Vector3 = (n as Node3D).position
+		var d: Vector3 = (n as Node3D).basis.x
+		ventanas_luz.append([Vector2(p.x, p.z), Vector2(d.x, d.z)])
+		var mi := MeshInstance3D.new()
+		var pl := PlaneMesh.new()
+		pl.size = Vector2(2.6, 3.4)
+		mi.mesh = pl
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/resplandor.gdshader")
+		m.set_shader_parameter("fase", i * 1.3)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(p.x, 0.1, p.z) + d * 1.72
+		mi.rotation.y = atan2(d.x, d.z)
+		add_child(mi)
+		i += 1
 
 
 ## Dos antorchas a los lados del portón del cuartel: la luz que más se ve en la cuadra.
@@ -230,11 +303,12 @@ func _antorchas_porton() -> void:
 		add_child(llama)
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.55, 0.22)
-		l.light_energy = 2.0
-		l.omni_range = 6.0
+		l.light_energy = 1.8
+		l.omni_range = 6.5
 		l.omni_attenuation = 1.5
 		l.position = pos + Vector3(0, 0.3, 0.35)
 		add_child(l)
+		_halo(pos + Vector3(0, 0.15, 0.1), 2.6, 0.4, Color(1.0, 0.5, 0.2))
 		_antorchas.append([l, llama])
 
 
@@ -259,14 +333,30 @@ func _velas_interiores() -> void:
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.6, 0.28)
 			l.light_energy = 1.5
-			l.omni_range = 4.2
+			l.omni_range = 5.0
 			l.omni_attenuation = 1.6
 			l.position = Vector3(x + 1.0, 1.35, y + 0.5)
 			add_child(l)
 			_velas.append(l)
 
 
+var _mat_tinta: ShaderMaterial
+
+
 func _posproceso() -> void:
+	# tinta y oclusión: un cuadrado que tapa la pantalla y lee la profundidad de lo opaco
+	var cuad := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	cuad.mesh = q
+	cuad.extra_cull_margin = 16384.0
+	cuad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mat_tinta = ShaderMaterial.new()
+	_mat_tinta.shader = preload("res://shaders/tinta.gdshader")
+	_mat_tinta.render_priority = Material.RENDER_PRIORITY_MIN      # antes que conos, humo y lluvia
+	cuad.material_override = _mat_tinta
+	camara.camara.add_child(cuad)
+	cuad.position = Vector3(0, 0, -10)
 	var capa := CanvasLayer.new()
 	capa.layer = 1
 	add_child(capa)
@@ -376,7 +466,7 @@ func _rio() -> void:
 			# el farol de popa se refleja en el agua
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.7, 0.38)
-			l.light_energy = 3.0
+			l.light_energy = 1.5
 			l.omni_range = 14.0
 			var largo := 20.0 if f[0] == "fragata" else 13.0
 			l.position = Vector3(-largo - 0.8, 4.5 if f[0] == "fragata" else 3.2, 0)
@@ -613,6 +703,8 @@ func usar_habilidad(nombre: String) -> void:
 			hud.aviso("Clic donde querés que caiga la piedra (hasta %d metros)." % int(Comando.ALCANCE_PIEDRA))
 		"agua":
 			error = _ordenar(seleccionado, "agua", null)
+		"apagar":
+			error = _ordenar(seleccionado, "apagar", _farol_cerca(seleccionado.global_position))
 		"golpear":
 			modo = "golpear"
 			poner_vista(false)
@@ -698,7 +790,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not empezado or terminado:
 			return
 		if k == KEY_ESCAPE:
-			if not modo.is_empty():
+			if hud.plano_caja:
+				hud.alternar_plano()
+			elif not modo.is_empty():
 				modo = ""
 			elif hud.ayuda_visible:
 				hud.ocultar_ayuda()
@@ -709,6 +803,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if hud.menu.visible:
+			return
+		if k == KEY_M:
+			hud.alternar_plano()
+			return
+		if hud.plano_caja:
 			return
 		var habs: Array = seleccionado.habilidades()
 		var claves := {}
@@ -753,6 +852,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				usar_habilidad(claves.get("V", ""))
 			KEY_Z:
 				usar_habilidad(claves.get("Z", ""))
+			KEY_L:
+				usar_habilidad(claves.get("L", ""))
 			KEY_R:
 				usar_habilidad("revisar")
 			KEY_J:
@@ -765,7 +866,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if b.pressed and fase == "intro":
 			_saltar = true
 			return
-		if not empezado or terminado or hud.menu.visible:
+		if not empezado or terminado or hud.menu.visible or hud.plano_caja:
 			return
 		if b.button_index == MOUSE_BUTTON_LEFT:
 			if b.pressed:
@@ -843,6 +944,34 @@ func accion_sobre(g: Guardia) -> String:
 	return ""
 
 
+## Qué dibuja el cursor: lo mismo que haría el clic.
+func _cursor_segun() -> String:
+	if not empezado or terminado or hud.menu.visible or hud.plano_caja or get_viewport().gui_get_hovered_control() is BaseButton:
+		return "normal"
+	if modo in ["golpear", "atar", "cargar", "revisar"]:
+		return modo if guardia_hover else "no"
+	if not modo.is_empty():
+		return modo
+	if guardia_hover:
+		var a := accion_sobre(guardia_hover)
+		return a if not a.is_empty() else "normal"
+	var pos := get_viewport().get_mouse_position()
+	if seleccionado and seleccionado.perfil == "aguatero":
+		var i := _farol_en(pos)
+		if i >= 0 and faroles[i].encendido:
+			return "apagar"
+	var c: Variant = celda_en(pos)
+	if c == null or seleccionado == null:
+		return "normal"
+	var cel: Vector3i = c
+	if cel.z == Mision.Capa.SUPERFICIE:
+		if escondite_libre(Vector2i(cel.x, cel.y)):
+			return "esconder"
+		if mision.sup(cel.x, cel.y) == "T":
+			return "subir"
+	return "normal"
+
+
 func _clic(pos: Vector2) -> void:
 	var planear := Input.is_key_pressed(KEY_SHIFT)
 	if modo.is_empty():
@@ -866,6 +995,13 @@ func _clic(pos: Vector2) -> void:
 		modo = ""
 		hud.aviso("Ahí no hay ningún soldado.", 2.0)
 		return
+	if modo.is_empty() and seleccionado and seleccionado.perfil == "aguatero":
+		var fi := _farol_en(pos)
+		if fi >= 0 and faroles[fi].encendido:
+			var err := _ordenar(seleccionado, "apagar", fi, planear)
+			if not err.is_empty():
+				hud.aviso(err)
+			return
 	var celda: Variant = celda_en(pos)
 	if celda == null:
 		return
@@ -891,6 +1027,15 @@ func _clic(pos: Vector2) -> void:
 			if not err.is_empty():
 				hud.aviso(err)
 		_:
+			# clic en un barril o una carreta: a esconderse ahí
+			var esc := Vector2i(cel.x, cel.y)
+			if cel.z == Mision.Capa.SUPERFICIE and escondite_libre(esc) and seleccionado.capa() == Mision.Capa.SUPERFICIE and not planear:
+				var err_e: String = seleccionado.ordenar_esconderse_en(esc)
+				if err_e.is_empty():
+					confirmar(seleccionado)
+				else:
+					hud.aviso(err_e)
+				return
 			var ahora := Time.get_ticks_msec() / 1000.0
 			var doble := ahora - _ultimo_clic < 0.32
 			_ultimo_clic = ahora
@@ -1048,7 +1193,83 @@ func leer_orden() -> void:
 	hud.aviso("La orden de guardia del oficial: horarios y recorridos de cada soldado. Ahora ves todas las rondas.", 6.0)
 
 
+## Luz (0 a 1) que recibe un punto del mundo.
+func luz_en(p: Vector3) -> float:
+	return luces.en(p) if luces else 1.0
+
+
+## Farol encendido más cercano a un punto (o -1).
+func _farol_cerca(p: Vector3, radio := 14.0) -> int:
+	var mejor := -1
+	for i in faroles.size():
+		var f: Dictionary = faroles[i]
+		var d := Vector2(p.x - f.celda.x - 0.5, p.z - f.celda.y - 0.5).length()
+		if f.encendido and d < radio:
+			radio = d
+			mejor = i
+	return mejor
+
+
+## Farol bajo el cursor (o -1).
+func _farol_en(pos: Vector2) -> int:
+	if vista_sub:
+		return -1
+	for i in faroles.size():
+		var c: Vector2i = faroles[i].celda
+		for h in [3.05, 1.8]:
+			if camara.a_pantalla(Vector3(c.x + 0.5, h, c.y + 0.5)).distance_to(pos) < 24.0:
+				return i
+	return -1
+
+
+func apagar_farol(i: int, romper: bool) -> void:
+	var f: Dictionary = faroles[i]
+	if f.roto or (not f.encendido and not romper):
+		return
+	f.encendido = false
+	f.roto = romper
+	stats.faroles += 1
+	var p := Vector3(f.celda.x + 0.5, 3.0, f.celda.y + 0.5)
+	if romper:
+		sonido.efecto("cebar", p, 4.0, 0.25)
+		emitir_ruido(Vector3(p.x, 0, p.z), Comando.RUIDO_PIEDRA * 1.25, "piedra", false)
+		hud.aviso("¡Vidrio roto! Ese farol no se enciende más, pero el ruido se oyó.", 3.0)
+	else:
+		sonido.efecto("agua", p, -6.0, 0.15)
+		hud.aviso("Farol apagado: a oscuras ven la mitad. El sereno va a venir a encenderlo.", 3.5)
+	efectos.polvo(p, false)
+	_animar_farol(i, 0.0, 0.25)
+
+
+func encender_farol(i: int) -> void:
+	var f: Dictionary = faroles[i]
+	if f.roto or f.encendido:
+		return
+	f.encendido = true
+	_animar_farol(i, 1.0, 0.8)
+
+
+func _animar_farol(i: int, nivel: float, dur: float) -> void:
+	var f: Dictionary = faroles[i]
+	var tw := create_tween()
+	tw.tween_method(func(v: float): f.nivel = v, f.nivel, nivel, dur)
+	(f.halo as Node3D).visible = nivel > 0.0
+	(f.luz as Node3D).visible = true
+	var m := (f.vidrio as MeshInstance3D).material_override as StandardMaterial3D
+	m.albedo_color = Color(1.0, 0.78, 0.42) * 2.2 if nivel > 0.0 else Color(0.10, 0.12, 0.17)
+	# la regla de juego cambia ya mismo; la luz, en un parpadeo
+	var antes: float = f.nivel
+	f.nivel = nivel
+	luces.recalcular()
+	f.nivel = antes
+
+
 func _piedra_cayo(donde: Vector3) -> void:
+	for i in faroles.size():
+		var f: Dictionary = faroles[i]
+		if not f.roto and Vector2(donde.x - f.celda.x - 0.5, donde.z - f.celda.y - 0.5).length() < 0.8:
+			apagar_farol(i, true)
+			return
 	sonido.efecto("piedra", donde, 2.0)
 	emitir_ruido(donde, Comando.RUIDO_PIEDRA, "piedra", false)
 
@@ -1239,10 +1460,38 @@ func caja_edificio(c: Vector3i) -> Rect2:
 			if mision.techada(b.x, b.y) and not mision.sup(b.x, b.y) in "#WG" and mision.sup(b.x, b.y) != "D":
 				visto[b] = true
 				pila.append(b)
-	var r := Rect2(mn.x - 1.0, mn.y - 1.0, mx.x - mn.x + 3.0, mx.y - mn.y + 3.0)
+	# con cornisas, rejas y tejaditos: lo que sobresale de la fachada también se corta
+	var r := Rect2(mn.x - 1.0, mn.y - 1.0, mx.x - mn.x + 3.0, mx.y - mn.y + 3.0).grow_side(SIDE_BOTTOM, 0.75)
+	if r.position.y > 11.0:
+		r = r.grow_side(SIDE_TOP, 0.75).grow_side(SIDE_BOTTOM, -0.75)
 	for k in visto:
 		_cajas_edificio[k] = r
 	return r
+
+
+var _ojo := [0.0, 0.0]
+
+
+## ¿Hay un muro o un techo entre la cámara y este personaje? Recorre el rayo sobre la grilla.
+func _tapado(p: Vector3) -> bool:
+	var d := camara.rayo(camara.a_pantalla(p + Vector3(0, 0.8, 0)))[1] as Vector3
+	if d.y > -0.05:
+		return false
+	d = -d / absf(d.y)      # por cada metro que sube, cuánto se corre
+	for alto in [0.25, 1.0, 1.7]:
+		var h: float = alto
+		while p.y + h < 4.7:
+			var q: Vector3 = p + Vector3(0, alto, 0) + d * (h - alto)
+			var y := p.y + h
+			var cx := floori(q.x)
+			var cz := floori(q.z)
+			if mision.dentro(cx, cz):
+				if y < 4.6 and mision.sup(cx, cz) in "#W" and p.y < 3.0:
+					return true
+				if y > 3.7 and y < 4.2 and mision.techada(cx, cz) and p.y < 3.0:
+					return true
+			h += 0.15
+	return false
 
 
 ## Ojo de buey sobre cada comando y corte del edificio del seleccionado (Commandos 2/3).
@@ -1254,7 +1503,10 @@ func _actualizar_cortes(delta: float) -> void:
 			var c: Comando = comandos[i]
 			if not c.escondido() and c.heridas > 0 and c.capa() != Mision.Capa.SUBSUELO:
 				var p := c.global_position
-				v = Vector4(p.x, p.y, p.z, maxf(RADIO_OJO, camara.tam * 0.075) * (0.75 if c.tendido else 1.0))
+				# solo se abre si de verdad algo lo tapa; entra y sale con un fundido corto
+				_ojo[i] = move_toward(_ojo[i], 1.0 if _tapado(p) else 0.0, delta * 4.0)
+				if _ojo[i] > 0.01:
+					v = Vector4(p.x, p.y, p.z, maxf(RADIO_OJO, camara.tam * 0.075) * (0.75 if c.tendido else 1.0) * smoothstep(0.0, 1.0, _ojo[i]))
 		RenderingServer.global_shader_parameter_set("corte_a" if i == 0 else "corte_b", v)
 	# bajo el cursor: ojo de buey en el piso y, si apunta a un edificio, se le bajan los muros
 	var cur := Vector4(0, -100, 0, 0)
@@ -1297,25 +1549,61 @@ func _actualizar_cortes(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("corte_altura", _alt_corte)
 
 
+## Calidad gráfica: 0 alta, 1 media, 2 baja. En automático baja sola si la máquina no llega.
+const CALIDADES := ["Alta", "Media", "Baja"]
+static var calidad := 0
+static var calidad_auto := true
+var _t_calidad := 0.0
+var _cuadros := 0
+
+
+func poner_calidad(n: int) -> void:
+	calidad = n
+	get_viewport().scaling_3d_scale = [1.0, 1.0, 0.75][n]
+	_env.glow_enabled = n < 2
+
+
+## Sombras de farol solo donde se está mirando, y ajuste automático según los cuadros por segundo.
+func _rendimiento(delta: float) -> void:
+	var foco := camara.punto_en_piso(get_viewport().get_visible_rect().size * 0.5)
+	for f in faroles:
+		var l: OmniLight3D = f.luz
+		var d := Vector2(l.position.x - foco.x, l.position.z - foco.z).length()
+		l.shadow_enabled = calidad < 2 and d < camara.tam * (1.3 if calidad == 0 else 0.7) + 5.0
+	if not calidad_auto or calidad == 2 or not empezado or get_tree().paused or DisplayServer.get_name() == "headless" \
+			or OS.has_feature("movie") or OS.get_environment("RECONQUISTA_SIN_INTRO") == "1":
+		return
+	_t_calidad += delta
+	_cuadros += 1
+	if _t_calidad >= 5.0:
+		if _cuadros / _t_calidad < 32.0:
+			poner_calidad(calidad + 1)
+		_t_calidad = 0.0
+		_cuadros = 0
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_rendimiento(delta)
 	_mecer_barcos(_t)
 	for i in _faroles.size():
 		if fase == "final":
 			break
-		_faroles[i].light_energy = 2.9 + sin(_t * 9.0 + i * 1.7) * 0.12 + sin(_t * 23.0 + i) * 0.08
+		_faroles[i].light_energy = (LUZ_FAROL + sin(_t * 9.0 + i * 1.7) * 0.25 + sin(_t * 23.0 + i) * 0.15) * faroles[i].nivel
 	for i in _antorchas.size():
 		var a: Array = _antorchas[i]
 		var f := sin(_t * 13.0 + i * 3.1) * 0.25 + sin(_t * 31.0 + i) * 0.15
-		(a[0] as OmniLight3D).light_energy = 2.0 + f
+		(a[0] as OmniLight3D).light_energy = 1.8 + f * 0.8
 		(a[1] as Node3D).scale = Vector3(1.0, 1.0 + f * 0.5, 1.0)
 	for i in _velas.size():
 		_velas[i].light_energy = 1.5 + sin(_t * 11.0 + i * 2.3) * 0.14 + sin(_t * 29.0 + i * 0.7) * 0.1
 	sonido.subsuelo = lerpf(sonido.subsuelo, 1.0 if vista_sub else 0.0, clampf(delta * 3.0, 0.0, 1.0))
 	if fase == "titulo":
 		camara.giro_objetivo += delta * 2.5
+	_mat_tinta.set_shader_parameter("alto_vista", camara.tam)
 	_actualizar_cortes(delta)
 	_dibujar_rutas()
+	hud.cursor(_cursor_segun() if cursor_activo else "normal")
 	if get_tree().paused or terminado or not empezado:
 		return
 	t_juego += delta
@@ -1349,6 +1637,18 @@ func _process(delta: float) -> void:
 			_ganar()
 
 
+## Desafíos de la misión: [nombre, qué pide, cumplido]. Se pueden ir viendo en el mapa y al final.
+func desafios() -> Array:
+	return [
+		["Sombra", "Sin una sola alarma", stats.alarmas == 0],
+		["Guante de seda", "Sin noquear a nadie", stats.noqueados == 0],
+		["Oído de campanario", "Cavar sin que te oigan", veces_oido == 0],
+		["Boca de lobo", "Apagar dos faroles", stats.faroles >= 2],
+		["Bolsillos ajenos", "Leer la orden de guardia", orden_leida],
+		["Antes de maitines", "Terminar en menos de 4 minutos", t_juego < 240.0],
+	]
+
+
 func _puntaje() -> Dictionary:
 	var estrellas := 3
 	if stats.alarmas > 0:
@@ -1362,7 +1662,7 @@ func _puntaje() -> Dictionary:
 		mencion = "Ni un chichón: nadie se enteró de nada"
 	elif stats.cuerpos_descubiertos == 0 and stats.alarmas == 0:
 		mencion = "Fantasmas del Buenos Aires ocupado"
-	return {"estrellas": estrellas, "rango": rangos[estrellas], "mencion": mencion,
+	return {"estrellas": estrellas, "rango": rangos[estrellas], "mencion": mencion, "desafios": desafios(),
 			"dificultad": DIFICULTADES[dificultad].nombre}
 
 
@@ -1446,6 +1746,8 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			return c.silbar()
 		"agua":
 			return c.ofrecer_agua()
+		"apagar":
+			return c.ordenar_apagar(arg)
 		"golpear":
 			return c.ordenar_golpear(arg)
 		"atar":
@@ -1495,11 +1797,14 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 			donde = arg
 		"senuelo":
 			donde = arg[1]
+		"apagar":
+			if arg >= 0:
+				donde = Vector3(faroles[arg].celda.x + 0.5, 0, faroles[arg].celda.y + 0.5)
 		"golpear", "atar", "cargar", "revisar":
 			donde = (arg as Guardia).global_position
 	var l := Label3D.new()
 	var textos := {"ir": "ir", "cavar": "cavar", "piedra": "piedra", "silbar": "silbar", "agua": "agua",
-			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar"}
+			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar", "apagar": "apagar"}
 	l.text = "%d · %s" % [comandos.find(c) + 1, arg[0] if tipo == "senuelo" else textos.get(tipo, tipo)]
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -1730,6 +2035,7 @@ func guardar_partida() -> void:
 		"cargando": comandos.map(func(c): return c.cargando.id if c.cargando else ""),
 		"consejos": _consejos.keys(),
 		"orden_leida": orden_leida,
+		"faroles": faroles.map(func(f): return [f.encendido, f.roto]),
 		"senuelos": senuelos.map(func(x): return [x.tipo, x.pos.x, x.pos.y, x.pos.z]),
 	}
 	var f := FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
@@ -1775,6 +2081,12 @@ func _aplicar_guardado(d: Dictionary) -> void:
 	orden_leida = d.get("orden_leida", false)
 	for sv in d.get("senuelos", []):
 		poner_senuelo(String(sv[0]), Vector3(sv[1], sv[2], sv[3]))
+	var fs: Array = d.get("faroles", [])
+	for i in mini(fs.size(), faroles.size()):
+		if not fs[i][0]:
+			faroles[i].encendido = false
+			faroles[i].roto = fs[i][1]
+			_animar_farol(i, 0.0, 0.01)
 	_consejos["cavar"] = true
 	# refuerzos que ya habían salido
 	var n_ref := int(d.refuerzos)

@@ -1,0 +1,142 @@
+extends SceneTree
+## Varias sondas visuales en una sola corrida (compila los shaders una vez).
+##   SONDAS=general,calle SALIDA=/tmp/s RECONQUISTA_SIN_INTRO=1 xvfb-run godot --path . --script res://tests/sondas.gd
+var juego: Node
+var lista: PackedStringArray
+var salida := ""
+var cuadro := 0
+var i := -1
+var espera := 0
+
+
+func _initialize() -> void:
+	lista = OS.get_environment("SONDAS").split(",")
+	salida = OS.get_environment("SALIDA")
+	juego = load("res://escenas/principal.tscn").instantiate()
+	root.add_child(juego)
+	juego.cursor_activo = false
+
+
+func _poner(u: Node3D, x: float, y: float, z: float, mirada := 0.0) -> void:
+	u.global_position = Vector3(x, y, z)
+	if u is Unidad:
+		u.detener()
+	if u is Guardia:
+		u.mirada = deg_to_rad(mirada)
+		u.modelo.rotation.y = atan2(cos(u.mirada), sin(u.mirada))
+
+
+func _armar(e: String) -> void:
+	var b: Comando = juego.comandos[0]
+	var n: Comando = juego.comandos[1]
+	var cam = juego.camara
+	juego.cursor_activo = false
+	juego.mouse_prueba = Vector2(-1, -1)
+	juego.poner_vista(false)
+	juego.hud.visible = OS.get_environment("SIN_HUD") != "1"
+	b.agachado = false
+	b.tendido = false
+	b.detener()
+	n.detener()
+	_poner(b, 11.5, 0, 17.5)
+	_poner(n, 13.5, 0, 18.5)
+	cam.limites = Rect2(-100, -100, 400, 400)
+	if juego.hud.plano_caja:
+		juego.hud.alternar_plano()
+	juego.hud.capa_fin.visible = false
+	match e:
+		"apagado":
+			juego.apagar_farol(2, false)
+			juego.apagar_farol(1, true)
+			juego.seleccionar(n)
+			_poner(b, 8.5, 0, 14.4)
+			_poner(n, 9.0, 0, 11.6)
+			_poner(juego.guardias[0], 14.5, 0, 12.6, 185.0)
+			cam.plano(Vector3(12, 0, 12.5), 15.0, 45.0, 0.0)
+		"plano":
+			juego.hud.alternar_plano()
+		"briefing":
+			juego.hud.mostrar_briefing()
+		"fin":
+			juego._ganar()
+		"general":
+			cam.plano(Vector3(18, 0, 13), 26.0, 45.0, 0.0)
+		"calle":
+			_poner(b, 8.5, 0, 14.4)
+			_poner(n, 10.0, 0, 13.6)
+			cam.plano(Vector3(12, 0, 12.5), 11.0, 45.0, 0.0)
+		"cerca":
+			# primer plano de los personajes
+			_poner(b, 13.0, 0, 13.2)
+			_poner(n, 14.2, 0, 13.4)
+			var gs: Array = juego.guardias
+			_poner(gs[0], 15.4, 0, 13.2, 60.0)
+			for g in gs:
+				if g.oficial:
+					_poner(g, 16.6, 0, 13.4, 60.0)
+			if juego.sereno:
+				_poner(juego.sereno, 17.8, 0, 13.4)
+				juego.sereno.modelo.rotation.y = 0.6
+			b.modelo.rotation.y = 0.6
+			n.modelo.rotation.y = 0.6
+			cam.plano(Vector3(15.4, 0, 12.6), 5.0, 25.0, 0.0, -30.0)
+		"interior":
+			cam.plano(Vector3(12.5, 0, 17.5), 12.0, 45.0, 0.0)
+		"rancheria":
+			_poner(b, 20.5, 0, 8.5)
+			cam.plano(Vector3(20, 0, 8.5), 14.0, 45.0, 0.0)
+		"techos":
+			cam.plano(Vector3(20, 0, 6), 22.0, 225.0, 0.0)
+		"rio":
+			cam.plano(Vector3(60, 0, 8), 34.0, 225.0, 0.0)
+		"barco":
+			cam.plano(Vector3(76, 0, 22), 30.0, 225.0, 0.0)
+		"alameda":
+			cam.plano(Vector3(42, 0, 8), 20.0, 45.0, 0.0)
+		"patio":
+			cam.plano(Vector3(12, 0, 22.5), 11.0, 225.0, 0.0)
+		"porton":
+			cam.plano(Vector3(18, 0, 11), 9.0, 45.0, 0.0)
+		"lente":
+			juego.cursor_activo = true
+			juego.mouse_prueba = root.get_visible_rect().size * Vector2(0.5, 0.45)
+			cam.plano(Vector3(18, 0, 9), 26.0, 45.0, 0.0)
+		"pulperia":
+			juego.cursor_activo = true
+			juego.mouse_prueba = root.get_visible_rect().size * Vector2(0.5, 0.45)
+			cam.plano(Vector3(30, 0, 17.5), 13.0, 45.0, 0.0)
+		"subsuelo":
+			for y in range(9, 16):
+				if juego.mision.sub(12, y) != "_":
+					juego.celda_cavada(Vector2i(12, y))
+			_poner(b, 12.5, Mision.ALTURA[Mision.Capa.SUBSUELO], 11.5)
+			juego.poner_vista(true)
+			cam.plano(Vector3(12.5, 0, 13), 14.0, 45.0, 0.0)
+		"rasante":
+			cam.plano(Vector3(14, 0, 12.5), 13.0, 100.0, 0.0, -26.0)
+		"iglesia":
+			cam.plano(Vector3(17, 0, -8), 26.0, 45.0, 0.0)
+
+
+func _process(_d: float) -> bool:
+	cuadro += 1
+	if cuadro < 6:
+		if cuadro == 3:
+			for g in juego.guardias:
+				g.process_mode = Node.PROCESS_MODE_DISABLED
+			if juego.sereno:
+				juego.sereno.process_mode = Node.PROCESS_MODE_DISABLED
+		return false
+	espera -= 1
+	if espera > 0:
+		return false
+	if i >= 0:
+		root.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [salida, lista[i]])
+		print("SONDA: ", lista[i], " fps~", snappedf(Performance.get_monitor(Performance.TIME_FPS), 0.1),
+				" draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	i += 1
+	if i >= lista.size():
+		return true
+	_armar(lista[i])
+	espera = 9 if lista[i] in ["interior", "rancheria", "pulperia"] else 5
+	return false

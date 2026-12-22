@@ -1,0 +1,58 @@
+// Follaje: tarjetas recortadas que se mecen con el viento y dejan pasar la luz.
+// Color de vértice: R = sombra interior de la copa, G = cuánto se mueve.
+shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha;
+stencil_mode write, compare_always, 3;   // la tinta no raya adentro de la copa, solo el contorno
+
+#include "res://shaders/cortes.gdshaderinc"
+global uniform vec4 mapa_caja;
+
+uniform vec4 color : source_color = vec4(0.3, 0.4, 0.2, 1.0);
+uniform sampler2D tex : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform float viento = 1.0;
+
+varying vec3 pos_mundo;
+varying float tono;
+
+void vertex() {
+	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float f = COLOR.g * viento;
+	float rafaga = 0.6 + 0.4 * sin(TIME * 0.45 + p.x * 0.07 + p.z * 0.05);
+	vec3 d = vec3(sin(TIME * 1.3 + p.x * 0.8 + p.z * 0.5), 0.35 * sin(TIME * 2.1 + p.x * 1.7), cos(TIME * 1.05 + p.z * 0.9 + p.x * 0.3));
+	d += 0.35 * vec3(sin(TIME * 4.7 + p.x * 3.1 + p.y * 2.0), 0.0, cos(TIME * 5.3 + p.z * 3.7));
+	VERTEX += (d * 0.085 + vec3(0.06, 0.0, 0.03)) * f * rafaga;
+	pos_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	tono = COLOR.r;
+}
+
+void fragment() {
+	vec3 fv = (VIEW_MATRIX * vec4(pos_mundo, 1.0)).xyz;
+	float filo = min(min(ojo_de_buey(corte_a, fv, VIEW_MATRIX, pos_mundo), ojo_de_buey(corte_b, fv, VIEW_MATRIX, pos_mundo)),
+			ojo_de_buey(corte_c, fv, VIEW_MATRIX, pos_mundo));
+	bool cortado = pos_mundo.x > corte_caja.x && pos_mundo.x < corte_caja.z && pos_mundo.z > corte_caja.y && pos_mundo.z < corte_caja.w;
+	bool en_mapa = pos_mundo.x > mapa_caja.x && pos_mundo.x < mapa_caja.z && pos_mundo.z > mapa_caja.y && pos_mundo.z < mapa_caja.w;
+	if (filo < 0.0 || (cortado && pos_mundo.y > corte_altura) || (vista_subsuelo > 0.5 && en_mapa)) {
+		discard;
+	}
+	vec4 t = texture(tex, UV);
+	// el recorte se afina con la distancia: los mipmaps no pelan el árbol
+	vec2 lod = fwidth(UV) * 1024.0;
+	float a = t.a * (1.0 + max(0.0, log2(max(max(lod.x, lod.y), 1.0))) * 0.28);
+	ALPHA = clamp(a, 0.0, 1.0);
+	ALPHA_SCISSOR_THRESHOLD = 0.45;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;      // la normal es la de la copa, no la de la tarjeta
+	}
+	ALBEDO = color.rgb * t.rgb * 2.0 * mix(0.30, 1.25, tono);
+	ROUGHNESS = 0.75;
+}
+
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float banda = smoothstep(-0.55, 0.75, nl);
+	// contraluz: la hoja se enciende cuando la lámpara está detrás
+	float tras = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * 0.5;
+	DIFFUSE_LIGHT += (banda + tras) * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 24.0) * 0.12 * ATTENUATION * LIGHT_COLOR;
+}

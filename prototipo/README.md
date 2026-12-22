@@ -52,6 +52,14 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   o tira a pocos metros ginebra o tabaco: el primer soldado que lo ve va a buscarlo; con el tabaco
   se queda fumando sin ver ni oír, con la ginebra queda borracho (ve a la mitad, oye poco, camina
   lento). El oficial no cae en vicios.
+- **Luz y sombra**: el juego calcula un mapa de luz con cada farol, vela y pared. En lo oscuro los
+  soldados ven a menos distancia y tardan más en reconocer; la ficha de cada personaje muestra cuánta
+  luz le da. Benito apaga faroles (L, o clic en el farol) y una piedra bien tirada los rompe; el sereno
+  deja la ronda para volver a encenderlos, y mientras Benito manipula un farol el disfraz no alcanza.
+- **Azoteas vivas**: medianeras, ropa tendida, tinajas, malvones, claraboyas, un palomar.
+- **Seis desafíos** opcionales por misión, para volver a jugarla de otra manera.
+- **Interfaz ilustrada**: retratos grabados, íconos y cursores propios, plano de la misión (M).
+- **Calidad gráfica** alta, media o baja; en automático baja sola si la máquina no llega.
 - **Movimiento realista**: aceleración y frenado, caminos suavizados, tres posturas (de pie,
   agachado, cuerpo a tierra: casi invisible pero lentísimo) y animación al ritmo de la velocidad.
 
@@ -61,7 +69,7 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   clic sobre un soldado: golpear, atar o cargar · clic derecho cancela · 1/2 personaje ·
   Tab subsuelo · **Bautista**: F cavar, G pólvora, X golpear, V cargar/soltar,
   Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · Shift+orden
-  prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
+  prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · L apagar farol (Benito) · M plano · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
 - Cámara como en Commandos 2/3: rueda acerca hacia el mouse · Q/E gira 90° · Alt+rueda gira suave ·
   Shift+rueda o RePág/AvPág inclina · Ctrl+botón del medio: giro libre de 360° e inclinación ·
@@ -79,6 +87,9 @@ la lógica: cambiás una pared y se actualizan las dos cosas.
 ```
 blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
 blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
+blender -b --python blender/retratos.py -- assets/personajes assets/ui
+python3 herramientas/texturas.py assets/texturas     # texturas pintadas (numpy + Pillow)
+python3 herramientas/iconos.py assets/ui             # íconos y cursores SVG
 ```
 La paleta vive en `blender/comun.py` (en sRGB, como se ve en pantalla).
 
@@ -88,6 +99,8 @@ godot --headless --path . --script res://tests/test_logica.gd
 RECONQUISTA_SIN_INTRO=1 PRUEBA=victoria godot --headless --path . --script res://tests/test_mision.gd
 RECONQUISTA_SIN_INTRO=1 PRUEBA=ruido    godot --headless --path . --script res://tests/test_mision.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_sistemas.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_morral.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.gd
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd
@@ -95,8 +108,8 @@ DEMO_RAPIDO=1 godot --headless --path . --script res://tests/demo.gd
 ```
 `test_sistemas.gd` recorre noquear → atar → cargar → esconder, la seña, las huellas, el cuerpo
 descubierto (alarma sin derrota), heridas, guardar y cargar, y la captura (49 comprobaciones).
-`demo.gd` juega la partida completa, de la pantalla de título a la voladura (unos 2:05):
-emboscada al oficial en la puerta, lo atan dentro de la casa, Benito distrae al centinela,
+`demo.gd` juega la partida completa, de la pantalla de título a la voladura (unos 2:15):
+emboscada al oficial en la puerta, lo atan dentro de la casa, Benito distrae al centinela y apaga un farol,
 Bautista cava con las campanas y vuelven.
 Con el Movie Maker de Godot graba el video de gameplay sin cortes:
 ```
@@ -123,7 +136,7 @@ el hosting de artifacts; la página los rearma en el navegador.
 ## Estructura
 - `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil), geometria (línea de
   visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
-  camara, hud, juego.
+  camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
 - `shaders/` — acuarela (texturas procedurales, garúa, corte con tramado), cono, anillo de
   ruido, papel (gradación nocturna y borde de tinta), bandera.
 - `audio/` — guion de voces y prompts de efectos/música, y el script de normalización.

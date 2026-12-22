@@ -2,6 +2,8 @@
 // (prueba de profundidad invertida), rayada como un dibujo a tinta.
 shader_type spatial;
 render_mode unshaded, skip_vertex_transform, depth_test_inverted, depth_draw_never, cull_back, blend_mix, fog_disabled, shadows_disabled;
+// donde ya se ve un personaje (él mismo u otro) no se dibuja: solo lo tapado por un edificio
+stencil_mode read, compare_not_equal, 2;
 
 uniform vec4 tinta : source_color = vec4(0.85, 0.2, 0.15, 0.55);
 

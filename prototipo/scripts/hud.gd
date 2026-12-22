@@ -27,12 +27,20 @@ var caja_habilidades: HBoxContainer
 var botones_hab := {}
 var caja_inventario: HBoxContainer
 var botones_inv := {}
-var objetivos: RichTextLabel
+var objetivos: Array = []        # [[casilla, texto]]
+var pie_obj: Label
+var aviso_caja: PanelContainer
+var estado_ic: TextureRect
+var campana_ic: TextureRect
+var orden_ic: TextureRect
+var plano_caja: Control
+var _plano_paso := false
+var _cursor := ""
 var aviso_lbl: Label
 var estado_lbl: Label
 var campana_lbl: Label
 var pausa_lbl: Label
-var vista_btn: Button
+var vista_btn: BotonIcono
 var capa_fin: Control
 var capa_titulo: Control
 var franja_sup: ColorRect
@@ -145,119 +153,166 @@ func _etiqueta_clara(tam: int, color := PAPEL) -> Label:
 	return l
 
 
+func _papel(margen := 10) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = PAPEL
+	b.border_color = Color(0.36, 0.24, 0.14)
+	b.set_border_width_all(2)
+	b.set_corner_radius_all(3)
+	b.set_content_margin_all(margen)
+	b.shadow_color = Color(0, 0, 0, 0.4)
+	b.shadow_size = 7
+	return b
+
+
+func _oscuro(margen := 8) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(0.09, 0.07, 0.08, 0.72)
+	b.border_color = Color(0.72, 0.55, 0.30, 0.55)
+	b.set_border_width_all(1)
+	b.set_corner_radius_all(4)
+	b.set_content_margin_all(margen)
+	b.content_margin_left = margen + 6
+	b.content_margin_right = margen + 6
+	return b
+
+
+func _icono(clave: String, lado: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = BotonIcono.icono_de(clave)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(lado, lado)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
 func _panel_objetivos(r: Control) -> void:
 	var p := PanelContainer.new()
 	p.position = Vector2(16, 14)
-	p.custom_minimum_size = Vector2(390, 0)
+	p.add_theme_stylebox_override("panel", _papel(10))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(p)
 	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
 	p.add_child(v)
 	var t := Label.new()
-	t.text = "Las minas · Buenos Aires, julio de 1806"
-	t.add_theme_font_size_override("font_size", 24)
+	t.text = "Las minas"
+	t.add_theme_font_size_override("font_size", 26)
 	t.add_theme_color_override("font_color", ROJO)
 	v.add_child(t)
-	objetivos = RichTextLabel.new()
-	objetivos.bbcode_enabled = true
-	objetivos.fit_content = true
-	objetivos.scroll_active = false
-	objetivos.custom_minimum_size = Vector2(370, 0)
-	v.add_child(objetivos)
-	estado_lbl = _etiqueta_clara(26)
-	_anclar(estado_lbl, Control.PRESET_TOP_RIGHT, Rect2(-420, 18, 400, 40))
-	estado_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	r.add_child(estado_lbl)
-	campana_lbl = _etiqueta_clara(24, ORO)
-	_anclar(campana_lbl, Control.PRESET_TOP_RIGHT, Rect2(-520, 56, 500, 70))
-	campana_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	r.add_child(campana_lbl)
+	for texto in ["Cavar hasta debajo de la cuadra", "Colocar la pólvora", "Volver los dos a la casa"]:
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 8)
+		v.add_child(fila)
+		var c := _icono("casilla", 22)
+		fila.add_child(c)
+		var l := Label.new()
+		l.text = texto
+		l.add_theme_font_size_override("font_size", 19)
+		fila.add_child(l)
+		objetivos.append([c, l])
+	pie_obj = Label.new()
+	pie_obj.add_theme_font_override("font", fuente_it)
+	pie_obj.add_theme_font_size_override("font_size", 17)
+	pie_obj.add_theme_color_override("font_color", Color(0.35, 0.24, 0.16))
+	v.add_child(pie_obj)
+	# arriba a la derecha: qué saben ellos y cuándo suenan las campanas
+	var caja := VBoxContainer.new()
+	_anclar(caja, Control.PRESET_TOP_RIGHT, Rect2(-420, 14, 404, 110))
+	caja.add_theme_constant_override("separation", 6)
+	r.add_child(caja)
+	var d := _linea_estado(caja, "ojo", 26)
+	estado_lbl = d[1]
+	estado_ic = d[0]
+	d = _linea_estado(caja, "campana", 20)
+	campana_ic = d[0]
+	campana_lbl = d[1]
+	campana_lbl.add_theme_color_override("font_color", ORO)
+
+
+func _linea_estado(caja: Control, icono: String, tam: int) -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _oscuro(5))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_END
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.add_child(p)
+	var f := HBoxContainer.new()
+	f.add_theme_constant_override("separation", 10)
+	p.add_child(f)
+	var ic := _icono(icono, tam + 8)
+	ic.pivot_offset = Vector2.ONE * (tam + 8) * 0.5
+	f.add_child(ic)
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", tam)
+	l.add_theme_color_override("font_color", PAPEL)
+	f.add_child(l)
+	return [ic, l]
 
 
 func _panel_inferior(r: Control) -> void:
 	var fila := HBoxContainer.new()
-	_anclar(fila, Control.PRESET_BOTTOM_LEFT, Rect2(16, -16, 0, 0))
+	_anclar(fila, Control.PRESET_BOTTOM_LEFT, Rect2(16, -14, 0, 0))
 	fila.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	fila.add_theme_constant_override("separation", 12)
+	fila.add_theme_constant_override("separation", 10)
+	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(fila)
 	for c in juego.comandos:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(220, 136)
-		b.focus_mode = Control.FOCUS_NONE
+		var b := Ficha.new()
+		b.preparar(juego, c, juego.comandos.find(c) + 1, fuente, fuente_it)
 		b.pressed.connect(func(): seleccionar.emit(c.id))
-		var v := VBoxContainer.new()
-		v.set_anchors_preset(Control.PRESET_FULL_RECT)
-		v.offset_left = 10
-		v.offset_top = 6
-		v.offset_right = -10
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(v)
-		var n := Label.new()
-		n.text = "%s  [%d]" % [c.nombre, juego.comandos.find(c) + 1]
-		n.add_theme_font_size_override("font_size", 28)
-		v.add_child(n)
-		var o := Label.new()
-		o.text = c.oficio
-		o.add_theme_font_override("font", fuente_it)
-		o.add_theme_font_size_override("font_size", 19)
-		v.add_child(o)
-		var fila_v := HBoxContainer.new()
-		v.add_child(fila_v)
-		var corazones := Label.new()
-		corazones.add_theme_font_size_override("font_size", 18)
-		corazones.add_theme_color_override("font_color", Color(0.75, 0.15, 0.1))
-		fila_v.add_child(corazones)
-		var visto := Label.new()
-		visto.text = "  ¡LO VEN!"
-		visto.add_theme_font_size_override("font_size", 18)
-		visto.add_theme_color_override("font_color", Color(0.85, 0.1, 0.05))
-		visto.visible = false
-		fila_v.add_child(visto)
-		var e := Label.new()
-		e.add_theme_font_size_override("font_size", 17)
-		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(e)
-		var barra := ProgressBar.new()
-		barra.custom_minimum_size = Vector2(0, 8)
-		barra.show_percentage = false
-		barra.max_value = 1.0
-		v.add_child(barra)
+		b.mouse_entered.connect(func(): cursor("normal"))
 		fila.add_child(b)
-		tarjetas[c.id] = {"boton": b, "estado": e, "barra": barra, "corazones": corazones, "visto": visto}
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(10, 0)
-	fila.add_child(sep)
+		tarjetas[c.id] = b
 	var columna := VBoxContainer.new()
 	columna.alignment = BoxContainer.ALIGNMENT_END
 	columna.add_theme_constant_override("separation", 6)
+	columna.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fila.add_child(columna)
 	# el morral: lo que lleva el elegido y la orden de revisar bolsillos
 	caja_inventario = HBoxContainer.new()
-	caja_inventario.add_theme_constant_override("separation", 6)
+	caja_inventario.add_theme_constant_override("separation", 5)
+	caja_inventario.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	columna.add_child(caja_inventario)
 	caja_habilidades = HBoxContainer.new()
-	caja_habilidades.add_theme_constant_override("separation", 8)
-	caja_habilidades.alignment = BoxContainer.ALIGNMENT_END
+	caja_habilidades.add_theme_constant_override("separation", 5)
+	caja_habilidades.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	columna.add_child(caja_habilidades)
-	var extra := VBoxContainer.new()
-	extra.alignment = BoxContainer.ALIGNMENT_END
-	fila.add_child(extra)
-	vista_btn = Button.new()
-	vista_btn.focus_mode = Control.FOCUS_NONE
-	vista_btn.pressed.connect(func(): alternar_vista.emit())
-	extra.add_child(vista_btn)
-	var pausa_btn := Button.new()
-	pausa_btn.text = "Pausa táctica  [Espacio]"
-	pausa_btn.focus_mode = Control.FOCUS_NONE
-	pausa_btn.pressed.connect(func(): alternar_pausa.emit())
-	extra.add_child(pausa_btn)
+	# abajo a la derecha: vista, plano, pausa y ayuda
+	var extra := HBoxContainer.new()
+	_anclar(extra, Control.PRESET_BOTTOM_RIGHT, Rect2(-16, -14, 0, 0))
+	extra.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	extra.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	extra.add_theme_constant_override("separation", 5)
+	r.add_child(extra)
+	vista_btn = _boton_extra(extra, "subsuelo", "Subsuelo", "Tab", func(): alternar_vista.emit())
+	_boton_extra(extra, "mapa", "Plano", "M", alternar_plano)
+	_boton_extra(extra, "pausa", "Pausa", "Esp", func(): alternar_pausa.emit())
+	_boton_extra(extra, "ayuda", "Ayuda", "F1", mostrar_ayuda)
+
+
+func _boton_extra(caja: Control, clave: String, texto: String, tecla: String, accion: Callable) -> BotonIcono:
+	var b := BotonIcono.crear(clave, texto, "", fuente, Vector2(70, 80))
+	b.tooltip_text = "%s  [%s]" % [texto, tecla]
+	b.pressed.connect(accion)
+	caja.add_child(b)
+	return b
 
 
 func _avisos(r: Control) -> void:
-	aviso_lbl = _etiqueta_clara(27)
-	_anclar(aviso_lbl, Control.PRESET_CENTER_TOP, Rect2(-480, 116, 960, 60))
+	aviso_caja = PanelContainer.new()
+	aviso_caja.add_theme_stylebox_override("panel", _oscuro(8))
+	_anclar(aviso_caja, Control.PRESET_CENTER_TOP, Rect2(-330, 112, 660, 0))
+	aviso_caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aviso_caja.modulate.a = 0.0
+	r.add_child(aviso_caja)
+	aviso_lbl = Label.new()
+	aviso_lbl.add_theme_font_size_override("font_size", 23)
+	aviso_lbl.add_theme_color_override("font_color", PAPEL)
 	aviso_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	aviso_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.add_child(aviso_lbl)
+	aviso_lbl.custom_minimum_size = Vector2(620, 0)
+	aviso_caja.add_child(aviso_lbl)
 	pausa_lbl = _etiqueta_clara(30, ORO)
 	_anclar(pausa_lbl, Control.PRESET_CENTER_TOP, Rect2(-450, 70, 900, 40))
 	pausa_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -305,6 +360,7 @@ func _anclar(c: Control, preset: int, r: Rect2) -> void:
 
 func aviso(texto: String, duracion := 3.5) -> void:
 	aviso_lbl.text = texto
+	aviso_caja.reset_size()
 	_t_aviso = duracion
 
 
@@ -335,29 +391,16 @@ func fundir(a_negro: bool, dur := 1.2) -> void:
 func _process(delta: float) -> void:
 	_t_aviso -= delta
 	_t_sub -= delta
-	aviso_lbl.modulate.a = clampf(_t_aviso, 0.0, 1.0)
+	aviso_caja.modulate.a = clampf(_t_aviso * 2.0, 0.0, 1.0)
 	var a_sub := clampf(_t_sub * 2.0, 0.0, 1.0)
 	sub_quien.modulate.a = a_sub
 	sub_texto.modulate.a = a_sub
-	pausa_lbl.visible = get_tree().paused and juego.empezado and not juego.terminado and not menu.visible
+	pausa_lbl.visible = plano_caja == null and get_tree().paused and juego.empezado and not juego.terminado and not menu.visible
 	juego_ui.visible = juego.empezado
 	if not juego.empezado:
 		return
 	for c in juego.comandos:
-		var t: Dictionary = tarjetas[c.id]
-		var sel: bool = c in juego.grupo
-		t.boton.modulate = Color(1, 1, 1) if sel else Color(0.78, 0.74, 0.68)
-		t.estado.text = c.texto_estado()
-		t.corazones.text = "♥".repeat(maxi(c.heridas, 0)) + "♡".repeat(maxi(c.heridas_max - c.heridas, 0))
-		var lo_ven := false
-		for g in juego.guardias:
-			if g.activo() and g.visto == c and (g.alerta > 0.05 or g.estado == Guardia.Estado.ALARMA):
-				lo_ven = true
-				break
-		t.visto.visible = lo_ven and fmod(Time.get_ticks_msec() * 0.001, 0.6) < 0.42
-		var pr: float = c.progreso_accion()
-		t.barra.visible = pr >= 0.0
-		t.barra.value = pr
+		(tarjetas[c.id] as Ficha).actualizar(c in juego.grupo)
 	_actualizar_objetivos()
 	_actualizar_estado()
 	_actualizar_habilidades()
@@ -365,22 +408,23 @@ func _process(delta: float) -> void:
 	_actualizar_plan()
 	alertas.queue_redraw()
 	velo_herida.color.a = maxf(0.0, velo_herida.color.a - delta * 0.6)
-	vista_btn.text = ("Ver la superficie" if juego.vista_sub else "Ver el subsuelo") + "  [Tab]"
+	var que := "superficie" if juego.vista_sub else "subsuelo"
+	if vista_btn.clave != que:
+		vista_btn.clave = que
+		vista_btn.icono = BotonIcono.icono_de(que)
+		vista_btn.rotulo = "Calle" if juego.vista_sub else "Subsuelo"
+		vista_btn.queue_redraw()
 
 
 func _actualizar_objetivos() -> void:
-	var cavado: bool = juego.llego_objetivo
-	var plantado: bool = juego.carga_lista
-	var lineas := [
-		[cavado, "Cavar desde el sótano hasta debajo de la cuadra"],
-		[plantado, "Colocar la pólvora en la zona roja"],
-		[juego.terminado and juego.victoria, "Volver los dos a la casa alquilada"],
-	]
-	var txt := ""
-	for l in lineas:
-		txt += ("[color=#5a7a3a]✔[/color] [s]%s[/s]\n" if l[0] else "· %s\n") % l[1]
-	txt += "[i]Te oyeron %d %s · %s[/i]" % [juego.veces_oido, "vez" if juego.veces_oido == 1 else "veces", _reloj(juego.t_juego)]
-	objetivos.text = txt
+	var hecho := [juego.llego_objetivo, juego.carga_lista, juego.terminado and juego.victoria]
+	for i in 3:
+		var d: Array = objetivos[i]
+		if hecho[i] and not d.has("ok"):
+			d.append("ok")
+			(d[0] as TextureRect).texture = BotonIcono.icono_de("casilla_ok")
+			(d[1] as Label).add_theme_color_override("font_color", Color(0.42, 0.36, 0.28))
+	pie_obj.text = "%s  ·  te oyeron %d %s" % [_reloj(juego.t_juego), juego.veces_oido, "vez" if juego.veces_oido == 1 else "veces"]
 
 
 func _reloj(t: float) -> String:
@@ -405,69 +449,46 @@ func _actualizar_estado() -> void:
 	var textos := ["Silencio", "Un soldado viene a ver…", "¡Te están viendo!", "Te buscan…", "¡ALARMA!"]
 	var colores := [Color(0.85, 0.95, 0.75), Color(1, 0.85, 0.4), Color(1, 0.6, 0.25), Color(1, 0.5, 0.25), Color(1, 0.3, 0.2)]
 	var txt: String = textos[peor]
+	var ms := Time.get_ticks_msec() * 0.001
 	if juego.alarma_activa:
 		txt += "  ·  tambores %d s" % ceili(juego.t_alarma)
-		estado_lbl.modulate.a = 0.75 + sin(Time.get_ticks_msec() * 0.012) * 0.25
-	else:
-		estado_lbl.modulate.a = 1.0
+	estado_ic.scale = Vector2.ONE * (1.0 + (0.12 * absf(sin(ms * 6.0)) if peor >= 2 else 0.0))
 	estado_lbl.text = txt
 	estado_lbl.add_theme_color_override("font_color", colores[peor])
-	var pedido := "" if juego.campana_pedida else "\nCampanas a pedido: una vez  [B]"
 	if juego.campanas > 0.0:
 		campana_lbl.text = "¡Campanas! El ruido se tapa · %d s" % ceili(juego.campanas)
-		campana_lbl.modulate.a = 0.75 + sin(Time.get_ticks_msec() * 0.008) * 0.25
+		campana_ic.rotation = sin(ms * 9.0) * 0.35
 	else:
-		campana_lbl.text = "Próximas campanas en %d s" % ceili(juego.t_campana) + pedido
-		campana_lbl.modulate.a = 0.8
+		campana_lbl.text = "Campanas en %d s" % ceili(juego.t_campana) + ("" if juego.campana_pedida else "  ·  pedirlas [B]")
+		campana_ic.rotation = 0.0
 
 
 func refrescar_habilidades(c: Comando) -> void:
-	for h in caja_habilidades.get_children():
-		h.queue_free()
+	for caja in [caja_habilidades, caja_inventario]:
+		for h in caja.get_children():
+			caja.remove_child(h)
+			h.queue_free()
 	botones_hab.clear()
-	_boton_hab("agacharse", "Postura", "C")
-	for h in c.habilidades():
-		_boton_hab(h[0], h[1], h[2])
-	for h in caja_inventario.get_children():
-		h.queue_free()
 	botones_inv.clear()
-	var titulo := Label.new()
-	titulo.text = "Morral:"
-	titulo.add_theme_font_override("font", fuente_it)
-	titulo.add_theme_font_size_override("font_size", 19)
-	titulo.add_theme_color_override("font_color", PAPEL)
-	titulo.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03))
-	titulo.add_theme_constant_override("outline_size", 6)
-	caja_inventario.add_child(titulo)
-	for d in [["revisar", "Revisar bolsillos", "R"], ["ginebra", "Ginebra", "J"], ["tabaco", "Tabaco", "K"]]:
-		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 34)
-		b.add_theme_font_size_override("font_size", 17)
-		var nombre: String = d[0]
-		b.pressed.connect(func(): habilidad.emit(nombre))
+	_boton_hab("agacharse", "Postura", "C", "postura")
+	for h in c.habilidades():
+		_boton_hab(h[0], h[1], h[2], h[0])
+	for d in [["revisar", "Revisar bolsillos", "R"], ["ginebra", "Dejar ginebra", "J"], ["tabaco", "Dejar tabaco", "K"]]:
+		var b := BotonIcono.crear(d[0], d[1], d[2], fuente, Vector2(56, 52))
+		b.pressed.connect(func(): habilidad.emit(d[0]))
 		caja_inventario.add_child(b)
-		botones_inv[nombre] = [b, d[1], d[2]]
-	var orden := Label.new()
-	orden.name = "orden"
-	orden.text = "  · orden de guardia"
-	orden.add_theme_font_override("font", fuente_it)
-	orden.add_theme_font_size_override("font_size", 17)
-	orden.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
-	orden.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03))
-	orden.add_theme_constant_override("outline_size", 6)
-	caja_inventario.add_child(orden)
-	botones_inv["_orden"] = [orden]
+		botones_inv[d[0]] = b
+	orden_ic = _icono("orden", 48)
+	orden_ic.tooltip_text = "Orden de guardia: se ven todas las rondas"
+	orden_ic.visible = false
+	caja_inventario.add_child(orden_ic)
 
 
-func _boton_hab(nombre: String, texto: String, tecla: String) -> void:
-	var b := Button.new()
-	b.text = "%s\n[%s]" % [texto, tecla]
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(104, 76)
+func _boton_hab(nombre: String, texto: String, tecla: String, icono: String) -> void:
+	var b := BotonIcono.crear(icono, texto, tecla, fuente, Vector2(78, 80))
 	b.pressed.connect(func(): habilidad.emit(nombre))
 	caja_habilidades.add_child(b)
-	botones_hab[nombre] = [b, texto, tecla]
+	botones_hab[nombre] = b
 
 
 func _actualizar_habilidades() -> void:
@@ -475,23 +496,72 @@ func _actualizar_habilidades() -> void:
 	if c == null:
 		return
 	for nombre in botones_hab:
-		var d: Array = botones_hab[nombre]
-		var espera: float = c.enfriamiento.get(nombre, 0.0)
-		var b: Button = d[0]
-		b.disabled = espera > 0.0
-		b.text = ("%s\n%d s" % [d[1], ceili(espera)]) if espera > 0.0 else ("%s\n[%s]" % [d[1], d[2]])
+		(botones_hab[nombre] as BotonIcono).estado(c.enfriamiento.get(nombre, 0.0), juego.modo == nombre or c.accion == nombre)
 	for nombre in botones_inv:
-		var d: Array = botones_inv[nombre]
-		if nombre == "_orden":
-			(d[0] as Label).visible = c.tiene("orden") > 0
-			continue
-		var b: Button = d[0]
-		if nombre == "revisar":
-			b.text = "%s [%s]" % [d[1], d[2]]
-			continue
-		var n: int = c.tiene(nombre)
-		b.text = "%s ×%d [%s]" % [d[1], n, d[2]]
-		b.disabled = n <= 0
+		(botones_inv[nombre] as BotonIcono).estado(0.0, juego.modo == nombre, -1 if nombre == "revisar" else c.tiene(nombre))
+	orden_ic.visible = c.tiene("orden") > 0
+
+
+## Cursor según lo que haría el clic (se cambia solo cuando hace falta).
+func cursor(cual: String) -> void:
+	if cual == _cursor or DisplayServer.get_name() == "headless":
+		return
+	_cursor = cual
+	Input.set_custom_mouse_cursor(load("res://assets/ui/cursores/%s.svg" % cual), Input.CURSOR_ARROW, Vector2(3, 3))
+
+
+## El plano (M): la partida se detiene mientras se mira.
+func alternar_plano() -> void:
+	if plano_caja and is_instance_valid(plano_caja):
+		plano_caja.queue_free()
+		plano_caja = null
+		if _plano_paso:
+			get_tree().paused = false
+		return
+	juego.sonido.efecto("papel", null, -4.0)
+	_plano_paso = not get_tree().paused
+	get_tree().paused = true
+	plano_caja = _capa()
+	var caja := _panel_centrado(plano_caja, 1230, 0.6)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 20)
+	caja.add_child(fila)
+	var pl := Plano.new()
+	pl.preparar(juego, fuente, fuente_it, true, Vector2(850, 700))
+	fila.add_child(pl)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(330, 0)
+	v.add_theme_constant_override("separation", 10)
+	fila.add_child(v)
+	_titulo(v, "Desafíos", 32)
+	_desafios(v, juego.desafios())
+	var esp := Control.new()
+	esp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(esp)
+	_texto(v, "[i]A la luz de un farol te ven de lejos. A oscuras, la mitad. Benito los apaga (L), una piedra los rompe y el sereno los vuelve a encender.[/i]", 18)
+	_boton(v, "Volver  [M]", alternar_plano, 24)
+
+
+func _desafios(caja: Control, lista: Array) -> void:
+	for d in lista:
+		var f := HBoxContainer.new()
+		f.add_theme_constant_override("separation", 10)
+		caja.add_child(f)
+		f.add_child(_icono("casilla_ok" if d[2] else "casilla", 30))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", -4)
+		f.add_child(v)
+		var a := Label.new()
+		a.text = d[0]
+		a.add_theme_font_size_override("font_size", 21)
+		a.add_theme_color_override("font_color", TINTA if d[2] else Color(0.4, 0.33, 0.27))
+		v.add_child(a)
+		var b := Label.new()
+		b.text = d[1]
+		b.add_theme_font_override("font", fuente_it)
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_color", Color(0.4, 0.3, 0.22))
+		v.add_child(b)
 
 
 # ------------------------------------------------------------------ pantallas
@@ -655,24 +725,38 @@ func mostrar_creditos() -> void:
 
 
 func mostrar_briefing() -> void:
-	var caja := _panel_centrado(capa_fin, 900)
-	_titulo(caja, "Las minas")
-	_texto(caja, "[b]Objetivo:[/b] Bautista cava desde el sótano de la casa alquilada hasta debajo de la cuadra de la "
-		+ "Ranchería y coloca la pólvora. Después, los dos vuelven a la casa sin que suene la alarma.\n\n"
-		+ "• [b]Las campanas[/b] tapan el ruido: cuando suenan, cavá tranquilo. Entre campana y campana, cada golpe se oye.\n"
-		+ "• Si un soldado se para [b]justo encima del túnel[/b] mientras cavás, descubre la mina. Pará a tiempo (clic derecho).\n"
-		+ "• [b]Benito pasa por aguatero[/b] en la calle si camina tranquilo: los soldados no lo miran. Puede "
-		+ "[b]ofrecerles agua[/b] para entretenerlos, silbar o tirar una piedra.\n"
-		+ "• Ojo con [b]el sereno[/b] y su farol, y con [b]el perro[/b] del patio vecino.\n"
-		+ "• Agachados, solo los ven en la parte lisa del cono. Desde la calle nadie mira a las azoteas.\n"
-		+ "• [b]Sin muertes:[/b] Bautista noquea (X) y carga cuerpos (V); Benito los ata (X). Escondelos en "
-		+ "barriles y carretas: un cuerpo a la vista da la alarma. Ellos también se esconden (Z).\n"
-		+ "• [b]La seña:[/b] con Shift preparás una orden para cada uno; con T actúan a la vez.\n"
-		+ "• Una alarma no es el fin: tambores, refuerzos y tiros. Solo se pierde si descubren la mina o los atrapan.\n\n"
-		+ "[i]Clic: elegir y mover (doble clic corre) · arrastrar: elegir a los dos · Clic derecho: cancelar · "
-		+ "Tab: subsuelo · Espacio: pausa táctica · Alt: ver todo · B: campanas · F5/F9: guardar/cargar · F1: controles[/i] · "
-		+ "[i]Dificultad: %s[/i]" % juego.DIFICULTADES[juego.dificultad].nombre, 20)
-	_boton(caja, "Empezar  [Enter]", func(): empezar.emit())
+	var caja := _panel_centrado(capa_fin, 1400)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 22)
+	caja.add_child(fila)
+	var pl := Plano.new()
+	pl.preparar(juego, fuente, fuente_it, false, Vector2(860, 720))
+	fila.add_child(pl)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(490, 0)
+	v.add_theme_constant_override("separation", 7)
+	fila.add_child(v)
+	_titulo(v, "Las minas", 44)
+	_texto(v, "[i]Buenos Aires, julio de 1806. Dos vecinos, una pala y un barril de pólvora contra el regimiento 71º.[/i]", 19)
+	for d in [["cavar", "[b]Bautista cava[/b] desde el sótano hasta debajo de la cuadra y deja la pólvora. Después, los dos vuelven a la casa."],
+			["campana", "[b]Las campanas[/b] tapan el ruido de la pala. Si un soldado pasa justo encima del túnel, frená: si te oye, se terminó."],
+			["agua", "[b]Benito pasa por aguatero[/b]: caminando tranquilo por la calle, los soldados no lo miran. El oficial sí."],
+			["sombra", "[b]La noche es tuya.[/b] A oscuras te ven la mitad de lejos. Apagá faroles (L)… y el sereno vendrá a encenderlos."],
+			["golpear", "[b]Sin muertes.[/b] Bautista noquea y carga; Benito ata. Un cuerpo a la vista da la alarma: escondelo."],
+			["ojo", "[b]Una alarma no es el fin.[/b] Tambores, refuerzos y tiros… pero se puede escapar."]]:
+		var f := HBoxContainer.new()
+		f.add_theme_constant_override("separation", 12)
+		v.add_child(f)
+		var ic := _icono(d[0], 50)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		f.add_child(ic)
+		var t := _texto(f, d[1].replace("[b]", "[color=#8f1f17]").replace("[/b]", "[/color]"), 20)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var esp := Control.new()
+	esp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(esp)
+	_texto(v, "[i]Clic mueve, doble clic corre, clic derecho cancela. Espacio: pausa táctica. M: este plano. F1: todos los controles. Dificultad: %s.[/i]" % juego.DIFICULTADES[juego.dificultad].nombre, 17)
+	_boton(v, "Empezar  [Enter]", func(): empezar.emit(), 30)
 
 
 func mostrar_menu() -> void:
@@ -702,7 +786,22 @@ func mostrar_menu() -> void:
 		fila.add_child(s)
 		caja.add_child(fila)
 	_boton(caja, "Pantalla completa", _alternar_pantalla, 22)
+	var bq := _boton(caja, _texto_calidad(), func(): pass, 22)
+	bq.pressed.connect(func():
+		if juego.calidad_auto:
+			juego.calidad_auto = false
+			juego.poner_calidad(0)
+		elif juego.calidad < 2:
+			juego.poner_calidad(juego.calidad + 1)
+		else:
+			juego.calidad_auto = true
+			juego.poner_calidad(0)
+		bq.text = _texto_calidad())
 	_boton(caja, "Créditos", mostrar_creditos, 22)
+
+
+func _texto_calidad() -> String:
+	return "Calidad: %s%s" % [juego.CALIDADES[juego.calidad], " (automática)" if juego.calidad_auto else ""]
 
 
 func _guardar_desde_menu() -> void:
@@ -721,7 +820,8 @@ func ocultar_menu() -> void:
 
 
 func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats: Dictionary = {}) -> void:
-	var caja := _panel_centrado(capa_fin, 900)
+	var caja := _panel_centrado(capa_fin, 960)
+	caja.add_theme_constant_override("separation", 8)
 	var titulo := "La mina está lista"
 	if not victoria:
 		titulo = "¡Los atraparon!" if texto.contains("rodearon") else "¡Descubrieron la mina!"
@@ -741,7 +841,16 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 			m.add_theme_color_override("font_color", TINTA)
 			m.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			caja.add_child(m)
-	_texto(caja, texto, 22)
+	if puntaje.has("desafios"):
+		var gd := GridContainer.new()
+		gd.columns = 3
+		gd.add_theme_constant_override("h_separation", 30)
+		gd.add_theme_constant_override("v_separation", 8)
+		_desafios(gd, puntaje.desafios)
+		var cd := CenterContainer.new()
+		cd.add_child(gd)
+		caja.add_child(cd)
+	_texto(caja, texto, 19)
 	if not stats.is_empty():
 		var tabla := GridContainer.new()
 		tabla.columns = 4
@@ -924,8 +1033,8 @@ func mostrar_ayuda() -> void:
 		+ "[b]Teclado[/b]\n"
 		+ "1 / 2: Bautista / Benito · C: postura (agachado / cuerpo a tierra) · Tab: subsuelo · Espacio: pausa táctica\n"
 		+ "[b]Bautista:[/b] F cavar · G pólvora · X golpear · V cargar/soltar · Z esconderse\n"
-		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · Z esconderse\n"
-		+ "T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
+		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · L apagar un farol · Z esconderse\n"
+		+ "M: plano y desafíos · T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
 		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco\n"
 		+ "[i]El soldado que ve el tabaco va a buscarlo y se queda fumando sin mirar nada; con la ginebra queda borracho: ve y oye poco. El oficial no cae, pero lleva la orden de guardia: leerla muestra todas las rondas.[/i]\n"
 		+ "F5: guardar · F9: cargar · Esc: menú\n"

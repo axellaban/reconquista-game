@@ -4,8 +4,8 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float lluvia;
-uniform vec3 hondo : source_color = vec3(0.09, 0.11, 0.12);
-uniform vec3 bajo : source_color = vec3(0.26, 0.22, 0.16);
+uniform vec3 hondo : source_color = vec3(0.16, 0.27, 0.36);
+uniform vec3 bajo : source_color = vec3(0.46, 0.42, 0.34);
 uniform vec3 cielo : source_color = vec3(0.16, 0.2, 0.33);
 uniform float orilla = 51.0;
 
@@ -50,7 +50,7 @@ void fragment() {
 	// color: más barroso cerca de la orilla, más oscuro mar adentro
 	float lejos = smoothstep(orilla, orilla + 40.0, pm.x);
 	vec3 base = mix(bajo, hondo, lejos);
-	base *= mix(0.85, 1.1, h0);
+	base *= mix(0.80, 1.18, smoothstep(0.35, 0.65, h0));   // la ola, a dos aguadas
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	// espuma contra la tosca: franjas que van y vienen
 	float d = pm.x - orilla + (ruido(p * 0.6) - 0.5) * 1.4;
@@ -59,9 +59,13 @@ void fragment() {
 	espuma = max(espuma, smoothstep(0.35, 0.0, d));
 	// camino de luna: destellos donde la ola inclinada refleja la luna (detrás de la vista)
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	// la luna se refleja en la ola grande: manchas alargadas, no puntitos
+	vec2 der = normalize(INV_VIEW_MATRIX[0].xz);
+	vec2 pl = vec2(dot(p, der) * 0.55, dot(p, vec2(-der.y, der.x)) * 2.6);
+	float g0 = ruido(pl + vec2(t * 0.30, t * 0.22)) * 0.65 + ruido(pl * vec2(2.0, 1.7) - vec2(t * 0.4, t * 0.3)) * 0.35;
 	vec3 rw = reflect(-vw, nm);
 	vec3 luna = normalize(vec3(-vw.x, vw.y, -vw.z) + vec3(0.0, 0.16, 0.0));
-	float destello = pow(max(dot(rw, luna), 0.0), 1400.0);
+	float destello = smoothstep(0.72, 0.80, g0) * 0.30 + pow(max(dot(rw, luna), 0.0), 1400.0) * 0.12;
 	float camino = smoothstep(0.55, 0.92, ruido(p * 0.035 + vec2(t * 0.01, 0.0)));
 	ALBEDO = mix(base, vec3(0.75, 0.74, 0.68), espuma * 0.7);
 	EMISSION = cielo * fres * 0.5 + vec3(0.5, 0.55, 0.7) * anillo * 0.08

@@ -64,6 +64,7 @@ var _distractor: Node3D = null
 var _t_paso := 0.0
 var _t_repath := 0.0
 var _huellas_vistas := {}
+var _faroles_vistos := {}
 var bolsillo: Array = []            # lo que encuentra quien lo revisa
 var revisado := false
 var borracho := 0.0                 # segundos que le quedan de ginebra: ve y oye menos
@@ -573,6 +574,7 @@ func _percibir(delta: float) -> void:
 	_cuerpos()
 	_huellas()
 	_senuelos()
+	_faroles()
 	_mina()
 
 
@@ -663,6 +665,26 @@ func _mina() -> void:
 		var p: Vector3 = r
 		if Vector2(p.x - global_position.x, p.z - global_position.z).length() < RADIO_DESCUBRE_MINA:
 			dar_alarma("mina")
+			return
+
+
+## Pasa al lado de un farol apagado: lo comenta y mira alrededor (no sabe encenderlo: es cosa del sereno).
+func _faroles() -> void:
+	if estado != Estado.RUTINA or capa_guardia != Mision.Capa.SUPERFICIE:
+		return
+	for i in juego.faroles.size():
+		var f: Dictionary = juego.faroles[i]
+		if f.encendido:
+			_faroles_vistos.erase(i)
+			continue
+		if _faroles_vistos.has(i):
+			continue
+		var p := Vector3(f.celda.x + 0.5, 0.0, f.celda.y + 0.5)
+		if global_position.distance_to(p) < 5.0:
+			_faroles_vistos[i] = true
+			_mostrar("Smashed! Who did this?" if f.roto else "Lamp's out again…", 2.6)
+			if f.roto:
+				_investigar(p, false)
 			return
 
 
@@ -758,7 +780,7 @@ func factor_vision(c: Comando) -> float:
 		return 0.0
 	if capa_guardia == Mision.Capa.SUPERFICIE and cc.z == Mision.Capa.AZOTEA:
 		return 0.0
-	if juego.disfrazado(c, self):
+	if juego.disfrazado(c, self) and c.accion != "apagar":
 		return 0.0
 	var a := Vector2(global_position.x, global_position.z)
 	var b := Vector2(c.global_position.x, c.global_position.z)
@@ -766,6 +788,9 @@ func factor_vision(c: Comando) -> float:
 	var limite := CERCA if c.agachado else ALCANCE
 	if c.tendido:
 		limite = CERCA * 0.55   # cuerpo a tierra solo lo descubren casi encima
+	# la luz manda: en la oscuridad ven menos lejos y dudan más
+	var luz: float = juego.luz_en(c.global_position)
+	limite *= Luces.alcance(luz)
 	if juego.alarma_activa:
 		limite *= 1.2
 	if borracho > 0.0:
@@ -782,13 +807,15 @@ func factor_vision(c: Comando) -> float:
 			return 0.0
 	elif not Geometria.visible(m, Mision.Capa.SUPERFICIE, a, b, c.agachado):
 		return 0.0
-	var f := 2.4 if d < CERCA else 1.1
+	var f := (2.4 if d < CERCA else 1.1) * Luces.rapidez(luz)
 	if c.corriendo and c.moviendose():
 		f *= 1.4
 	if c.cargando:
 		f *= 1.5
 	if c.tendido:
 		f *= 0.6
+	if c.accion == "apagar" and juego.disfrazado(c, self):
+		f *= 0.5   # un aguatero en un farol: raro, pero primero dudan
 	return f
 
 

@@ -22,7 +22,7 @@ PALETA = {
     "barro": (0.47, 0.37, 0.27),
     "ladrillo": (0.68, 0.38, 0.27),
     "baldosa": (0.62, 0.42, 0.32),
-    "azotea": (0.70, 0.53, 0.37),
+    "azotea": (0.94, 0.50, 0.30),
     "piedra": (0.55, 0.54, 0.50),
     "ventana": (0.10, 0.10, 0.13),
     "luz": (1.00, 0.80, 0.45),
@@ -44,7 +44,7 @@ PALETA = {
     # fachadas encaladas con algo de pigmento, como las de la época
     "cal_ocre": (0.90, 0.76, 0.52),
     "cal_rosa": (0.90, 0.68, 0.60),
-    "cal_celeste": (0.74, 0.82, 0.86),
+    "cal_celeste": (0.80, 0.83, 0.82),
     "verde_puerta": (0.20, 0.36, 0.28),
     "teja": (0.66, 0.34, 0.22),
     # barcos
@@ -56,6 +56,24 @@ PALETA = {
     "bandera_roja": (0.70, 0.12, 0.10),
     "tosca": (0.55, 0.50, 0.42),
     "pasto": (0.33, 0.40, 0.24),
+    "vereda": (0.66, 0.42, 0.31),
+    "cornisa": (0.95, 0.93, 0.86),
+    # vestuario
+    "pelo": (0.16, 0.10, 0.07), "pelo_negro": (0.07, 0.06, 0.07), "pelo_cano": (0.66, 0.64, 0.60),
+    "vivos": (0.93, 0.80, 0.50), "manta": (0.52, 0.54, 0.58), "faja": (0.62, 0.10, 0.14),
+    "camisa": (0.93, 0.88, 0.76), "camisa_ocre": (0.80, 0.60, 0.34), "chaleco": (0.24, 0.32, 0.30),
+    "calzon": (0.44, 0.34, 0.25), "azul": (0.24, 0.38, 0.58), "capote": (0.24, 0.27, 0.40), "esclavina": (0.33, 0.37, 0.52),
+    "gris": (0.62, 0.62, 0.66), "ojo": (0.04, 0.03, 0.04),
+    "naranja": (0.92, 0.50, 0.12),
+    "papel": (0.93, 0.88, 0.74),
+    # follaje (tarjetas con recorte)
+    "hojas": (0.36, 0.50, 0.24),
+    "hojas_ombu": (0.30, 0.46, 0.22),
+    "hojas_sauce": (0.46, 0.56, 0.27),
+    "hojas_parra": (0.42, 0.52, 0.22),
+    "hojas_malvon": (0.40, 0.55, 0.30),
+    "pastito": (0.44, 0.52, 0.24),
+    "flor": (0.86, 0.22, 0.20),
 }
 
 
@@ -151,10 +169,12 @@ class Constructor:
         bmesh.ops.transform(bm, matrix=m, verts=res["verts"])
         bmesh.ops.translate(bm, vec=Vector(base), verts=res["verts"])
 
-    def cono(self, mat, base, r1, r2, alto, lados=12):
+    def cono(self, mat, base, r1, r2, alto, lados=12, rot=None):
         bm = self.bm(mat)
         res = bmesh.ops.create_cone(bm, cap_ends=True, segments=lados,
                                     radius1=r1, radius2=r2, depth=alto)
+        if rot is not None:
+            bmesh.ops.transform(bm, matrix=rot, verts=res["verts"])
         bmesh.ops.translate(bm, vec=Vector(base), verts=res["verts"])
 
     def quad(self, mat, esquinas, colores=None):
@@ -170,7 +190,7 @@ class Constructor:
             for loop, col in zip(cara.loops, colores):
                 loop[capa_col] = col
 
-    def crear_objetos(self, prefijo, coleccion=None, suavizar=False):
+    def crear_objetos(self, prefijo, coleccion=None, suavizar=False, trozo=0.0):
         objetos = []
         for mat, bm in self.mallas.items():
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
@@ -183,14 +203,144 @@ class Constructor:
                         f.normal_update()
                         if f.normal.z < 0:
                             f.normal_flip()
-            malla = bpy.data.meshes.new(f"{prefijo}_{mat}")
-            bm.to_mesh(malla)
+            capa = bm.loops.layers.color.get("Col")
+            sectores = {}
+            for f in bm.faces:
+                c = f.calc_center_median()
+                clave = (0, 0) if not trozo else (math.floor(c.x / trozo), math.floor(c.y / trozo))
+                sectores.setdefault(clave, []).append(f)
+            for clave, caras in sorted(sectores.items()):
+                indice, verts, polis, cols = {}, [], [], []
+                for f in caras:
+                    poli = []
+                    for loop in f.loops:
+                        v = loop.vert
+                        if v not in indice:
+                            indice[v] = len(verts)
+                            verts.append(v.co.copy())
+                        poli.append(indice[v])
+                        if capa:
+                            cols.append(tuple(loop[capa]))
+                    polis.append(poli)
+                nombre = f"{prefijo}_{mat}" + (f"_{clave[0]}_{clave[1]}" if trozo else "")
+                malla = bpy.data.meshes.new(nombre)
+                malla.from_pydata(verts, [], polis)
+                if capa:
+                    at = malla.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+                    for i, col in enumerate(cols):
+                        at.data[i].color = col
+                malla.materials.append(material(mat))
+                malla.update()
+                obj = bpy.data.objects.new(nombre, malla)
+                (coleccion or bpy.context.scene.collection).objects.link(obj)
+                objetos.append(obj)
             bm.free()
-            malla.materials.append(material(mat))
-            obj = bpy.data.objects.new(f"{prefijo}_{mat}", malla)
-            (coleccion or bpy.context.scene.collection).objects.link(obj)
-            objetos.append(obj)
         self.mallas = {}
+        return objetos
+
+
+class Follaje:
+    """Hojas como tarjetas con recorte: cada una mira hacia afuera de la copa y lleva la
+    normal de la copa entera, así el árbol se ilumina como un volumen y no como papelitos.
+    Color de vértice: R = sombra interior, G = cuánto la mueve el viento."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.t = {}
+
+    def tarjeta(self, mat, c, derecha, arriba, normal, uv, sombra=1.0, viento=(0.0, 1.0)):
+        c, d, a, n = Vector(c), Vector(derecha), Vector(arriba), Vector(normal).normalized()
+        u0, v0, u1, v1 = uv
+        self.t.setdefault(mat, []).append((
+            [c - d - a, c + d - a, c + d + a, c - d + a],
+            [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], n, sombra, viento))
+
+    def cuarto(self):
+        q = self.rng.randint(0, 3)
+        x, y = (q % 2) * 0.5, (q // 2) * 0.5
+        return (x + 0.004, y + 0.004, x + 0.496, y + 0.496)
+
+    def copa(self, mat, c, radios, n, tam, viento=1.0, abajo=-0.35):
+        r = self.rng
+        c = Vector(c)
+        for _ in range(n):
+            while True:
+                z = r.uniform(abajo, 1.0)
+                a = r.uniform(0, 2 * math.pi)
+                k = math.sqrt(max(0.0, 1 - z * z))
+                dir_ = Vector((math.cos(a) * k, math.sin(a) * k, z))
+                if dir_.length > 0.5:
+                    break
+            hondo = r.uniform(0.62, 1.0)
+            p = c + Vector((dir_.x * radios[0], dir_.y * radios[1], dir_.z * radios[2])) * hondo
+            n_t = (dir_ + Vector((r.uniform(-0.55, 0.55), r.uniform(-0.55, 0.55), r.uniform(-0.2, 0.7)))).normalized()
+            t = n_t.cross(Vector((0, 0, 1)))
+            t = t.normalized() if t.length > 0.05 else Vector((1, 0, 0))
+            b = n_t.cross(t)
+            g = r.uniform(0, 2 * math.pi)
+            s = tam * r.uniform(0.75, 1.25) * 0.5
+            d = (t * math.cos(g) + b * math.sin(g)) * s
+            u = (b * math.cos(g) - t * math.sin(g)) * s
+            luz = 0.45 + 0.55 * max(0.0, (hondo - 0.62) / 0.38) * (0.55 + 0.45 * (dir_.z * 0.5 + 0.5))
+            self.tarjeta(mat, p, d, u, dir_ + Vector((0, 0, 0.35)), self.cuarto(), luz, (viento, viento))
+
+    def cortina(self, mat, c, radio, largo, n, ancho=0.9):
+        """Ramas de sauce que cuelgan alrededor de la copa."""
+        r = self.rng
+        c = Vector(c)
+        for _ in range(n):
+            a = r.uniform(0, 2 * math.pi)
+            rad = radio * r.uniform(0.55, 1.05)
+            l = largo * r.uniform(0.65, 1.1) * (0.75 + 0.35 * rad / radio)
+            p = c + Vector((math.cos(a) * rad, math.sin(a) * rad, -l / 2 + r.uniform(-0.1, 0.35)))
+            t = Vector((-math.sin(a), math.cos(a), 0)) * ancho * 0.5 * r.uniform(0.8, 1.2)
+            q = self.rng.randint(0, 3)
+            x, y = (q % 2) * 0.5, (q // 2) * 0.5
+            self.tarjeta(mat, p, t, Vector((math.cos(a) * 0.12, math.sin(a) * 0.12, l / 2)), Vector((math.cos(a), math.sin(a), 0.5)),
+                         (x + 0.004, y + 0.004, x + 0.496, y + 0.496), r.uniform(0.6, 1.0), (1.6, 0.3))
+
+    def mata(self, mat, c, alto, n=2, atlas=4):
+        """Yuyos: tarjetas verticales cruzadas."""
+        r = self.rng
+        g = r.uniform(0, math.pi)
+        for k in range(n):
+            a = g + k * math.pi / n
+            q = r.randint(0, atlas - 1)
+            t = Vector((math.cos(a), math.sin(a), 0)) * alto * 0.5
+            self.tarjeta(mat, Vector(c) + Vector((0, 0, alto * 0.5)), t, Vector((0, 0, alto * 0.5)), (0, 0, 1),
+                         (q / atlas + 0.004, 0.004, (q + 1) / atlas - 0.004, 0.99), r.uniform(0.7, 1.0), (0.0, 0.5))
+
+    def crear_objetos(self, prefijo, trozo=18.0):
+        objetos = []
+        for mat, lista in self.t.items():
+            sect = {}
+            for t in lista:
+                c = t[0][0]
+                sect.setdefault((math.floor(c.x / trozo), math.floor(c.y / trozo)), []).append(t)
+            for clave, ts in sorted(sect.items()):
+                verts, polis, uvs, normales, cols = [], [], [], [], []
+                for esq, uv, n, sombra, viento in ts:
+                    i = len(verts)
+                    verts += esq
+                    polis.append([i, i + 1, i + 2, i + 3])
+                    uvs += uv
+                    normales += [n] * 4
+                    cols += [(sombra, viento[0] * 0.5, 0, 1)] * 2 + [(sombra, viento[1] * 0.5, 0, 1)] * 2
+                nombre = f"{prefijo}_{mat}_{clave[0]}_{clave[1]}"
+                m = bpy.data.meshes.new(nombre)
+                m.from_pydata(verts, [], polis)
+                capa = m.uv_layers.new(name="UVMap")
+                for i, uv in enumerate(uvs):
+                    capa.data[i].uv = uv
+                at = m.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+                for i, c in enumerate(cols):
+                    at.data[i].color = c
+                m.materials.append(material(mat))
+                m.update()
+                m.normals_split_custom_set([tuple(n) for n in normales])
+                o = bpy.data.objects.new(nombre, m)
+                bpy.context.scene.collection.objects.link(o)
+                objetos.append(o)
         return objetos
 
 
@@ -207,6 +357,7 @@ def exportar_glb(ruta, animaciones=False, seleccion=None):
         export_animation_mode="ACTIONS",
         export_yup=True,
         export_apply=True,
+        export_vertex_color="ACTIVE",
     )
 
 

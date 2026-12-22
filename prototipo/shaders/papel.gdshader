@@ -3,7 +3,6 @@ shader_type canvas_item;
 
 uniform sampler2D pantalla : hint_screen_texture, filter_linear;
 uniform float intensidad = 1.0;
-uniform float tinta = 0.75;          // trazo de tinta en los bordes (como los grabados de Vidal)
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -30,20 +29,11 @@ float fbm(vec2 p) {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 desv = (vec2(fbm(uv * 9.0), fbm(uv * 9.0 + 3.7)) - 0.5) * 0.003 * intensidad;
+	vec2 desv = (vec2(fbm(uv * 9.0), fbm(uv * 9.0 + 3.7)) - 0.5) * 0.0014 * intensidad;
 	vec3 c = texture(pantalla, uv + desv).rgb;
-	// tinta: bordes donde cambia mucho el tono, con el pulso irregular de una pluma
-	vec2 px = SCREEN_PIXEL_SIZE * (1.1 + fbm(uv * 40.0) * 0.8);
-	float l0 = dot(texture(pantalla, uv + desv + vec2(px.x, 0.0)).rgb, vec3(0.3, 0.59, 0.11));
-	float l1 = dot(texture(pantalla, uv + desv - vec2(px.x, 0.0)).rgb, vec3(0.3, 0.59, 0.11));
-	float l2 = dot(texture(pantalla, uv + desv + vec2(0.0, px.y)).rgb, vec3(0.3, 0.59, 0.11));
-	float l3 = dot(texture(pantalla, uv + desv - vec2(0.0, px.y)).rgb, vec3(0.3, 0.59, 0.11));
-	float borde = length(vec2(l0 - l1, l2 - l3));
-	float trazo = smoothstep(0.07, 0.2, borde) * tinta;
 	// sangrado leve: mezcla con vecinos según el ruido (bordes húmedos)
-	vec3 c2 = texture(pantalla, uv + desv * 2.5 + vec2(0.0015, 0.0)).rgb;
+	vec3 c2 = texture(pantalla, uv + desv * 2.5 + vec2(0.0008, 0.0)).rgb;
 	c = mix(c, c2, 0.25 * intensidad);
-	c = mix(c, c * 0.3 + vec3(0.05, 0.035, 0.03), trazo * 0.7);
 	// noche: los tonos medios y oscuros se enfrían; lo que ilumina un farol conserva su calidez
 	// etalonaje de noche "mágica": sombras índigo, medios neutros, luces de farol en ámbar
 	float lum = dot(c, vec3(0.299, 0.587, 0.114));

@@ -60,3 +60,15 @@ vista_subsuelo={
 "type": "float",
 "value": 0.0
 }
+mapa_caja={
+"type": "vec4",
+"value": Vector4(0, 0, 36, 26)
+}
+macro={
+"type": "sampler2D",
+"value": "res://assets/texturas/macro.png"
+}
+mapa_luz={
+"type": "sampler2D",
+"value": ""
+}
