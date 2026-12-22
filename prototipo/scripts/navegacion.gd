@@ -2,10 +2,10 @@ class_name Navegacion
 extends RefCounted
 ## Búsqueda de caminos en tres capas con el AStar3D de Godot.
 ## Cada perfil (pocero, aguatero, guardias) tiene su propio grafo, porque no todos
-## pueden ir a todos lados: el pocero no trepa, el aguatero no cava.
+## pueden ir a todos lados: por las escaleras suben los dos, pero al túnel baja solo el pocero.
 
 const PERFILES := {
-	"pocero": [Mision.Capa.SUPERFICIE, Mision.Capa.SUBSUELO],
+	"pocero": [Mision.Capa.SUPERFICIE, Mision.Capa.SUBSUELO, Mision.Capa.AZOTEA],
 	"aguatero": [Mision.Capa.SUPERFICIE, Mision.Capa.AZOTEA],
 	"guardia_superficie": [Mision.Capa.SUPERFICIE],
 	"guardia_azotea": [Mision.Capa.AZOTEA],

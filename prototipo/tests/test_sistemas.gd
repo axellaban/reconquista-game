@@ -346,7 +346,6 @@ func _correr() -> void:
 	for enl in juego.hud.marcas.enlaces:
 		if enl.hasta.z == Mision.Capa.AZOTEA and enl.desde.x == 16:
 			subida = enl
-	# a las azoteas trepa solo Benito: Bautista es el del túnel
 	b2 = juego.comandos[1]
 	juego.seleccionar(b2)
 	b2.global_position = Mision.celda_a_mundo(Vector3i(12, 17, 0))

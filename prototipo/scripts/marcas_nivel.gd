@@ -50,6 +50,22 @@ func enlace_en(p: Vector2) -> Dictionary:
 	return {}
 
 
+## La escalera de mano que está bajo el mouse (no hace falta acertarle al cartel).
+func escalera_en(p: Vector2) -> Dictionary:
+	for e in enlaces:
+		if e.desde.z != juego.nivel_vista or e.hasta.z == Mision.Capa.SUBSUELO or e.desde.z == Mision.Capa.SUBSUELO:
+			continue
+		var abajo: Vector3i = e.desde if e.desde.z < e.hasta.z else e.hasta
+		var arriba: Vector3i = e.hasta if e.desde.z < e.hasta.z else e.desde
+		var pie := Mision.celda_a_mundo(abajo)
+		var d := Vector3(arriba.x - abajo.x, 0, arriba.y - abajo.y)
+		var a: Vector2 = juego.camara.a_pantalla(pie + d * 0.3 + Vector3(0, 0.7, 0))
+		var b: Vector2 = juego.camara.a_pantalla(pie + d * 0.6 + Vector3(0, Mision.ALTURA[Mision.Capa.AZOTEA] + 0.4, 0))
+		if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < 14.0:
+			return e
+	return {}
+
+
 func _process(delta: float) -> void:
 	_t_titulo = maxf(0.0, _t_titulo - delta / maxf(Engine.time_scale, 0.01))
 	queue_redraw()

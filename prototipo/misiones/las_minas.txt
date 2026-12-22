@@ -121,9 +121,9 @@ gato 24 18 azotea
 rata 6 5
 rata 21 6
 rata 13 23
-palomas 6,10.2 15,10.2 4.95
-palomas 21,10.2 31,10.2 4.95
-palomas 2,15.2 12,15.2 4.75
+palomas 6,10.68 15,10.68 4.61
+palomas 21,10.68 31,10.68 4.61
+palomas 2,15.32 12,15.32 4.61
 sereno 1,12 34,12
 chimenea 3 16
 chimenea 14 17

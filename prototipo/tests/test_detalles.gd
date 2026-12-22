@@ -173,5 +173,45 @@ func _correr() -> void:
 	g2.noquear()
 	comprobar("ginebra" in g2.vaciar_bolsillos(), "si lo bajan con la botella en la mano, se la podés sacar")
 
+	print("--- los dos a la azotea")
+	n.cancelar_accion()
+	b.cancelar_accion()
+	n.global_position = Mision.celda_a_mundo(Vector3i(14, 23, 0))
+	b.global_position = Mision.celda_a_mundo(Vector3i(14, 22, 0))
+	juego.grupo = [b, n] as Array[Comando]
+	juego.seleccionado = b
+	juego.poner_nivel(0)
+	var esc := {}
+	for e in juego.hud.marcas.enlaces:
+		if e.desde == Vector3i(16, 23, 0):
+			esc = e
+	juego.camara.centrar_en(Vector3(16.5, 0, 23.5))
+	await _esperar(0.3)
+	var medio_esc: Vector2 = juego.camara.a_pantalla(Vector3(16.7, 2.2, 23.5))
+	comprobar(juego.hud.marcas.escalera_en(medio_esc) == esc, "la escalera se puede tocar, no solo el cartel")
+	juego._clic(medio_esc)
+	comprobar(await _hasta(func(): return b.trepando() or n.trepando(), 8.0), "un clic y el grupo va a la escalera")
+	var juntos := false
+	var t0 := 0.0
+	while t0 < 25.0 and not (b.capa() == 1 and n.capa() == 1 and not b.trepando() and not n.trepando()):
+		juntos = juntos or (b.trepando() and n.trepando())
+		await process_frame
+		t0 += 1.0 / 60.0 * Engine.time_scale
+	comprobar(b.capa() == 1 and n.capa() == 1, "Bautista y Benito llegan a la azotea")
+	comprobar(not juntos, "suben de a uno")
+	juego.poner_nivel(0)
+	b.detener()
+	n.detener()
+	n.global_position = Mision.celda_a_mundo(Vector3i(13, 18, 0))
+	juego.seleccionar(b)
+	juego.poner_nivel(1)
+	await _esperar(0.3)
+	var ficha: Vector2 = juego.camara.a_pantalla(n.global_position + Vector3(0, 0.9, 0))
+	if juego.esta_oculto(n):
+		ficha = juego.camara.a_pantalla(Vector3(13.5, Mision.ALTURA[1], 18.5)) + Vector2(0, -47)
+	juego._clic(ficha)
+	comprobar(juego.seleccionado == n and juego.nivel_vista == 1, "elegir a Benito desde las azoteas no cierra los techos")
+	comprobar("cuartel" in juego._por_que_no(b, Vector3i(20, 8, 1)), "si no se puede, dice por qué")
+	comprobar(not juego.calidad_auto and juego.calidad == 0, "arranca en calidad alta y no la baja sola")
 	print("\nRESULTADO: ", "TODO BIEN" if fallas == 0 else "FALLAS (%d)" % fallas)
 	quit(1 if fallas > 0 else 0)

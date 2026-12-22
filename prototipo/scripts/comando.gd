@@ -146,6 +146,8 @@ func _decir_una_vez(clave: String, voz: String) -> void:
 ## Orden de movimiento: cancela lo que estuviera haciendo.
 func ordenar_ir(destino: Vector3i, correr: bool) -> bool:
 	cancelar_accion()
+	if carro and destino.z != Mision.Capa.SUPERFICIE and not juego.nav.camino(perfil, celda(), destino).is_empty():
+		soltar_carro()          # con el carro a cuestas no se trepa
 	if escondido():
 		salir_del_escondite()
 	var puntos: PackedVector3Array = juego.nav.camino(perfil_nav(), celda(), destino)
@@ -1131,6 +1133,10 @@ func mover(delta: float) -> bool:
 		var hasta := Mision.mundo_a_celda(camino_actual[0])
 		var s: Array = juego.mision.subida_entre(Mision.mundo_a_celda(global_position), hasta)
 		if not s.is_empty():
+			for otro: Comando in juego.comandos:
+				if otro != self and otro.trepando() and otro._trepa.tope == Mision.celda_a_mundo(s[1]):
+					animar("Cargar_Quieto_Loop" if cargando else "Idle_Loop")      # de a uno: espera que se libere la escalera
+					return true
 			camino_actual.remove_at(0)
 			_empezar_a_trepar(s, hasta)
 			return true
@@ -1147,11 +1153,12 @@ func _empezar_a_trepar(s: Array, hasta: Vector3i) -> void:
 	var sube: bool = hasta == s[1]
 	tendido = false
 	_trepa = {"pie": base, "tope": tope, "d": d, "sube": sube, "hasta": hasta, "h1": h1, "h": 0.0 if sube else h1, "t": 0.0,
-			"fase": "llegar" if sube else ("abrir" if trampa else "pasar"), "trampa": trampa, "desde": global_position, "peldano": -1}
+			"fase": "llegar" if sube else ("abrir" if trampa else "pasar"), "trampa": trampa,
+			"corrida": 0.0 if s[0].z == Mision.Capa.SUBSUELO else 0.5 - Mision.MEDIO_MURO, "desde": global_position, "peldano": -1}
 
 
 func _en_escalera(h: float) -> Vector3:
-	return _trepa.pie + _trepa.d * (CAIDA_ESC * h - PIE_ESC) + Vector3(0, h, 0)
+	return _trepa.pie + _trepa.d * (CAIDA_ESC * h - PIE_ESC + _trepa.corrida) + Vector3(0, h, 0)
 
 
 func _trepar(delta: float) -> bool:
@@ -1175,7 +1182,7 @@ func _trepar(delta: float) -> bool:
 			if e.t > 0.42 / prisa:
 				_fase_trepa("pasar")
 		"peldanos":
-			var v := (0.85 if cargando else 1.25) * prisa * (0.8 if heridas == 1 and heridas_max > 1 else 1.0)
+			var v := (0.85 if cargando else (1.25 if perfil == "aguatero" else 1.0)) * prisa * (0.8 if heridas == 1 and heridas_max > 1 else 1.0)
 			mirar_hacia(e.d, delta, 18.0)
 			e.h = clampf(e.h + v * delta * (1.0 if e.sube else -1.0), 0.0, e.h1)
 			global_position = _en_escalera(e.h)

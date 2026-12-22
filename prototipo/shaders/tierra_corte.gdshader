@@ -35,8 +35,7 @@ void fragment() {
 	vec2 ce = floor(pos.xz);
 	float dh = 9.0;
 	float dz = 9.0;
-	float dm = 9.0;
-	float muro = texelFetch(plano, ivec2(ce), 0).r;
+	float eje = 9.0;
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 q = ce + vec2(float(i), float(j));
@@ -51,12 +50,20 @@ void fragment() {
 			if ((v.b > 0.5) != (c.b > 0.5)) {
 				dz = min(dz, d);
 			}
-			if ((texelFetch(plano, ivec2(q), 0).r > 0.5) != (muro > 0.5)) {
-				dm = min(dm, d);
+			// los muros de arriba, por su eje: del centro de cada celda al de la vecina
+			if (texelFetch(plano, ivec2(q), 0).r > 0.5) {
+				vec2 e = q + 0.5;
+				vec2 l = vec2(q.x + 1.0 < tamano.x && texelFetch(plano, ivec2(q) + ivec2(1, 0), 0).r > 0.5 ? 1.0 : 0.0, 0.0);
+				vec2 k = vec2(0.0, q.y + 1.0 < tamano.y && texelFetch(plano, ivec2(q) + ivec2(0, 1), 0).r > 0.5 ? 1.0 : 0.0);
+				vec2 v1 = abs(pos.xz - clamp(pos.xz, e, e + l));
+				vec2 v2 = abs(pos.xz - clamp(pos.xz, e, e + k));
+				eje = min(eje, min(max(v1.x, v1.y), max(v2.x, v2.y)));
 			}
 		}
 	}
 	float px = max(fwidth(pos.x), fwidth(pos.z));
+	float muro = eje < 0.25 ? 1.0 : 0.0;
+	float dm = abs(0.25 - eje);
 	vec4 mg = texture(macro, pos.xz * 0.045);
 	vec4 mc = texture(macro, pos.xz * 0.21 + 0.3);
 	float cerca = texture(cercania, m).r;

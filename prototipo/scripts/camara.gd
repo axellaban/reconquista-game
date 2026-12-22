@@ -3,9 +3,11 @@ extends Node3D
 ## Cámara táctica con teleobjetivo: tiene perspectiva y paralaje, pero el mapa se lee como un plano.
 ##  · mouse contra el borde de la pantalla, WASD o flechas: desplazar (Shift: más rápido)
 ##  · botón derecho y arrastrar: agarrar el mapa y llevarlo
-##  · rueda (o dos dedos en el panel táctil): acerca o aleja hacia donde apunta el mouse (7 a 48 m)
+##  · rueda: acerca o aleja hacia donde apunta el mouse (7 a 48 m) · también + y -
+##  · trackpad, como en un mapa: dos dedos llevan la vista, el pellizco acerca, Ctrl u Opción + dos dedos gira
 ##  · botón del medio y arrastrar (o Alt/Ctrl + botón derecho): giro libre de 360° e inclinación
-##  · Q / E: gira de a 90° · Alt + rueda: gira suave · Shift + rueda o RePág/AvPág: inclinación · Inicio: vista normal
+##  · Ctrl apretado y mover el mouse: giro libre de 360° e inclinación, sin tocar ningún botón
+##  · Q / E: un toque gira 90°, apretada gira de corrido · Alt + rueda: gira suave · Shift + rueda o RePág/AvPág: inclinación · Inicio: vista normal
 
 const INCL_TUNEL := -58.0
 const INCLINACION := -46.0       # la inclinación de siempre
@@ -33,6 +35,16 @@ var arrastro := false            # el botón derecho movió el mapa: al soltarlo
 const BORDE := 18.0              # franja de la pantalla que empuja la vista
 static var con_borde := true     # se puede apagar en el menú
 var empujando := false
+static var con_trackpad := false        # apareció un gesto: los dedos mueven, no hace falta el borde
+static var dedos_acercan := false       # del menú: dos dedos acercan en vez de mover
+static var rapidez := 1.0               # del menú: cuánto rinde cada gesto
+static var escala_pan := 0.0            # puntos de pantalla por unidad de gesto (0: se calcula)
+var hay_panel := Callable()             # con un panel abierto, los dedos son del panel
+var _mano := 0.0                        # segundos que quedan de respuesta inmediata: la vista sigue a la mano
+var _tecla_giro := 0
+var _t_giro := 0.0
+var girando_con_ctrl := false
+var _recorrido_ctrl := 0.0       # los primeros píxeles no giran: Ctrl + clic sigue sumando al grupo
 var _agarre := Vector3.ZERO      # el punto del piso que se agarró
 var _boton_desde := Vector2.ZERO
 var _mouse := Vector2.ZERO
@@ -174,12 +186,27 @@ func _notification(que: int) -> void:
 		if que == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 			_arrastrando = false
 			_girando = false
+			_tecla_giro = 0
+			_soltar_ctrl()
 
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
-		_mouse = (e as InputEventMouseMotion).position
+		var m := e as InputEventMouseMotion
+		_mouse = m.position
 		_mouse_adentro = true
+		if m.ctrl_pressed and not bloqueada and not _girando and not _arrastrando:
+			_recorrido_ctrl += m.relative.length()
+			girando_con_ctrl = girando_con_ctrl or _recorrido_ctrl > 14.0
+			if girando_con_ctrl:
+				_girar_con(m.relative)
+		elif not m.ctrl_pressed:
+			_soltar_ctrl()
+	elif e is InputEventKey and (e as InputEventKey).keycode == KEY_CTRL and not e.pressed:
+		_soltar_ctrl()
+	elif e is InputEventGesture and not bloqueada and not (hay_panel.is_valid() and hay_panel.call()):
+		_gesto(e)
+		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and not e.pressed:
 		# se suelta aunque el mouse haya quedado sobre un botón de la interfaz
 		if e.button_index == MOUSE_BUTTON_MIDDLE:
@@ -187,6 +214,56 @@ func _input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			_girando = false
 			_arrastrando = false
+
+
+## Trackpad, como en un mapa: lo que hay bajo los dedos va con los dedos.
+func _gesto(e: InputEventGesture) -> void:
+	con_trackpad = true
+	_mano = 0.25
+	if e is InputEventMagnifyGesture:
+		var f := pow(clampf((e as InputEventMagnifyGesture).factor, 0.2, 5.0), rapidez)
+		_zoom_hacia(e.position, tam_objetivo / f)
+		return
+	if not e is InputEventPanGesture:
+		return
+	var v := get_viewport().get_visible_rect().size
+	var escala := escala_pan
+	if escala <= 0.0:         # escritorio: macOS cuenta en puntos y la ventana en píxeles
+		escala = v.y / maxf(DisplayServer.window_get_size().y / DisplayServer.screen_get_scale(), 1.0) / Gestos.PASO_PAN
+	var px := (e as InputEventPanGesture).delta * escala * rapidez
+	if e.ctrl_pressed or e.alt_pressed:
+		_girar_con(-px)
+	elif dedos_acercan:
+		_zoom_hacia(e.position, tam_objetivo * exp(px.y * 0.006))
+	else:
+		seguir = null
+		_soltar_todo()
+		px = px.limit_length(v.y * 0.4)
+		objetivo = _acotar(objetivo + punto_en_piso(v * 0.5 + px) - punto_en_piso(v * 0.5))
+		_aplicar()
+
+
+## Dos dedos que se tuercen (Safari): la vista gira con ellos.
+func torcer(grados: float) -> void:
+	if not bloqueada:
+		_mano = 0.25
+		giro_objetivo += grados
+
+
+func _soltar_ctrl() -> void:
+	girando_con_ctrl = false
+	_recorrido_ctrl = 0.0
+
+
+## Lo que se corre el mouse: de costado gira sin tope, de arriba abajo inclina.
+func _girar_con(d: Vector2) -> void:
+	_mano = 0.25
+	giro_objetivo -= d.x * 0.35
+	inclinacion_objetivo = clampf(inclinacion_objetivo - d.y * 0.25, INCL_MIN, INCL_MAX)
+
+
+func girando() -> bool:
+	return girando_con_ctrl or (_girando and arrastro)
 
 
 ## Está moviendo el mapa a mano: el cursor lo muestra.
@@ -220,16 +297,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			_girando = b.ctrl_pressed or b.alt_pressed
 			_arrastrando = not _girando
 			_agarre = punto_en_piso(b.position)
-	elif e is InputEventMagnifyGesture:
-		_zoom_hacia(e.position, tam_objetivo / maxf(e.factor, 0.2))
-	elif e is InputEventPanGesture:
-		_zoom_hacia(e.position, tam_objetivo * pow(1.12, clampf(e.delta.y, -1.5, 1.5)))
 	elif e is InputEventMouseMotion and _girando:
 		var m := e as InputEventMouseMotion
 		arrastro = true
-		giro_objetivo -= m.relative.x * 0.35
-		giro = giro_objetivo
-		inclinacion_objetivo = clampf(inclinacion_objetivo - m.relative.y * 0.25, INCL_MIN, INCL_MAX)
+		_girar_con(m.relative)
 	elif e is InputEventMouseMotion and _arrastrando:
 		var m := e as InputEventMouseMotion
 		if not arrastro and m.position.distance_to(_boton_desde) < 7.0:
@@ -244,12 +315,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed:
 		var k := e as InputEventKey
 		match k.keycode:
-			KEY_Q:
+			KEY_Q, KEY_E:
 				if not k.echo:
-					giro_objetivo = _vista_siguiente(-1)
-			KEY_E:
-				if not k.echo:
-					giro_objetivo = _vista_siguiente(1)
+					_tecla_giro = -1 if k.keycode == KEY_Q else 1
+					_t_giro = 0.0
+			KEY_PLUS, KEY_EQUAL, KEY_KP_ADD:
+				acercar(1.0 / 1.12)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				acercar(1.12)
 			KEY_PAGEUP:
 				inclinacion_objetivo = clampf(inclinacion_objetivo + 4.0, INCL_MIN, INCL_MAX)
 			KEY_PAGEDOWN:
@@ -258,6 +331,15 @@ func _unhandled_input(e: InputEvent) -> void:
 				giro_objetivo = _vista_siguiente(0)
 				inclinacion_objetivo = INCLINACION
 				tam_objetivo = 26.0
+	elif e is InputEventKey and _tecla_giro != 0 and (e as InputEventKey).keycode in [KEY_Q, KEY_E]:
+		_soltar_tecla_giro()
+
+
+## Un toque corto salta a la vista siguiente; apretada, giró de corrido y queda donde está.
+func _soltar_tecla_giro() -> void:
+	if _t_giro < 0.22:
+		giro_objetivo = _vista_siguiente(_tecla_giro)
+	_tecla_giro = 0
 
 
 ## La próxima de las cuatro vistas (45°, 135°, 225°, 315°) en el sentido pedido.
@@ -303,7 +385,7 @@ func _desplazar(pantalla: Vector2) -> void:
 
 ## Empuje del mouse contra los bordes: más fuerte cuanto más afuera.
 func _empuje() -> Vector2:
-	if not con_borde or not _mouse_adentro or _arrastrando or _girando or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if not con_borde or con_trackpad or not _mouse_adentro or _arrastrando or _girando or girando_con_ctrl or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return Vector2.ZERO
 	var v := get_viewport().get_visible_rect().size
 	var q := Vector2(smoothstep(v.x - BORDE, v.x - 3.0, _mouse.x) - smoothstep(BORDE, 3.0, _mouse.x),
@@ -358,9 +440,16 @@ func _process(delta: float) -> void:
 	if _yendo:
 		objetivo = objetivo.lerp(_ir, 1.0 - exp(-delta * _apuro))
 		_yendo = objetivo.distance_to(_ir) > 0.02
-	tam = lerpf(tam, tam_objetivo, clampf(delta * 8.0, 0.0, 1.0))
-	giro = lerpf(giro, giro_objetivo, clampf(delta * 7.0, 0.0, 1.0))
-	inclinacion = lerpf(inclinacion, inclinacion_objetivo, clampf(delta * 7.0, 0.0, 1.0))
+	if _tecla_giro != 0:
+		_t_giro += delta
+		if _t_giro >= 0.22:
+			giro_objetivo += _tecla_giro * 110.0 * delta
+	# con la mano encima la vista responde en el acto; con teclas y botones se desliza
+	_mano = maxf(0.0, _mano - delta)
+	var k_giro := 1.0 - exp(-delta * (28.0 if _mano > 0.0 else 7.0))
+	tam = lerpf(tam, tam_objetivo, 1.0 - exp(-delta * (24.0 if _mano > 0.0 else 8.0)))
+	giro = lerpf(giro, giro_objetivo, k_giro)
+	inclinacion = lerpf(inclinacion, inclinacion_objetivo, k_giro)
 	_aplicar()
 	if _ancla != Vector3.INF:
 		var corrida := _ancla - punto_en_piso(_ancla_pantalla)

@@ -6,7 +6,7 @@ extends Node3D
 const RUTA_MISION := "res://misiones/las_minas.txt"
 const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
 const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
-const LUZ_FAROL := 6.0
+const LUZ_FAROL := 4.6
 const DUR_CAMPANAS := 8.0
 const ENTRE_CAMPANAS := 38.0
 const TAPA_CAMPANAS := 0.3          # el ruido de cavar se oye a esta fracción con campanas
@@ -132,6 +132,10 @@ func _ready() -> void:
 	camara = CamaraTactica.new()
 	camara.limites = Rect2(-4, -14, mision.ancho + 20, mision.alto + 16)   # hasta el río y el Fuerte
 	add_child(camara)
+	camara.hay_panel = func() -> bool: return hud != null and (hud.menu.visible or hud.plano_caja != null or hud.ayuda_visible)
+	var gestos := Gestos.new()
+	gestos.camara = camara
+	add_child(gestos)
 	var oyente := AudioListener3D.new()
 	camara.add_child(oyente)
 	oyente.make_current()
@@ -250,7 +254,7 @@ func _crear_farol(f: Vector2i) -> void:
 	l.shadow_bias = 0.09
 	l.shadow_normal_bias = 2.4
 	l.shadow_blur = 2.2
-	l.position = base + Vector3(0, 0.45, 0)
+	l.position = base + Vector3(0, 0.05, 0)
 	if Entorno.moderno():
 		Entorno.farol(l)
 	add_child(l)
@@ -326,7 +330,7 @@ func _antorchas_porton() -> void:
 	if xs.is_empty():
 		return
 	for x in [xs.min() - 1, xs.max() + 1]:
-		var pos := Vector3(x + 0.5, 2.3, yp + 1.15)
+		var pos := Vector3(x + 0.5, 2.3, yp + 0.5 + Mision.MEDIO_MURO + 0.15)
 		var palo := MeshInstance3D.new()
 		var cil := CylinderMesh.new()
 		cil.top_radius = 0.05
@@ -874,7 +878,8 @@ func _empezar() -> void:
 		sonido.voz("b_inicio", "bautista")
 		sonido.voz("n_inicio", "benito")
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
-		get_tree().create_timer(8.0).timeout.connect(func(): _consejo("mapa", "Para moverte por el mapa: llevá el mouse al borde, arrastrá con el botón derecho o hacé clic en el mapita. La rueda acerca.", 8.0))
+		get_tree().create_timer(8.0).timeout.connect(func(): _consejo("mapa", ("Con el trackpad: dos dedos mueven el mapa, el pellizco acerca, y con Ctrl apretado mover el puntero gira la vista."
+				if Gestos.es_mac() else "Para moverte por el mapa: llevá el mouse al borde, arrastrá con el botón derecho o hacé clic en el mapita. La rueda acerca."), 8.0))
 	_consejo("inicio", "Bautista baja por la trampilla al sótano y cava hacia la Ranchería: elegilo (1) y apretá F.", 7.0)
 
 
@@ -1315,11 +1320,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif _arrastrando:
 				_arrastrando = false
 				hud.caja_seleccion(Rect2())
-				if b.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
+				if camara.girando_con_ctrl:
+					pass          # Ctrl y arrastrar giró la vista: no era un clic
+				elif b.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
 					_seleccion_por_caja(Rect2(_arrastre_desde, b.position - _arrastre_desde).abs())
 				else:
 					_clic(b.position)
 		elif b.button_index == MOUSE_BUTTON_RIGHT and not b.pressed and not camara.arrastro:      # arrastrar con el derecho mueve el mapa
+			if b.ctrl_pressed and modo.is_empty() and _comando_en(b.position):
+				seleccionar(_comando_en(b.position), true)     # en Mac, Ctrl + clic puede llegar como clic derecho
+				return
 			if modo.is_empty():
 				for c in grupo:
 					c.cancelar_accion()
@@ -1327,7 +1337,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			modo = ""
 	elif e is InputEventMouseMotion:
 		var m := e as InputEventMouseMotion
-		if _arrastrando and m.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
+		if _arrastrando and not m.ctrl_pressed and m.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
 			hud.caja_seleccion(Rect2(_arrastre_desde, m.position - _arrastre_desde).abs())
 		guardia_hover = _guardia_en(m.position)
 		if guardia_hover:
@@ -1394,6 +1404,8 @@ func accion_sobre(g: Guardia) -> String:
 func _cursor_segun() -> String:
 	if not empezado or terminado or hud.menu.visible or hud.plano_caja or get_viewport().gui_get_hovered_control() is BaseButton:
 		return "normal"
+	if camara.girando():
+		return "girar"
 	if camara.moviendo():
 		return "mover"
 	if get_viewport().gui_get_hovered_control() is MiniMapa:
@@ -1406,7 +1418,7 @@ func _cursor_segun() -> String:
 		var a := accion_sobre(guardia_hover)
 		return a if not a.is_empty() else "normal"
 	var pos := get_viewport().get_mouse_position()
-	if not hud.marcas.enlace_en(pos).is_empty():
+	if not hud.marcas.enlace_en(pos).is_empty() or not hud.marcas.escalera_en(pos).is_empty():
 		return "subir"
 	if seleccionado and not senuelo_en(pos).is_empty():
 		return String(senuelo_en(pos).tipo)
@@ -1431,20 +1443,16 @@ func _clic(pos: Vector2) -> void:
 	var enlace: Dictionary = hud.marcas.enlace_en(pos) if modo.is_empty() else {}
 	if not enlace.is_empty() and seleccionado:
 		# clic en el cartel de una escalera: ir hasta el otro lado
-		var err_n := _ordenar(seleccionado, "ir", [enlace.hasta, false], planear)
-		if err_n.is_empty():
-			confirmar(seleccionado)
-		else:
-			var quien := "aguatero" if Mision.Capa.AZOTEA in [enlace.desde.z, enlace.hasta.z] else "pocero"
-			if seleccionado.perfil != quien:
-				hud.aviso("A las azoteas trepa Benito (2)." if quien == "aguatero" else "Al sótano baja Bautista (1).", 2.5)
-			else:
-				hud.aviso("%s no puede llegar ahí." % seleccionado.nombre, 2.0)
+		_ir_por_escalera(enlace, planear)
 		return
 	if modo.is_empty():
 		var c := _comando_en(pos)
 		if c:
-			seleccionar(c, Input.is_key_pressed(KEY_CTRL))
+			var mirando := nivel_vista
+			var de_afuera := c.capa() != mirando
+			seleccionar(c, planear or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META))
+			if de_afuera:
+				poner_nivel(mirando)          # se lo eligió por su cartel: sigue mirando este nivel para decirle adónde ir
 			return
 	var g := _guardia_en(pos)
 	if g and modo in ["", "golpear", "atar", "cargar", "revisar"]:
@@ -1477,6 +1485,11 @@ func _clic(pos: Vector2) -> void:
 			var err := _ordenar(seleccionado, "apagar", fi, planear)
 			if not err.is_empty():
 				hud.aviso(err)
+			return
+	if modo.is_empty() and seleccionado:
+		var esc_m: Dictionary = hud.marcas.escalera_en(pos)
+		if not esc_m.is_empty():
+			_ir_por_escalera(esc_m, planear)
 			return
 	var celda: Variant = celda_en(pos)
 	if celda == null:
@@ -1531,7 +1544,32 @@ func _clic(pos: Vector2) -> void:
 				confirmar(seleccionado)
 				efectos.anillo(Mision.celda_a_mundo(cel) + Vector3(0, 0.02, 0), 0.45, Color(1.0, 0.85, 0.35))
 			elif not alguno:
-				hud.aviso("%s no puede llegar ahí." % seleccionado.nombre, 2.0)
+				hud.aviso(_por_que_no(seleccionado, cel), 3.0)
+
+
+## Clic en una escalera o en su cartel: el grupo va hasta el otro lado, de a uno.
+func _ir_por_escalera(enlace: Dictionary, planear: bool) -> void:
+	var destinos := _destinos_grupo(enlace.hasta)
+	var fueron := 0
+	for i in grupo.size():
+		if _ordenar(grupo[i], "ir", [destinos[mini(i, destinos.size() - 1)], false], planear).is_empty():
+			fueron += 1
+	if fueron > 0:
+		if not planear:
+			confirmar(seleccionado)
+	else:
+		hud.aviso(_por_que_no(seleccionado, enlace.hasta), 3.0)
+
+
+## En vez de un «no puede» a secas, el motivo.
+func _por_que_no(c: Comando, cel: Vector3i) -> String:
+	if cel.z == Mision.Capa.AZOTEA and mision.az(cel.x, cel.y) == "R":
+		return "Al techo del cuartel no se llega: no hay escalera y lo cuida un centinela. Las azoteas de las casas, sí."
+	if cel.z == Mision.Capa.SUBSUELO and c.perfil != "pocero":
+		return "Al sótano y al túnel baja Bautista (1)."
+	if c.carro:
+		return "Con el carro no pasa: que lo deje primero (N)."
+	return "%s no puede llegar ahí." % c.nombre
 
 
 ## Celdas distintas para cada integrante del grupo (no se amontonan en la misma).
@@ -2019,7 +2057,7 @@ func _tapado(p: Vector3) -> bool:
 			var cx := floori(q.x)
 			var cz := floori(q.z)
 			if mision.dentro(cx, cz):
-				if y < _tapa_hasta(cx, cz) and mision.sup(cx, cz) in "#W" and p.y < 3.0:
+				if y < _tapa_hasta(cx, cz) and p.y < 3.0 and mision.hay_muro(Vector2(q.x, q.z)):
 					return true
 				if y > 3.7 and y < 4.2 and nivel_vista != Mision.Capa.SUPERFICIE and mision.techada(cx, cz) and p.y < 3.0:
 					return true
@@ -2053,10 +2091,10 @@ func _actualizar_cortes(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("corte_altura", _alt_corte)
 
 
-## Calidad gráfica: 0 alta, 1 media, 2 baja. En automático baja sola si la máquina no llega.
+## Calidad gráfica: 0 alta, 1 media, 2 baja. Arranca en alta; en automático (se elige en el menú) baja sola si la máquina no llega.
 const CALIDADES := ["Alta", "Media", "Baja"]
 static var calidad := 0
-static var calidad_auto := true
+static var calidad_auto := false
 var _t_calidad := 0.0
 var _cuadros := 0
 

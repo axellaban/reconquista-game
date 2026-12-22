@@ -138,6 +138,74 @@ func _correr() -> void:
 		_boton(MOUSE_BUTTON_WHEEL_DOWN, punta, true, 0.04)
 	comprobar(cam.tam_objetivo > t0 * 1.1 and cam.tam_objetivo < t0 * 1.35, "un gesto suave del panel táctil aleja poco (x%.2f)" % (cam.tam_objetivo / t0))
 
+	print("--- Ctrl gira libre")
+	var g0 := cam.giro_objetivo
+	var mc := InputEventMouseMotion.new()
+	mc.ctrl_pressed = true
+	mc.position = medio
+	mc.relative = Vector2(5, 0)
+	cam._input(mc)
+	comprobar(is_equal_approx(cam.giro_objetivo, g0), "un temblor con Ctrl no gira: el clic sigue sumando al grupo")
+	mc.relative = Vector2(-25, 0)
+	for k in 50:
+		cam._input(mc)
+	comprobar(absf(cam.giro_objetivo - g0) > 360.0, "da la vuelta entera (%d grados)" % int(absf(cam.giro_objetivo - g0)))
+	comprobar(cam.girando() and absf(fposmod(cam.giro_objetivo, 90.0) - 45.0) > 0.5, "y queda en cualquier ángulo, no solo en cuatro")
+	mc.relative = Vector2(0, 40)
+	var i0 := cam.inclinacion_objetivo
+	cam._input(mc)
+	comprobar(cam.inclinacion_objetivo != i0, "de arriba abajo inclina")
+	mc.ctrl_pressed = false
+	g0 = cam.giro_objetivo
+	cam._input(mc)
+	comprobar(not cam.girando() and cam.giro_objetivo == g0, "al soltar Ctrl se queda ahí")
+
+	print("--- trackpad")
+	await _esperar(0.6)
+	var dedos := Gestos.new()
+	dedos.camara = cam
+	juego.add_child(dedos)
+	cam.centrar_en(Vector3(18, 0, 13))
+	cam.tam = 20.0
+	cam.tam_objetivo = 20.0
+	await _esperar(0.3)
+	var marca := cam.punto_en_piso(medio)
+	dedos.recibir("mover", 0.1, 0.05, 0)
+	var corrio := cam.a_pantalla(marca) - medio
+	comprobar(corrio.distance_to(Vector2(-0.1, -0.05) * v.y) < 6.0, "dos dedos: el mapa va pegado a los dedos (%s)" % corrio)
+	comprobar(is_equal_approx(cam.tam_objetivo, 20.0), "y no cambia el zoom")
+	dedos.recibir("pellizco", 1.25, 0.0, 0)
+	comprobar(is_equal_approx(cam.tam_objetivo, 16.0), "abrir los dedos acerca (%.1f m)" % cam.tam_objetivo)
+	dedos.recibir("pellizco", 0.5, 0.0, 0)
+	comprobar(is_equal_approx(cam.tam_objetivo, 32.0), "cerrarlos aleja (%.1f m)" % cam.tam_objetivo)
+	g0 = cam.giro_objetivo
+	dedos.recibir("mover", 0.1, 0.0, 2)
+	comprobar(absf(cam.giro_objetivo - g0) > 10.0, "Opción + dos dedos gira")
+	g0 = cam.giro_objetivo
+	dedos.recibir("pellizco", 1.0, 20.0, 0)
+	comprobar(is_equal_approx(cam.giro_objetivo, g0 + 20.0), "torcer los dedos gira igual que ellos")
+	juego.hud.menu.visible = true
+	var antes := cam.objetivo
+	dedos.recibir("mover", 0.2, 0.2, 0)
+	comprobar(cam.objetivo == antes, "con el menú abierto el mapa no se mueve")
+	juego.hud.menu.visible = false
+	CamaraTactica.con_trackpad = false
+	print("--- Q y E")
+	var te := InputEventKey.new()
+	te.keycode = KEY_E
+	te.pressed = true
+	cam.giro_objetivo = 45.0
+	cam._unhandled_input(te)
+	te.pressed = false
+	cam._unhandled_input(te)
+	comprobar(is_equal_approx(cam.giro_objetivo, 135.0), "un toque gira 90 grados")
+	te.pressed = true
+	cam._unhandled_input(te)
+	await _esperar(0.7)
+	te.pressed = false
+	cam._unhandled_input(te)
+	comprobar(cam.giro_objetivo > 160.0 and cam.giro_objetivo < 220.0, "apretada gira de corrido y queda ahí (%.0f)" % cam.giro_objetivo)
+
 	print("--- mapita")
 	var mp: MiniMapa = juego.hud.mapita
 	for g in [45.0, 135.0, 250.0]:

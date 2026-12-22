@@ -59,7 +59,8 @@ func _draw() -> void:
 			if m.techada(x, y):
 				draw_rect(r, Color(0.90, 0.42, 0.34, 0.13) if y < 11 else Color(0.62, 0.72, 0.82, 0.12))
 			if ch in "#W":
-				draw_rect(r, Color(TINTA, 0.42 if ch == "#" else 0.22))
+				for tr: Rect2 in m.partes_de_muro(x, y):
+					draw_rect(Rect2(_p(tr.position.x, tr.position.y), tr.size * _k), Color(TINTA, 0.55 if ch == "#" else 0.30))
 			elif ch == "c" or ch == "b":
 				draw_rect(r.grow(-_k * 0.2), Color(TINTA, 0.55))
 			elif ch == "p":

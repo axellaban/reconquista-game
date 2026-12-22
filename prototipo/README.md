@@ -44,7 +44,7 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - **Mundo vivo**: una patrulla de dragones a caballo (no se la voltea de un golpe, pero una piedra a los pies del
   caballo o un estallido lo encabrita, tira al jinete y el animal dispara calle abajo; el dragón va a buscarlo y
   vuelve a montar), perro, gatos, ratas, gallinas que cacarean si las espantás y palomas que levantan vuelo.
-  Las escaleras se trepan peldaño por peldaño (también la del sótano, con su tapa que se levanta), y lo que
+  Por las escaleras suben los dos a las azoteas, de a uno y peldaño por peldaño (también la del sótano, con su tapa que se levanta), y lo que
   tiraste o dejaste en el piso se vuelve a levantar con un clic.
   Las puertas se abren solo ante quien las va a cruzar y se cierran solas, y cerradas tapan la vista. Los soldados siguen con la mirada lo que
   les llama la atención; los estallidos tiran cuerpos, tablas y cascotes con física.
@@ -87,8 +87,9 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · L apagar farol (Benito) · M plano · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
 - Cámara: mouse contra el borde, WASD o flechas desplazan (Shift, más rápido) · arrastrar con el botón derecho agarra
-  el mapa · rueda o dos dedos acercan hacia el mouse · Q/E gira 90° · botón del medio (o Alt + derecho) gira libre e
-  inclina · clic en el mapita lleva ahí · doble 1/2 o doble clic en el retrato va al personaje · Inicio: vista normal
+  el mapa · rueda acerca hacia el mouse ·
+  en Mac, con el trackpad: dos dedos mueven el mapa y el pellizco acerca (se puede cambiar en el menú) · Ctrl apretado y mover el mouse gira libre en 360° e inclina
+  (también el botón del medio) · Q/E gira 90° · clic en el mapita lleva ahí · doble 1/2 o doble clic en el retrato va al personaje · Inicio: vista normal
   en el elegido · F3 lo sigue · el empuje del borde se apaga en el menú.
 - Visualización: los edificios se abren por nivel como una casa de muñecas y el que taparía la calle baja sus muros
   (se ve el ladrillo del corte); siluetas de soldados tapados (rojas), comandos (celestes) y sereno (ámbar).

@@ -156,6 +156,32 @@ func techada(x: int, y: int) -> bool:
 	return az(x, y) in "=R"
 
 
+const MEDIO_MURO := 0.25             # los muros miden 50 cm y van centrados en su celda
+
+
+## Los pedazos de pared de una celda: el centro y un brazo hacia cada muro vecino.
+func partes_de_muro(x: int, y: int) -> Array[Rect2]:
+	var r: Array[Rect2] = []
+	if not sup(x, y) in "#W":
+		return r
+	var c := Vector2(x + 0.5, y + 0.5)
+	var m := MEDIO_MURO
+	r.append(Rect2(c - Vector2(m, m), Vector2(m, m) * 2.0))
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if dentro(x + d.x, y + d.y) and sup(x + d.x, y + d.y) in "#WDG":
+			var a := c + Vector2(d) * m
+			var b := c + Vector2(d) * 0.5
+			r.append(Rect2(a, Vector2.ZERO).expand(b).grow_individual(m * absi(d.y), m * absi(d.x), m * absi(d.y), m * absi(d.x)))
+	return r
+
+
+func hay_muro(p: Vector2) -> bool:
+	for r in partes_de_muro(floori(p.x), floori(p.y)):
+		if r.has_point(p):
+			return true
+	return false
+
+
 func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
 	if not dentro(x, y):
 		return false

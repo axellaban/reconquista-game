@@ -18,20 +18,14 @@ func _levantar_mundo() -> void:
 	piso.shape = WorldBoundaryShape3D.new()
 	_mundo.add_child(piso)
 	for y in mision.alto:
-		var x := 0
-		while x < mision.ancho:
-			if not mision.sup(x, y) in "#W":
-				x += 1
-				continue
-			var ini := x
-			while x < mision.ancho and mision.sup(x, y) in "#W":
-				x += 1
-			var c := CollisionShape3D.new()
-			var b := BoxShape3D.new()
-			b.size = Vector3(x - ini, 4.0, 1.0)
-			c.shape = b
-			c.position = Vector3((ini + x) * 0.5, 2.0, y + 0.5)
-			_mundo.add_child(c)
+		for x in mision.ancho:
+			for r: Rect2 in mision.partes_de_muro(x, y):
+				var c := CollisionShape3D.new()
+				var b := BoxShape3D.new()
+				b.size = Vector3(r.size.x, 4.0, r.size.y)
+				c.shape = b
+				c.position = Vector3(r.get_center().x, 2.0, r.get_center().y)
+				_mundo.add_child(c)
 
 
 func volar(pos: Vector3, k: float) -> void:

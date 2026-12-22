@@ -62,14 +62,14 @@ void fragment() {
 		// sección del muro: se ve el ladrillo y la argamasa del corte, no el hueco de la cáscara
 		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.78) ? corte_ed_alt.x : 100.0,
 				en_caja(corte_ed_b, pos_mundo.xz, 0.78) ? corte_ed_alt.y : 100.0));
-		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -1.02) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -1.02) ? corte_ed_alt.w : 100.0));
+		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -0.77) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -0.77) ? corte_ed_alt.w : 100.0));
 		vec3 haz = normalize(pos_mundo - CAMERA_POSITION_WORLD);
 		vec3 q = tope < 50.0 ? pos_mundo + haz * ((tope - pos_mundo.y) / min(haz.y, -0.05)) : pos_mundo;
 		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.34).rgb * 2.0;
 		float gr = texture(macro, q.xz * 0.21).g;
 		// tapa oscura y lisa con la textura apenas insinuada: el corte se lee sin robar la vista
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(5.0, 1.0, moderno);
+		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(9.0, 1.3, moderno);
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

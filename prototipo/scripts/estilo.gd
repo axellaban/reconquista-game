@@ -19,7 +19,7 @@ const TEXTURAS := {
 	"madera": [2, "madera", 1.5, 1.0], "madera_clara": [2, "mueble", 0.9, 1.0], "verde_puerta": [2, "madera", 1.5, 0.8],
 	"cubierta": [2, "madera", 1.8, 0.8], "casco": [2, "madera", 1.8, 0.8], "ocre": [2, "madera", 1.8, 0.8],
 	"teja": [8, "teja", 2.3, 1.2], "pasto": [2, "pasto", 2.5, 1.0], "paja": [2, "paja", 0.9, 1.0],
-	"terracota": [2, "tierra", 1.2, 0.5], "hierro": [2, "cuero", 0.6, 0.6], "cuero": [2, "cuero", 0.5, 1.0],
+	"terracota": [2, "tierra", 1.2, 0.5], "hierro": [2, "cuero", 0.6, 0.6], "farol": [2, "cuero", 0.6, 0.6], "cuero": [2, "cuero", 0.5, 1.0],
 	"tela_1": [2, "tela", 0.5, 1.0], "tela_2": [2, "tela", 0.5, 1.0], "tela_3": [2, "tela", 0.5, 1.0],
 	"blanco": [2, "tela", 0.5, 0.8], "vela": [2, "tela", 1.4, 1.0], "poncho": [2, "lana", 0.4, 1.0],
 }
@@ -112,17 +112,21 @@ static func silueta(raiz: Node, tinta: Color, margen := 0.5) -> void:
 
 
 const SHADER_HOJAS := preload("res://shaders/hojas.gdshader")
+const SHADER_FRUTA := preload("res://shaders/fruta.gdshader")
 ## follaje: material -> [atlas, viento]
 const FOLLAJE := {"hojas": ["hojas", 0.6], "hojas_ombu": ["hojas", 1.0], "hojas_sauce": ["sauce", 1.3],
-		"hojas_parra": ["parra", 0.6], "hojas_malvon": ["parra", 0.4], "pastito": ["pastito", 0.9]}
+		"hojas_parra": ["parra", 0.6], "hojas_malvon": ["parra", 0.4], "pastito": ["pastito", 0.9], "naranja": ["", 0.0]}
 
 
 static func material_hojas(nombre: String, color: Color) -> ShaderMaterial:
 	if _cache.has(nombre):
 		return _cache[nombre]
 	var m := ShaderMaterial.new()
-	m.shader = SHADER_HOJAS
+	m.shader = SHADER_HOJAS if FOLLAJE[nombre][0] else SHADER_FRUTA
 	m.set_shader_parameter("color", color)
+	if not FOLLAJE[nombre][0]:
+		_cache[nombre] = m
+		return m
 	m.set_shader_parameter("tex", _tex(FOLLAJE[nombre][0]))
 	m.set_shader_parameter("mecido", FOLLAJE[nombre][1])
 	_cache[nombre] = m
@@ -212,5 +216,5 @@ static func aplicar(raiz: Node, es_nivel: bool, doble := false) -> void:
 			# los personajes traen en los vértices la sombra de los pliegues y la mugre de la ropa
 			var vertice: bool = nombre in CON_COLOR_VERTICE if es_nivel else bool(mi.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR)
 			mi.set_surface_override_material(i, material_acuarela(color, es_nivel, vertice, EMISIVOS.get(nombre, 0.0), nombre if es_nivel or vertice else "", doble))
-		# los yuyos no proyectan sombra (son cientos y no se nota)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if "pastito" in mi.name else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# los yuyos no proyectan sombra (son cientos y no se nota); el armazón del farol tampoco: taparía su propia llama
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if "pastito" in mi.name or "_farol_" in mi.name else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

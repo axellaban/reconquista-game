@@ -37,7 +37,7 @@ El juego cuenta esa resistencia desde abajo: a través de los que cavaron, de lo
 
 Cada personaje tiene habilidades únicas. Las misiones se resuelven combinándolas.
 
-**Bautista, el Pocero.** Cavador de pozos y aljibes, contratado por los conspiradores de las minas. Es el único que puede **cavar**: abre pasajes subterráneos entre puntos marcados, a cambio de tiempo y ruido. Coloca cargas de pólvora y **escucha a través de paredes y suelos** para ubicar enemigos. Es lento y no puede trepar.
+**Bautista, el Pocero.** Cavador de pozos y aljibes, contratado por los conspiradores de las minas. Es el único que puede **cavar**: abre pasajes subterráneos entre puntos marcados, a cambio de tiempo y ruido. Coloca cargas de pólvora y **escucha a través de paredes y suelos** para ubicar enemigos. Es lento: sube por una escalera, pero no trepa paredes ni salta de techo en techo.
 
 **Rufina, la Pulpera.** Dueña de una pulpería en San Telmo; está inspirada en la tradición de las mujeres porteñas que capturaron soldados durante la Defensa, como Martina Céspedes. Practica el **sigilo social**: de día, en su barrio, los británicos no sospechan de ella. Sirve caña adulterada que adormece, **atrae a soldados de a uno** hacia su casa y los encierra, y escucha conversaciones de oficiales. No combate a la vista.
 

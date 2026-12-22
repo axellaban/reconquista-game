@@ -22,6 +22,8 @@ from mathutils import Vector  # noqa: E402
 ALTO = 4.0          # altura de muros y azoteas
 PRETIL = 0.55       # altura del pretil de las azoteas
 MUROS = set("#WDG")
+MEDIO = 0.25         # media pared: los muros van centrados en su celda y miden 50 cm
+LADOS = {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}
 MUEBLES = "kmualro"
 RIO_X = 50.0       # donde empieza el agua
 RIO_Z = -3.25      # nivel del río (debajo de la barranca)
@@ -87,6 +89,32 @@ class Nivel:
     def centro(x, y, z=0.0):
         return (x + 0.5, -(y + 0.5), z)
 
+    # ------------------------------------------------------------------ forma de los muros
+    def partes(self, x, y):
+        """La celda de un muro en nueve partes: {(i, j): (x0, x1, y0, y1, lleno)}, en coordenadas del mapa."""
+        cx, cy = x + 0.5, y + 0.5
+        t = {-1: (-0.5, -MEDIO), 0: (-MEDIO, MEDIO), 1: (MEDIO, 0.5)}
+        r = {}
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                lleno = (i, j) == (0, 0) or (0 in (i, j) and self.s(x + i, y + j) in MUROS)
+                r[i, j] = (cx + t[i][0], cx + t[i][1], cy + t[j][0], cy + t[j][1], lleno)
+        return r
+
+    def solido(self, x, y):
+        """¿Hay pared maciza en ese punto del mapa? (los vanos no cuentan)"""
+        a, b = math.floor(x), math.floor(y)
+        if self.s(a, b) not in "#W":
+            return False
+        k = lambda v: -1 if v < -MEDIO else (1 if v > MEDIO else 0)
+        return self.partes(a, b)[k(x - a - 0.5), k(y - b - 0.5)][4]
+
+    def tramo(self, x, y, nombre):
+        """De dónde a dónde corre la pared en esa cara: hasta el borde si sigue, hasta la esquina si termina."""
+        if nombre[1] == "y":
+            return (-0.5 if self.s(x - 1, y) in MUROS else -MEDIO), (0.5 if self.s(x + 1, y) in MUROS else MEDIO)
+        return (-0.5 if self.s(x, y + 1) in MUROS else -MEDIO), (0.5 if self.s(x, y - 1) in MUROS else MEDIO)
+
     # ------------------------------------------------------------------ suelo
     def suelo(self):
         colores = {".": "barro", "c": "barro", "p": "barro", "n": "barro", "L": "barro", "P": "ladrillo", "A": "ladrillo",
@@ -97,6 +125,16 @@ class Nivel:
             for x in range(self.ancho):
                 ch = self.s(x, y)
                 if ch in "#W":
+                    # al pie de la pared sigue el piso del ambiente de ese lado
+                    for (i, j), (x0, x1, y0, y1, lleno) in self.partes(x, y).items():
+                        if lleno:
+                            continue
+                        v = self.s(x + i, y + j)
+                        if v in MUROS:
+                            v = self.s(x + i, y) if self.s(x + i, y) not in MUROS else self.s(x, y + j)
+                        mat = colores.get(v, "barro")
+                        z = 0.0 if mat == "barro" else 0.03
+                        self.c.quad(mat, [(x0, -y1, z), (x1, -y1, z), (x1, -y0, z), (x0, -y0, z)], [(0.86, 0.86, 0.86, 1.0)] * 4)
                     continue
                 mat = colores.get(ch, "barro")
                 if ch == "D":
@@ -129,19 +167,28 @@ class Nivel:
                     continue
                 cx, cy, _ = self.centro(x, y)
                 if ch in "#W":
-                    caras = {"+z"}
-                    for nombre, (dx, dy) in {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}.items():
-                        if self.s(x + dx, y + dy) not in "#W":
-                            caras.add(nombre)
+                    caras = {n for n, (dx, dy) in LADOS.items() if self.s(x + dx, y + dy) not in MUROS}
                     altura = ALTO + (0.0 if self.techo(x, y) else self.rng.uniform(-0.04, 0.04))
-                    self.c.caja(self.tinte(x, y), (cx, cy, altura / 2), (1.0, 1.0, altura), caras=caras)
-                    # zócalo oscuro al pie del muro, solo en las caras que dan afuera
-                    for nombre, (dx, dy) in {"+x": (1, 0), "-x": (-1, 0), "-y": (0, 1), "+y": (0, -1)}.items():
-                        if nombre in caras:
-                            ox, oy = dx * 0.51, -dy * 0.51
-                            sx = 0.02 if dx else 1.0
-                            sy = 0.02 if dy else 1.0
-                            self.c.caja("zocalo", (cx + ox, cy + oy, 0.3), (sx, sy, 0.6))
+                    partes = self.partes(x, y)
+                    for (i, j), (x0, x1, y0, y1, lleno) in partes.items():
+                        if not lleno:
+                            continue
+                        libres = {"+z"}
+                        for nombre, (dx, dy) in LADOS.items():
+                            otra = partes.get((i + dx, j + dy))
+                            if (not otra[4]) if otra else self.s(x + dx, y + dy) not in "#W":
+                                libres.add(nombre)
+                        mx, my, lx, ly = (x0 + x1) / 2, -(y0 + y1) / 2, x1 - x0, y1 - y0
+                        # hacia un vano la pared se ve solo hasta el dintel: lo de más arriba queda adentro del muro
+                        vanos = {n for n in libres - {"+z"} if (i + LADOS[n][0], j + LADOS[n][1]) not in partes}
+                        self.c.caja(self.tinte(x, y), (mx, my, altura / 2), (lx, ly, altura), caras=libres - vanos)
+                        for n in vanos:
+                            h = 3.0 if self.s(x + LADOS[n][0], y + LADOS[n][1]) == "G" else 2.45
+                            self.c.caja(self.tinte(x, y), (mx, my, h / 2), (lx, ly, h), caras={n})
+                        # zócalo oscuro al pie del muro
+                        for nombre in libres - {"+z"}:
+                            dx, dy = LADOS[nombre]
+                            self.c.caja("zocalo", (mx + dx * (lx / 2 + 0.01), my - dy * (ly / 2 + 0.01), 0.3), (0.02 if dx else lx, 0.02 if dy else ly, 0.6))
                     if ch == "W":
                         self.ventana(x, y, caras)
                 elif ch == "D":
@@ -161,8 +208,8 @@ class Nivel:
         cx, cy, _ = self.centro(x, y)
         signo = 1 if nombre[0] == "+" else -1
         if nombre[1] == "y":
-            return (lambda l, a, h: (cx + l, cy + signo * (0.5 + a), h)), (lambda l, a, h: (l, a, h))
-        return (lambda l, a, h: (cx + signo * (0.5 + a), cy + l, h)), (lambda l, a, h: (a, l, h))
+            return (lambda l, a, h: (cx + l, cy + signo * (MEDIO + a), h)), (lambda l, a, h: (l, a, h))
+        return (lambda l, a, h: (cx + signo * (MEDIO + a), cy + l, h)), (lambda l, a, h: (a, l, h))
 
     def ventana(self, x, y, caras):
         for nombre in sorted(caras):
@@ -208,8 +255,9 @@ class Nivel:
         cx, cy, _ = self.centro(x, y)
         horizontal = self.orientacion(x, y)
         dintel = 2.45
-        self.c.caja(self.tinte(x, y), (cx, cy, (ALTO + dintel) / 2), (1.0, 1.0, ALTO - dintel))
-        viga = (1.05, 1.02, 0.14)
+        self.c.caja(self.tinte(x, y), (cx, cy, (ALTO + dintel) / 2), (1.0, 2 * MEDIO, ALTO - dintel) if horizontal else (2 * MEDIO, 1.0, ALTO - dintel),
+                    caras={"-z", "+z", "+y", "-y"} if horizontal else {"-z", "+z", "+x", "-x"})
+        viga = (1.05, 2 * MEDIO + 0.03, 0.14)
         self.c.caja("madera", (cx, cy, dintel + 0.07), viga if horizontal else (viga[1], viga[0], viga[2]))
         # la hoja no va acá: es un objeto del juego que abre y cierra (scripts/puerta.gd)
         # umbral de piedra gastado y portada con molduras del lado de la calle
@@ -232,8 +280,9 @@ class Nivel:
     def porton(self, x, y):
         cx, cy, _ = self.centro(x, y)
         dintel = 3.0
-        self.c.caja("cal", (cx, cy, (ALTO + dintel) / 2), (1.0, 1.0, ALTO - dintel))
-        self.c.caja("madera", (cx, cy, dintel + 0.09), (1.02, 1.1, 0.18))
+        self.c.caja("cal", (cx, cy, (ALTO + dintel) / 2), (1.0, 2 * MEDIO, ALTO - dintel), caras={"-z", "+z", "+y", "-y"})
+        self.c.caja("madera", (cx, cy, dintel + 0.09), (1.02, 2 * MEDIO + 0.1, 0.18))
+        cy += 0.5 - MEDIO          # la portada va contra la cara de la calle
         izq, der = self.s(x - 1, y) != "G", self.s(x + 1, y) != "G"
         for es, lado in ((izq, -1), (der, 1)):
             if not es:
@@ -273,10 +322,11 @@ class Nivel:
                             continue
                         p, m = self.en_cara(x, y, nombre)
                         # las esquinas salientes estiran la moldura para que no quede un hueco
-                        e = 0.0
-                        self.c.caja("cornisa", p(0, 0.06, ALTO - 0.02), m(1.0 + e, 0.16, 0.12))
-                        self.c.caja("cornisa", p(0, 0.1, ALTO + 0.09), m(1.0 + e, 0.24, 0.1))
-                        self.c.caja("cornisa", p(0, 0.03, ALTO - 0.42), m(1.0 + e, 0.07, 0.06))
+                        l0, l1 = self.tramo(x, y, nombre)
+                        for a, h, fondo, grueso in ((0.06, ALTO - 0.02, 0.16, 0.12), (0.1, ALTO + 0.09, 0.24, 0.1), (0.03, ALTO - 0.42, 0.07, 0.06)):
+                            i0 = l0 - (a + fondo / 2 if l0 > -0.5 else 0.0)
+                            i1 = l1 + (a + fondo / 2 if l1 < 0.5 else 0.0)
+                            self.c.caja("cornisa", p((i0 + i1) / 2, a, h), m(i1 - i0, fondo, grueso))
                         if ch in "#W" and self.rng.random() < 0.13:
                             # bando de Beresford, pegado y medio arrancado
                             l, h = self.rng.uniform(-0.25, 0.25), self.rng.uniform(1.35, 1.75)
@@ -293,7 +343,7 @@ class Nivel:
                         continue
                     cx, cy, _ = self.centro(x, y)
                     # vereda: ladrillo de canto junto al muro y cordón de piedra
-                    self.c.caja("vereda", (cx + dx * 0.05, cy - dy * 0.05, 0.02), (0.9 if dx else 1.0, 0.9 if dy else 1.0, 0.07), caras={"+z", "+x", "-x", "+y", "-y"})
+                    self.c.caja("vereda", (cx + dx * 0.175, cy - dy * 0.175, 0.02), (1.15 if dx else 1.0, 1.15 if dy else 1.0, 0.07), caras={"+z", "+x", "-x", "+y", "-y"})
                     self.c.caja("piedra", (cx - dx * 0.42, cy + dy * 0.42, 0.025), (0.14 if dx else 0.98, 0.14 if dy else 0.98, 0.09))
                     k = x if dy else y
                     if k % 3 == 0 and v in "#W":
@@ -320,7 +370,7 @@ class Nivel:
                     for _ in range(3 if ch == "P" else 2):
                         if r.random() < 0.42:
                             t = r.uniform(-0.45, 0.45)
-                            self.f.mata("pastito", (cx + dx * 0.44 + (t if dy else 0), cy - dy * 0.44 + (t if dx else 0), 0.02), r.uniform(0.18, 0.42))
+                            self.f.mata("pastito", (cx + dx * 0.68 + (t if dy else 0), cy - dy * 0.68 + (t if dx else 0), 0.02), r.uniform(0.18, 0.42))
         # enredaderas: trepan por algunos muros de patio
         for (x, y, nombre, ancho) in ((16, 22, "-x", 2.6), (26, 23, "+x", 2.2), (31, 2, "-x", 3.0), (4, 4, "+x", 3.2), (8, 23, "+x", 2.0)):
             if self.s(x, y) not in "#W":
@@ -356,7 +406,7 @@ class Nivel:
         for _ in range(16):
             a, z = r.uniform(0, 6.28), r.uniform(-0.6, 0.7)
             k = math.sqrt(1 - z * z)
-            self.c.cono("naranja", (cx + math.cos(a) * k * 0.92, cy + math.sin(a) * k * 0.92, 2.5 + z * 0.82), 0.075, 0.05, 0.11, lados=7)
+            self.c.bola("naranja", (cx + math.cos(a) * k * 0.92, cy + math.sin(a) * k * 0.92, 2.5 + z * 0.82), 0.062)
 
     # ------------------------------------------------------------------ techos
     def techos(self):
@@ -365,24 +415,42 @@ class Nivel:
                 if not self.techo(x, y):
                     continue
                 cx, cy, _ = self.centro(x, y)
-                if self.s(x, y) not in "#W":
+                pared = self.s(x, y) in MUROS
+                # caminito arriba de una tapia (sin habitación al lado) o borde de un techo de verdad
+                tapia = pared and not any(self.techo(x + i, y + j) and self.s(x + i, y + j) not in MUROS for i in (-1, 0, 1) for j in (-1, 0, 1))
+                if not pared:
                     self.c.caja("cal", (cx, cy, ALTO - 0.4), (1.0, 1.0, 0.8), caras={"-z"})
                 k = 0.92 + self.rng.uniform(-0.05, 0.05) + 0.10 * math.sin(x * 0.7 + math.sin(y * 0.9) * 1.4) * math.cos(y * 0.6 + x * 0.21)
-                esquinas = [(x, -y - 1, ALTO + 0.01), (x + 1, -y - 1, ALTO + 0.01), (x + 1, -y, ALTO + 0.01), (x, -y, ALTO + 0.01)]
-                self.c.quad("azotea", esquinas, [(k, k, k, 1.0)] * 4)
+                losas = [(x, x + 1, y, y + 1, True)]
+                if pared:
+                    losas = []
+                    for (i, j), (x0, x1, y0, y1, lleno) in self.partes(x, y).items():
+                        cubre = self.techo(x + i, y + j) and self.techo(x + i, y) and self.techo(x, y + j) and self.s(x + i, y + j) not in MUROS
+                        if i and j and not cubre:        # rincón: alcanza con que haya cuarto a un costado
+                            cubre = any(self.techo(a, b) and self.s(a, b) not in MUROS for a, b in ((x + i, y), (x, y + j), (x + i, y + j)))
+                        if lleno or cubre:
+                            losas.append((x0, x1, y0, y1, lleno))
+                for x0, x1, y0, y1, lleno in losas:
+                    self.c.quad("ladrillo" if tapia else "azotea", [(x0, -y1, ALTO + 0.01), (x1, -y1, ALTO + 0.01), (x1, -y0, ALTO + 0.01), (x0, -y0, ALTO + 0.01)], [(k, k, k, 1.0)] * 4)
+                    if pared and not lleno:
+                        self.c.caja("cal", ((x0 + x1) / 2, -(y0 + y1) / 2, ALTO - 0.4), (x1 - x0, y1 - y0, 0.8), caras={"-z"})
+                if tapia:
+                    continue        # se camina por el lomo: ahí no va pretil
                 # pretil en los bordes que dan al vacío
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                     if any(e[0] == "escalera" and list(map(int, e[1:5])) == [x + dx, y + dy, x, y] for e in self.entidades):
                         continue        # por ahí se sube: el pretil queda abierto
                     if not self.techo(x + dx, y + dy):
-                        px = cx + dx * 0.43
-                        py = cy - dy * 0.43
-                        medidas = (0.14, 1.0, PRETIL) if dx else (1.0, 0.14, PRETIL)
+                        nombre = next(n for n, d in LADOS.items() if d == (dx, dy))
+                        l0, l1 = self.tramo(x, y, nombre)
+                        px = cx + (dx * (MEDIO - 0.07) if dx else (l0 + l1) / 2)
+                        py = cy - (dy * (MEDIO - 0.07) if dy else -(l0 + l1) / 2)
+                        medidas = (0.14, l1 - l0, PRETIL) if dx else (l1 - l0, 0.14, PRETIL)
                         self.c.caja(self.tinte(x, y), (px, py, ALTO + PRETIL / 2), medidas)
                         self.c.caja("ladrillo", (px, py, ALTO + PRETIL + 0.03), (medidas[0] + 0.04, medidas[1] + 0.04, 0.06))
                 # bajada de agua (gárgola) de madera hacia la calle, de vez en cuando
                 if self.s(x, y + 1) == "." and self.rng.random() < 0.12:
-                    self.c.caja("madera", (cx, cy - 0.75, ALTO - 0.15), (0.12, 0.6, 0.1))
+                    self.c.caja("madera", (cx, cy - 0.5, ALTO - 0.15), (0.12, 0.6, 0.1))
 
     def azoteas(self):
         """La vida en los techos: medianeras, ropa tendida, tinajas, malvones, claraboyas y palomar."""
@@ -481,12 +549,12 @@ class Nivel:
                     self.c.cilindro("madera", (cx, cy, 1.45), 0.07, 2.7, lados=8)
                     self.c.cilindro("hierro", (cx, cy, 0.3), 0.09, 0.12, lados=8)
                     self.c.caja("madera", (cx, cy, 2.3), (0.7, 0.05, 0.05))
-                    self.c.caja("hierro", (cx, cy, 2.83), (0.34, 0.34, 0.05))
+                    self.c.caja("farol", (cx, cy, 2.83), (0.34, 0.34, 0.05))
                     for sx in (-0.14, 0.14):
                         for sy in (-0.14, 0.14):
-                            self.c.caja("hierro", (cx + sx, cy + sy, 3.05), (0.03, 0.03, 0.42))
-                    self.c.cono("hierro", (cx, cy, 3.35), 0.3, 0.05, 0.2, lados=4)
-                    self.c.cilindro("hierro", (cx, cy, 3.5), 0.03, 0.12, lados=6)
+                            self.c.caja("farol", (cx + sx, cy + sy, 3.05), (0.03, 0.03, 0.42))
+                    self.c.cono("farol", (cx, cy, 3.35), 0.32, 0.05, 0.2, lados=4)
+                    self.c.cilindro("farol", (cx, cy, 3.5), 0.03, 0.12, lados=6)
 
     def escaleras(self):
         for e in self.entidades:
@@ -500,7 +568,8 @@ class Nivel:
             # apoyada contra el muro; los largueros pasan el pretil y sirven de agarre.
             # Pie, inclinación y separación de peldaños son los de la animación de trepar (animaciones.py y comando.gd)
             alto = ALTO + 0.92
-            bx, by = base[0] + dx * 0.18, base[1] + dy * 0.18
+            pie = 0.18 + 0.5 - MEDIO
+            bx, by = base[0] + dx * pie, base[1] + dy * pie
             tx, ty = bx + dx * 0.059 * alto, by + dy * 0.059 * alto
             largo = math.dist((bx, by, 0), (tx, ty, alto))
             inclin = math.atan2(math.dist((bx, by), (tx, ty)), alto)
@@ -535,6 +604,7 @@ class Nivel:
 
     def garita(self, x, y):
         cx, cy, _ = self.centro(x, y)
+        cy += 0.5 - MEDIO
         self.c.caja("cal", (cx, cy + 0.0, 1.15), (0.9, 0.9, 2.3), caras={"+x", "-x", "+y", "+z"})
         self.c.caja("madera", (cx, cy, 2.36), (1.05, 1.05, 0.1))
         self.c.cono("hierro", (cx, cy, 2.6), 0.7, 0.05, 0.4, lados=4)
@@ -643,7 +713,7 @@ class Nivel:
                     if junto:
                         dx, dy = junto[0]
                         cx, cy, _ = self.centro(x, y)
-                        self.maceta(cx + dx * 0.32, cy - dy * 0.32)
+                        self.maceta(cx + dx * 0.55, cy - dy * 0.55)
 
     # ------------------------------------------------------------------ muebles
     def muebles(self):
@@ -681,6 +751,8 @@ class Nivel:
                     if all(self.s(c[0] + dx, c[1] + dy) in "#W" for c in celdas):
                         pared = (dx, dy)
                         break
+                cx += pared[0] * (0.5 - MEDIO)
+                cy -= pared[1] * (0.5 - MEDIO)
                 {"k": self.cama, "m": self.mesa, "u": self.baul, "a": self.aparador,
                  "l": self.litera, "r": self.armero, "o": self.mostrador}[ch](cx, cy, a_lo_x, largo, pared)
 
@@ -1112,7 +1184,7 @@ class Nivel:
         def macizo(v):
             if not -0.05 < v.z < ALTO - 0.02:
                 return False
-            return all(self.s(math.floor(v.x + a), math.floor(-v.y + b)) in "#W" for a in (-0.004, 0.004) for b in (-0.004, 0.004))
+            return all(self.solido(v.x + a, -v.y + b) for a in (-0.004, 0.004) for b in (-0.004, 0.004))
         n = 0
         for bm in self.c.mallas.values():
             malas = [f for f in bm.faces if all(macizo(v.co) for v in f.verts)]
@@ -1123,10 +1195,11 @@ class Nivel:
                 if macizo(v.co):
                     # hacia el lado donde de verdad termina el muro
                     for eje in (0, 1):
-                        d = round(v.co[eje]) - v.co[eje]
+                        base = math.floor(v.co[eje]) + 0.5
+                        d = min((base - MEDIO - v.co[eje], base + MEDIO - v.co[eje]), key=abs)
                         fuera = v.co.copy()
                         fuera[eje] += d + math.copysign(0.01, d)
-                        if abs(d) < 0.09 and self.s(math.floor(fuera.x), math.floor(-fuera.y)) not in "#W":
+                        if abs(d) < 0.09 and not self.solido(fuera.x, -fuera.y):
                             v.co[eje] += d + math.copysign(0.003, d)
                             break
         print("ENTERRADAS", n)

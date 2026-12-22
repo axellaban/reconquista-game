@@ -854,7 +854,24 @@ func mostrar_menu() -> void:
 	bb.pressed.connect(func():
 		CamaraTactica.con_borde = not CamaraTactica.con_borde
 		bb.text = _texto_borde())
+	if Gestos.es_mac() or CamaraTactica.con_trackpad:
+		var bd := _boton(caja, _texto_dedos(), func(): pass, 17)
+		bd.pressed.connect(func():
+			CamaraTactica.dedos_acercan = not CamaraTactica.dedos_acercan
+			bd.text = _texto_dedos())
+		var br := _boton(caja, _texto_rapidez(), func(): pass, 17)
+		br.pressed.connect(func():
+			CamaraTactica.rapidez = {1.0: 1.5, 1.5: 0.6, 0.6: 1.0}[CamaraTactica.rapidez]
+			br.text = _texto_rapidez())
 	_boton(caja, "Créditos", mostrar_creditos, 17)
+
+
+func _texto_dedos() -> String:
+	return "Dos dedos en el trackpad: %s" % ("acercar" if CamaraTactica.dedos_acercan else "mover el mapa")
+
+
+func _texto_rapidez() -> String:
+	return "Velocidad del trackpad: %s" % {0.6: "lenta", 1.0: "normal", 1.5: "rápida"}[CamaraTactica.rapidez]
 
 
 func _texto_borde() -> String:
@@ -1085,11 +1102,12 @@ func mostrar_ayuda() -> void:
 	var caja := _panel_centrado(ayuda, 980, 0.65)
 	_titulo(caja, "Controles", 38)
 	_texto(caja, "[b]Moverse por el mapa[/b]\n"
+		+ ("[b]Trackpad:[/b] dos dedos: mover el mapa · pellizcar: acercar y alejar · [b]Ctrl apretado y mover el puntero[/b]: girar en 360° e inclinar (también Opción + dos dedos)\n" if Gestos.es_mac() else "")
 		+ "Mouse contra el borde de la pantalla, WASD o flechas (Shift: más rápido) · [b]arrastrar con el botón derecho[/b]: agarrar el mapa y llevarlo\n"
-		+ "Rueda o dos dedos: acercar hacia el mouse · Q / E: girar 90° · arrastrar con el botón del medio (o Alt + botón derecho): girar libre e inclinar\n"
+		+ "Rueda: acercar hacia el mouse · [b]Ctrl apretado y mover el mouse[/b]: girar libre en 360° e inclinar (también arrastrando con el botón del medio) · Q / E: un toque gira 90°, apretada gira de corrido · + / -: acercar y alejar\n"
 		+ "Clic en el mapita: ir a ese lugar · dos veces 1 / 2 o el retrato: ir a ese personaje · Inicio: vista normal en el elegido · F3: seguirlo\n\n"
 		+ "[b]Ratón[/b]\n"
-		+ "Clic: elegir / mover · doble clic: correr · arrastrar: elegir varios · Ctrl+clic: sumar al grupo\n"
+		+ "Clic: elegir / mover · clic en una escalera o en su cartel: subir o bajar · doble clic: correr · arrastrar: elegir varios · Shift+clic o Ctrl+clic en otro personaje: sumarlo al grupo\n"
 		+ "Clic sobre un soldado: golpear, atar o cargar (según quién esté elegido) · Clic derecho: cancelar\n"
 		+ "Shift + cualquier orden: prepararla para la seña · pasar el ratón sobre un soldado: ver su ronda y su estado\n\n"
 		+ "[b]Teclado[/b]\n"

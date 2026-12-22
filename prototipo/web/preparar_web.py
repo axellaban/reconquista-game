@@ -45,6 +45,55 @@ PARCHE = """<script>
 </script>
 """
 
+GESTOS = """<script>
+// Trackpad como en un mapa. El navegador avisa todo como "wheel": acá se separa el gesto de los dedos de la rueda
+// de un mouse (que sigue su camino de siempre) y se le pasa al juego. En Safari el pellizco y el giro llegan aparte.
+(() => {
+	let ctrl = false, ultimo = -1e9, era = false, escala = 1, grados = 0, torcio = false;
+	const tecla = (e) => { if (e.key === 'Control') { ctrl = e.type === 'keydown'; } };
+	addEventListener('keydown', tecla, true);
+	addEventListener('keyup', tecla, true);
+	addEventListener('blur', () => { ctrl = false; });
+	addEventListener('mousemove', (e) => { ctrl = e.ctrlKey; }, true);
+	const teclas = (e) => (ctrl ? 1 : 0) | (e.altKey ? 2 : 0) | (e.shiftKey ? 4 : 0);
+	const dedos = (e) => {
+		if (e.deltaMode !== 0) { return false; }
+		if (e.timeStamp - ultimo < 350) { return era; }
+		if (e.deltaX !== 0 && !e.shiftKey) { return true; }
+		const y = Math.abs(e.deltaY || e.deltaX), w = Math.abs(e.wheelDeltaY || e.wheelDeltaX || 0);
+		if (Math.abs(y % 4.000244140625) < 1e-6) { return false; }      // muesca de un mouse en macOS
+		return w ? Math.abs(w - 3 * y) <= 3 : y < 50;
+	};
+	const cortar = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+	addEventListener('wheel', (e) => {
+		if (!window.gestoDelMapa) { return; }
+		const pellizco = e.ctrlKey && !ctrl;
+		if (!pellizco) {
+			era = dedos(e);
+			ultimo = e.timeStamp;
+			if (!era) { return; }
+			cortar(e);
+			window.gestoDelMapa('mover', e.deltaX / innerHeight, e.deltaY / innerHeight, teclas(e));
+			return;
+		}
+		cortar(e);
+		window.gestoDelMapa('pellizco', Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * 0.01), 0, 0);
+	}, { capture: true, passive: false });
+	addEventListener('gesturestart', (e) => { cortar(e); escala = 1; grados = 0; torcio = false; }, { capture: true, passive: false });
+	addEventListener('gesturechange', (e) => {
+		cortar(e);
+		if (!window.gestoDelMapa || !e.scale) { return; }
+		if (!torcio && Math.abs(e.rotation) > 7) { torcio = true; grados = e.rotation; }      // un pellizco no gira sin querer
+		window.gestoDelMapa('pellizco', e.scale / escala, torcio ? e.rotation - grados : 0, 0);
+		escala = e.scale;
+		if (torcio) { grados = e.rotation; }
+	}, { capture: true, passive: false });
+	addEventListener('gestureend', cortar, { capture: true, passive: false });
+})();
+</script>
+<style>html, body { overscroll-behavior: none; }</style>
+"""
+
 BUSCAR = """<meta name="claude:search" content="Prototipo jugable de un juego de sigilo y tácticas en tiempo real con vista isométrica, ambientado en Buenos Aires durante las Invasiones Inglesas de 1806. Se dirige a dos personajes que cavan un túnel bajo un cuartel sin que los vean los centinelas, cuyos conos de visión se dibujan en el suelo. Gráficos realistas de noche y con lluvia, al modo de los juegos de comandos tácticos.">
 """
 
@@ -77,7 +126,7 @@ def main(carpeta: str) -> None:
     if "claude:search" not in html:
         html = html.replace("</title>", "</title>\n" + BUSCAR, 1)
     if "gz.b64.txt" not in html:
-        html = html.replace('<script src="index.js"></script>', PARCHE.replace("PARTES_PCK", str(partes_pck)).replace("NOMBRE_PCK", nombre_pck) + '<script src="index.js"></script>', 1)
+        html = html.replace('<script src="index.js"></script>', PARCHE.replace("PARTES_PCK", str(partes_pck)).replace("NOMBRE_PCK", nombre_pck) + GESTOS + '<script src="index.js"></script>', 1)
     html = html.replace("background-color: #242424;", "background-color: #141a2b;")
     (d / "index.html").write_text(html, encoding="utf-8")
     print("WEB OK:", sorted(p.name for p in d.iterdir()))

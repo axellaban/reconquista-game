@@ -36,8 +36,9 @@ func _initialize() -> void:
 		if p.y > 3.0:
 			subio = true
 	comprobar(subio, "el camino de Benito pasa por una escalera")
-	comprobar(nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(20, 17, 1)).is_empty() \
-			or nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(20, 17, 1))[-1].y < 1.0, "Bautista no trepa")
+	var b_techo := nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(20, 17, 1))
+	comprobar(not b_techo.is_empty() and b_techo[-1].y > 3.0, "Bautista también sube por la escalera")
+	comprobar(not nav.transitable_para("pocero", Vector3i(20, 8, 1)) and not nav.transitable_para("aguatero", Vector3i(20, 8, 1)), "al techo del cuartel, ninguno")
 	var al_sotano := nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(11, 18, -1))
 	comprobar(not al_sotano.is_empty() and al_sotano[-1].y < -2.0, "Bautista baja al sótano por la trampilla")
 	for g in m.guardias:

@@ -19,6 +19,7 @@ PALETA = {
     "madera": (0.42, 0.28, 0.17),
     "madera_clara": (0.60, 0.45, 0.28),
     "hierro": (0.16, 0.15, 0.15),
+    "farol": (0.16, 0.15, 0.15),
     "barro": (0.47, 0.37, 0.27),
     "ladrillo": (0.68, 0.38, 0.27),
     "baldosa": (0.62, 0.42, 0.32),
@@ -183,6 +184,11 @@ class Constructor:
         if rot is not None:
             bmesh.ops.transform(bm, matrix=rot, verts=res["verts"])
         bmesh.ops.translate(bm, vec=Vector(base), verts=res["verts"])
+
+    def bola(self, mat, centro, radio):
+        bm = self.bm(mat)
+        res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=radio)
+        bmesh.ops.translate(bm, vec=Vector(centro), verts=res["verts"])
 
     def quad(self, mat, esquinas, colores=None):
         bm = self.bm(mat)
