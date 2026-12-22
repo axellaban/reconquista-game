@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/tosca_relieve.webp-e4738a51aa88d8d4628a6e0f9f
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.86
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

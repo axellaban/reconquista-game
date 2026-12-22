@@ -72,7 +72,7 @@ void fragment() {
 		// sección del muro: se ve el ladrillo y la argamasa del corte, no el hueco de la cáscara
 		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.78) ? corte_ed_alt.x : 100.0,
 				en_caja(corte_ed_b, pos_mundo.xz, 0.78) ? corte_ed_alt.y : 100.0));
-		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -0.98) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -0.98) ? corte_ed_alt.w : 100.0));
+		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -1.02) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -1.02) ? corte_ed_alt.w : 100.0));
 		vec3 haz = -normalize(INV_VIEW_MATRIX[2].xyz);
 		vec3 q = tope < 50.0 ? pos_mundo + haz * ((tope - pos_mundo.y) / min(haz.y, -0.05)) : pos_mundo;
 		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.34).rgb * 2.0;

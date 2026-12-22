@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/revoque_relieve.webp-64a080ae7ccb994f295408e4
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.86
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

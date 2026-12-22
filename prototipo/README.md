@@ -34,10 +34,16 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - **Sonido**: 28 efectos, 82 líneas de voz (narrador, protagonistas, sereno y soldados
   ingleses en inglés con subtítulos), 4 temas musicales (incluida la de alarma); audio 3D posicional, ambiente que
   cambia al bajar al túnel y filtro de "tierra" en el subsuelo.
-- **Imagen**: acuarela con texturas procedurales (revoque, ladrillo, baldosa, barro con
-  charcos y gotas de garúa, madera, piedra), borde de tinta, niebla, glow en faroles y
-  ventanas encendidas, humo de chimeneas, bandera británica de 1801 ondeando, utilería de
-  cuartel y patios, y ciudad de fondo con iglesia y campanario.
+- **Imagen realista**: revoques, ladrillo, tejas, madera y tierra fotográficos con relieve y rugosidad,
+  piezas y follaje escaneados, luz física con sombras de luna y de cada farol, oclusión, resplandor en las
+  ventanas y ciudad de fondo con iglesia y campanario.
+- **Personajes con anatomía real**: cuerpo y rostro distintos para cada uno (hay dos infantes que se alternan),
+  ropa cortada sobre ese cuerpo, piel que deja pasar la luz, esperas naturales y retratos sacados del mismo modelo.
+- **Clima**: garúa, aguacero, relámpagos, viento en los árboles, niebla baja, charcos y paredes mojadas.
+  La lluvia fuerte tapa el ruido de los pasos y de la pala.
+- **Máquinas y pólvora de 1806**: el carro del aguatero se empuja y sirve de cobertura móvil, los barriles de pólvora
+  se encienden con mecha y el cañón se carga, se apunta y se dispara. **Al acecho** (N): pegado a la esquina,
+  el comando reduce al primer soldado que pasa.
 - **El Río de la Plata a pocas cuadras**: agua barrosa "color de león" con camino de luna y
   espuma contra la tosca; la flota británica fondeada lejos de la costa (fragatas y bergantines
   con faroles de popa reflejados) y botes; la barranca, la Alameda con sus árboles, bancos y
@@ -67,16 +73,15 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - Abrí el proyecto con Godot 4.7 (renderer Compatibility) y apretá F5.
 - Controles: clic elige y mueve (doble clic corre) · arrastrar elige a los dos · Ctrl+clic suma ·
   clic sobre un soldado: golpear, atar o cargar · clic derecho cancela · 1/2 personaje ·
-  Tab subsuelo · **Bautista**: F cavar, G pólvora, X golpear, V cargar/soltar,
-  Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · Shift+orden
+  Tab cambia de nivel (azoteas, calle y casas, sótano y túnel; el corte de la derecha muestra quién está en cada uno) · **Bautista**: F cavar, G pólvora, X golpear, V cargar/soltar,
+  Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · los dos: N al acecho · Shift+orden
   prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · L apagar farol (Benito) · M plano · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
 - Cámara como en Commandos 2/3: rueda acerca hacia el mouse · Q/E gira 90° · Alt+rueda gira suave ·
   Shift+rueda o RePág/AvPág inclina · Ctrl+botón del medio: giro libre de 360° e inclinación ·
   botón del medio arrastra · Inicio vuelve a la vista normal · F3 sigue al elegido · doble 1/2 centra.
-- Visualización: con el mouse sobre una casa se le bajan los muros (corte con sección rayada);
-  edificios que se abren por nivel como casa de muñecas; siluetas de soldados
-  tapados (rojas), comandos (celestes) y sereno (ámbar) a través de los techos.
+- Visualización: los edificios se abren por nivel como una casa de muñecas y el que taparía la calle baja sus muros
+  (se ve el ladrillo del corte); siluetas de soldados tapados (rojas), comandos (celestes) y sereno (ámbar).
 
 ## Un solo archivo manda: `misiones/las_minas.txt`
 El mapa (superficie, azotea, subsuelo y entidades) está escrito como texto legible.
@@ -88,7 +93,9 @@ la lógica: cambiás una pared y se actualizan las dos cosas.
 blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
 blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
 blender -b --python blender/retratos.py -- assets/personajes assets/ui
-python3 herramientas/texturas.py assets/texturas     # texturas pintadas (numpy + Pillow)
+blender -b --python blender/carro.py -- assets/piezas assets/texturas
+python3 herramientas/texturas_foto.py                # texturas fotográficas CC0
+python3 herramientas/humano.py                       # datos anatómicos CC0 -> blender/fuente/humano_cc0.npz
 python3 herramientas/iconos.py assets/ui             # íconos y cursores SVG
 ```
 La paleta vive en `blender/comun.py` (en sRGB, como se ve en pantalla).
@@ -107,7 +114,7 @@ CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolut
 DEMO_RAPIDO=1 godot --headless --path . --script res://tests/demo.gd
 ```
 `test_sistemas.gd` recorre noquear → atar → cargar → esconder, la seña, las huellas, el cuerpo
-descubierto (alarma sin derrota), heridas, guardar y cargar, y la captura (49 comprobaciones).
+descubierto (alarma sin derrota), heridas, guardar y cargar, y la captura.
 `demo.gd` juega la partida completa, de la pantalla de título a la voladura (unos 2:15):
 emboscada al oficial en la puerta, lo atan dentro de la casa, Benito distrae al centinela y apaga un farol,
 Bautista cava con las campanas y vuelven.
@@ -137,7 +144,15 @@ el hosting de artifacts; la página los rearma en el navegador.
 - `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil), geometria (línea de
   visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
   camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
-- `shaders/` — acuarela (texturas procedurales, garúa, corte con tramado), cono, anillo de
-  ruido, papel (gradación nocturna y borde de tinta), bandera.
+- `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, lluvia, niebla, fuego,
+  hojas, cono, anillo de ruido, papel (gradación nocturna), bandera.
 - `audio/` — guion de voces y prompts de efectos/música, y el script de normalización.
 - `blender/` — generadores del nivel y de los personajes.
+
+## Créditos de material libre (CC0, sin obligación de atribución)
+- **Poly Haven**: texturas de muros, pisos, maderas y tierra, y piezas 3D (muebles, rocas, plantas, cañón).
+- **ambientCG**: hojas y pastos.
+- **Quaternius**, Universal Animation Library: esqueleto y animaciones.
+- **MakeHuman / MPFB2**: malla humana, variaciones anatómicas y pesos base de los personajes.
+
+Las construcciones, la ropa, los sombreros, las armas, los barcos, los carros, los shaders y la interfaz son propios.

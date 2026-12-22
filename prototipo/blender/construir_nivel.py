@@ -14,6 +14,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bmesh  # noqa: E402
 import bpy  # noqa: E402
 import comun
 from mathutils import Vector  # noqa: E402
@@ -1052,6 +1053,19 @@ class Nivel:
             z += self.c._z
         self.piezas.append({"n": nombre, "p": [round(x, 3), round(z, 3), round(-y, 3)], "r": round(ang, 3), "e": [round(esc, 3), round(esc_z or esc, 3)]})
 
+    def limpiar_enterradas(self):
+        """Saca las caras metidas adentro de los muros: al cortarlos quedaban a la vista como lajas sueltas."""
+        def macizo(v):
+            if not 0.02 < v.z < ALTO - 0.02:
+                return False
+            return all(self.s(math.floor(v.x + a), math.floor(-v.y + b)) in "#W" for a in (-0.004, 0.004) for b in (-0.004, 0.004))
+        n = 0
+        for bm in self.c.mallas.values():
+            malas = [f for f in bm.faces if all(macizo(v.co) for v in f.verts)]
+            n += len(malas)
+            bmesh.ops.delete(bm, geom=malas, context="FACES")
+        print("ENTERRADAS", n)
+
     def construir(self):
         self.suelo()
         self.muros()
@@ -1064,6 +1078,7 @@ class Nivel:
         self.fachadas()
         self.verde()
         self.ciudad()
+        self.limpiar_enterradas()
         objetos = self.c.crear_objetos("nivel", trozo=18.0) + self.f.crear_objetos("verde")
         for i, (p, d) in enumerate(self.luces):
             e = bpy.data.objects.new(f"resplandor_{i}", None)

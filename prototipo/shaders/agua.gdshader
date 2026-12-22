@@ -4,9 +4,9 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float lluvia;
-uniform vec3 hondo : source_color = vec3(0.16, 0.27, 0.36);
-uniform vec3 bajo : source_color = vec3(0.46, 0.42, 0.34);
-uniform vec3 cielo : source_color = vec3(0.16, 0.2, 0.33);
+uniform vec3 hondo : source_color = vec3(0.215, 0.205, 0.175);
+uniform vec3 bajo : source_color = vec3(0.40, 0.335, 0.245);
+uniform vec3 cielo : source_color = vec3(0.15, 0.18, 0.25);
 uniform float orilla = 51.0;
 
 varying vec3 pm;
@@ -37,7 +37,7 @@ void fragment() {
 	float h0 = olas(p, t);
 	float hx = olas(p + vec2(e, 0.0), t);
 	float hz = olas(p + vec2(0.0, e), t);
-	vec3 nm = normalize(vec3(-(hx - h0) / e * 0.12, 1.0, -(hz - h0) / e * 0.12));
+	vec3 nm = normalize(vec3(-(hx - h0) / e * 0.20, 1.0, -(hz - h0) / e * 0.20));
 	// anillos de garúa
 	vec2 celda = floor(p / 0.9);
 	vec2 c0 = (celda + vec2(hash(celda), hash(celda + 3.1))) * 0.9;
@@ -50,7 +50,7 @@ void fragment() {
 	// color: más barroso cerca de la orilla, más oscuro mar adentro
 	float lejos = smoothstep(orilla, orilla + 40.0, pm.x);
 	vec3 base = mix(bajo, hondo, lejos);
-	base *= mix(0.80, 1.18, smoothstep(0.35, 0.65, h0));   // la ola, a dos aguadas
+	base *= mix(0.86, 1.10, smoothstep(0.25, 0.75, h0));
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	// espuma contra la tosca: franjas que van y vienen
 	float d = pm.x - orilla + (ruido(p * 0.6) - 0.5) * 1.4;
