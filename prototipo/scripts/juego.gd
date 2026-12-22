@@ -128,6 +128,10 @@ func _ready() -> void:
 	Estilo.aplicar(nivel, true)
 	add_child(nivel)
 	_piezas_del_nivel()
+	# las casas de alrededor: solo muros y techos hacen sombra; rejas, molduras y marcos no se notan y cuestan
+	for n in nivel.find_children("ciudad_*", "MeshInstance3D", true, false):
+		if not (n.name.begins_with("ciudad_cal") or n.name.begins_with("ciudad_teja")):
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_resplandores(nivel)
 	subsuelo = Subsuelo.new()
 	subsuelo.preparar(mision)

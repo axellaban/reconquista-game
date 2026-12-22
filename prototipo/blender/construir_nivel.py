@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 import comun
+from casas import Casas
 from mathutils import Vector  # noqa: E402
 
 ALTO = 4.0          # altura de muros y azoteas
@@ -62,7 +63,7 @@ def leer_mision(ruta):
     return capas, entidades
 
 
-class Nivel:
+class Nivel(Casas):
     def __init__(self, capas, entidades):
         self.sup = capas["superficie"]
         self.az = capas["azotea"]
@@ -873,75 +874,20 @@ class Nivel:
         self.c.caja("cal", (cx, cy, alto + 0.55), (0.45, 0.45, 1.1))
         self.c.caja("ladrillo", (cx, cy, alto + 1.13), (0.55, 0.55, 0.08))
 
-    def manzana(self, x0, y0, x1, y1):
-        """Una manzana de fondo: casas bajas de azotea, alguna con altos, puertas y ventanas."""
-        x = x0
-        while x < x1:
-            ancho = min(self.rng.randint(4, 8), x1 - x)
-            alto = ALTO + self.rng.uniform(-0.4, 0.4)
-            if self.rng.random() < 0.15:
-                alto += 3.0
-            for (ya, yb) in ((y0, y0 + 5), (y1 - 5, y1)):
-                cx, cy = x + ancho / 2, -(ya + yb) / 2
-                pared = self.rng.choice(["cal", "cal", "cal_ocre", "cal_rosa", "cal_celeste", "cal_ocre"])
-                self.c.caja(pared, (cx, cy, alto / 2), (ancho, yb - ya, alto))
-                if self.rng.random() < 0.38 and alto < ALTO + 2:
-                    # techo de tejas a dos aguas (las casas más viejas y las de los pudientes)
-                    self.tejado(x, x + ancho, ya, yb, alto, pared)
-                else:
-                    self.c.caja(pared, (cx, cy - (yb - ya) / 2 + 0.07, alto + 0.25), (ancho, 0.14, 0.5))
-                    self.c.caja(pared, (cx, cy + (yb - ya) / 2 - 0.07, alto + 0.25), (ancho, 0.14, 0.5))
-                    self.c.quad("azotea", [(x, -yb, alto + 0.01), (x + ancho, -yb, alto + 0.01),
-                                           (x + ancho, -ya, alto + 0.01), (x, -ya, alto + 0.01)])
-                    if self.rng.random() < 0.35:
-                        self.chimenea_libre(x + self.rng.uniform(0.8, ancho - 0.8), -(ya + yb) / 2 + self.rng.uniform(-1.5, 1.5), alto)
-                for fy, sig in ((-ya, 1), (-yb, -1)):
-                    px = x + 1.2
-                    while px < x + ancho - 0.8:
-                        mat = self.rng.choice(["madera", "verde_puerta"]) if self.rng.random() < 0.25 else ("luz" if self.rng.random() < 0.2 else "ventana")
-                        h = 2.2 if mat in ("madera", "verde_puerta") else 1.1
-                        z = h / 2 if mat in ("madera", "verde_puerta") else 1.9
-                        self.c.caja(mat, (px, fy + sig * 0.02, z), (0.75, 0.04, h))
-                        if alto > ALTO + 2:
-                            self.c.caja("luz" if self.rng.random() < 0.3 else "ventana", (px, fy + sig * 0.02, 5.0), (0.6, 0.04, 1.0))
-                        px += self.rng.uniform(1.8, 2.6)
-                    self.c.caja("zocalo", (x + ancho / 2, fy + sig * 0.03, 0.3), (ancho, 0.04, 0.6))
-            x += ancho
-        # tapa del centro de la manzana (huertas y patios que no se ven)
-        self.c.quad("hoja", [(x0, -(y1 - 5), 0.02), (x1, -(y1 - 5), 0.02), (x1, -(y0 + 5), 0.02), (x0, -(y0 + 5), 0.02)])
-
-    def iglesia(self, x, y):
-        """Iglesia con campanario: de ahí vienen las campanas que tapan el ruido."""
-        cx, cy = x, -y
-        self.c.caja("cal", (cx, cy, 4.5), (6.0, 12.0, 9.0))
-        self.c.caja("cal", (cx + 3.5, cy - 5.5, 8.0), (3.0, 3.0, 16.0))
-        self.c.caja("cal", (cx + 3.5, cy - 5.5, 16.6), (3.4, 3.4, 0.4))
-        for dx, dy in ((0, 1.51), (0, -1.51), (1.51, 0), (-1.51, 0)):
-            self.c.caja("ventana", (cx + 3.5 + dx, cy - 5.5 + dy, 14.3), (1.0 if dy else 0.02, 0.02 if dy else 1.0, 2.0))
-        self.c.cilindro("bronce", (cx + 3.5, cy - 5.5, 14.0), 0.5, 0.9, lados=10)
-        self.c.cono("azotea", (cx + 3.5, cy - 5.5, 17.7), 1.7, 0.1, 1.8, lados=8)
-        self.c.cilindro("hierro", (cx + 3.5, cy - 5.5, 19.0), 0.04, 1.0, lados=4)
-        self.c.cilindro("cal", (cx, cy + 2.5, 9.6), 2.6, 1.2, lados=16)
-        self.c.cono("azotea", (cx, cy + 2.5, 11.2), 2.6, 0.4, 2.0, lados=16)
-        self.c.caja("madera", (cx, cy - 6.02, 1.8), (1.6, 0.04, 3.6))
-        self.prisma("teja", cx - 3.3, cx + 3.3, cy - 6.1, cy + 6.1, 9.0, 2.4, eje_x=False)
-
     def ciudad(self):
         x0, y0, x1, y1 = -18, -44, 44, self.alto + 18
         self.c.quad("barro", [(x0, -y1, -0.012), (x1, -y1, -0.012), (x1, -y0, -0.012), (x0, -y0, -0.012)], [(0.92, 0.92, 0.92, 1.0)] * 4)
-        manzanas = [
-            (-15, -17, 0, -4), (4, -17, 32, -4),
-            (-15, 0, 0, 11),
-            (-15, 15, 0, 26),
-            (-15, 30, 0, 44), (4, 30, 32, 44),
-        ]
-        for m in manzanas:
-            if m == (4, -17, 32, -4):
-                self.manzana(4, -17, 12, -4)
-                self.manzana(23, -17, 32, -4)
-                self.iglesia(17.5, -10.5)
-            else:
-                self.manzana(*m)
+        self.c.quad("barro", [(-64, -y1 - 22, -0.03), (x1, -y1 - 22, -0.03), (x1, -y0 + 6, -0.03), (-64, -y0 + 6, -0.03)], [(0.8, 0.8, 0.8, 1.0)] * 4)
+        # las casas van aparte y en trozos grandes: son muchas y se ven casi siempre juntas
+        cerca, azar = self.c, self.rng
+        self.c, self.rng = comun.Constructor(), comun.azar(1806)
+        for m in ((4, -17, 13.4, -4), (24, -17, 32, -4), (-15, -17, 0, -4), (-15, 0, 0, 11), (-15, 15, 0, 26), (-15, 30, 0, 44), (4, 30, 32, 44)):
+            self.manzana(*m)
+        self.iglesia(17.2, -10.5)
+        for m in ((-34, -17, -19, -4), (-34, 0, -19, 11), (-34, 15, -19, 26), (-34, 30, -19, 44), (4, 48, 32, 60), (-15, 48, 0, 60),
+                  (-15, -34, 0, -21), (4, -34, 28, -21)):
+            self.manzana(*m, fina=False)
+        self.casas, self.c, self.rng = self.c, cerca, azar
         self.rio()
 
     # ------------------------------------------------------------------ el río
@@ -1220,7 +1166,7 @@ class Nivel:
         self.verde()
         self.ciudad()
         self.limpiar_enterradas()
-        objetos = self.c.crear_objetos("nivel", trozo=18.0) + self.f.crear_objetos("verde")
+        objetos = self.c.crear_objetos("nivel", trozo=18.0) + self.casas.crear_objetos("ciudad", trozo=34.0) + self.f.crear_objetos("verde")
         for i, (p, d) in enumerate(self.luces):
             e = bpy.data.objects.new(f"resplandor_{i}", None)
             e.location = p
