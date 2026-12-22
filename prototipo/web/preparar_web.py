@@ -2,13 +2,14 @@
 
 El artifact acepta archivos de hasta 32 MB, de tipos conocidos, y godot.wasm
 pesa ~40 MB; el .pck no es un tipo que sirva. Los dos viajan comprimidos con
-gzip y en base64 (index.wasm.gz.b64.txt ~13 MB, index.pck.gz.b64.txt) y el
+gzip y en base64 (index.wasm.gz.b64.txt ~13 MB, juego-<huella>.gz.b64.txt) y el
 navegador junta las partes (si hay más de una) y los rearma con DecompressionStream antes de dárselos a Godot.
 
 Uso:  python3 web/preparar_web.py ../web
 """
 import base64
 import gzip
+import hashlib
 import pathlib
 import sys
 
@@ -26,7 +27,7 @@ PARCHE = """<script>
 		}
 		const partes = nombre === 'index.pck' ? PARTES_PCK : 1;
 		const textos = await Promise.all([...Array(partes).keys()].map(async (i) => {
-			const r = await original(url.replace(nombre, nombre + (i ? '.' + (i + 1) : '') + '.gz.b64.txt'), opciones);
+			const r = await original(url.replace(nombre, (nombre === 'index.pck' ? 'NOMBRE_PCK' : nombre) + (i ? '.' + (i + 1) : '') + '.gz.b64.txt'), opciones);
 			if (!r.ok) {
 				throw new Error('No se pudo bajar ' + nombre + ': ' + r.status);
 			}
@@ -44,7 +45,7 @@ PARCHE = """<script>
 </script>
 """
 
-BUSCAR = """<meta name="claude:search" content="Prototipo jugable de un juego de sigilo y tácticas en tiempo real con vista isométrica, ambientado en Buenos Aires durante las Invasiones Inglesas de 1806. Se dirige a dos personajes que cavan un túnel bajo un cuartel sin que los vean los centinelas, cuyos conos de visión se dibujan en el suelo. Estilo de acuarela nocturna, al modo de los juegos de comandos tácticos.">
+BUSCAR = """<meta name="claude:search" content="Prototipo jugable de un juego de sigilo y tácticas en tiempo real con vista isométrica, ambientado en Buenos Aires durante las Invasiones Inglesas de 1806. Se dirige a dos personajes que cavan un túnel bajo un cuartel sin que los vean los centinelas, cuyos conos de visión se dibujan en el suelo. Gráficos realistas de noche y con lluvia, al modo de los juegos de comandos tácticos.">
 """
 
 
@@ -54,14 +55,20 @@ POR_PARTE = 15_000_000   # bytes comprimidos por archivo: en base64 quedan en 20
 def main(carpeta: str) -> None:
     d = pathlib.Path(carpeta)
     partes_pck = 1
+    nombre_pck = "juego"      # lleva la huella del contenido: se puede subir por tandas sin romper la versión que está en línea
+    for viejo in d.glob("juego-*.txt"):
+        viejo.unlink()
     for nombre in ("index.wasm", "index.pck"):
         binario = d / nombre
         if binario.exists():
-            datos = gzip.compress(binario.read_bytes(), compresslevel=9)
+            datos = gzip.compress(binario.read_bytes(), compresslevel=9, mtime=0)
             trozos = [datos[i:i + POR_PARTE] for i in range(0, len(datos), POR_PARTE)]
+            base = nombre
+            if nombre == "index.pck":
+                base = nombre_pck = "juego-" + hashlib.sha256(datos).hexdigest()[:8]
             for i, trozo in enumerate(trozos):
                 sufijo = f".{i + 1}" if i else ""
-                (d / f"{nombre}{sufijo}.gz.b64.txt").write_bytes(base64.b64encode(trozo))
+                (d / f"{base}{sufijo}.gz.b64.txt").write_bytes(base64.b64encode(trozo))
             if nombre == "index.pck":
                 partes_pck = len(trozos)
             binario.unlink()
@@ -70,7 +77,7 @@ def main(carpeta: str) -> None:
     if "claude:search" not in html:
         html = html.replace("</title>", "</title>\n" + BUSCAR, 1)
     if "gz.b64.txt" not in html:
-        html = html.replace('<script src="index.js"></script>', PARCHE.replace("PARTES_PCK", str(partes_pck)) + '<script src="index.js"></script>', 1)
+        html = html.replace('<script src="index.js"></script>', PARCHE.replace("PARTES_PCK", str(partes_pck)).replace("NOMBRE_PCK", nombre_pck) + '<script src="index.js"></script>', 1)
     html = html.replace("background-color: #242424;", "background-color: #141a2b;")
     (d / "index.html").write_text(html, encoding="utf-8")
     print("WEB OK:", sorted(p.name for p in d.iterdir()))
