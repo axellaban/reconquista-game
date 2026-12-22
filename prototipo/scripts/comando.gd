@@ -20,7 +20,9 @@ const ALCANCE_PIEDRA := 11.0
 const ALCANCE_MANO := 1.25
 const TIEMPO_PLANTAR := 4.0
 const TIEMPO_ATAR := 2.2
-const TIEMPO_ALZAR := 0.8
+const TIEMPO_ALZAR := 1.1
+const ALZAR_TOMA := 0.5           # cuándo se lo echa al hombro
+const GOLPE_TOCA := 0.36          # cuándo cae la pala
 const ALCANCE_AGUA := 2.6
 const VEL_CARGANDO := 1.25
 const PASO_HUELLA := 0.62
@@ -59,7 +61,9 @@ var _tic_ruido := 0.0
 var _vela: OmniLight3D
 var _t_paso := 0.0
 var _capa_antes := 0
-var _golpe := 0
+var _pala_antes := 0.0
+var _alza_desde := Vector3.ZERO
+var _alza_giro := 0.0
 var _dist_huella := 0.0
 var _pie := 0
 var _pos_antes := Vector3.ZERO
@@ -288,7 +292,7 @@ func _procesar_ir_farol(delta: float) -> bool:
 
 func _procesar_apagar(delta: float) -> void:
 	progreso += delta
-	animar("Idle_Torch_Loop")
+	animar("Alcanzar")
 	if progreso >= TIEMPO_APAGAR:
 		accion = ""
 		progreso = 0.0
@@ -330,7 +334,7 @@ func ordenar_revisar(g: Guardia) -> String:
 
 
 func _procesar_revisar(delta: float) -> void:
-	animar("Fixing_Kneeling", 1.8)
+	animar("Revisar_Loop")
 	progreso += delta
 	if objetivo == null or objetivo.activo() or objetivo.cargado_por:
 		cancelar_accion()
@@ -698,20 +702,16 @@ func _empezar(que: String) -> void:
 				juego.hud.aviso("Te vio venir: con la alarma encima no se deja.", 2.5)
 				cancelar_accion()
 				return
-			if anim and anim.has_animation("Punch_Cross"):
-				reproducir("Punch_Cross", 0.08, 1.3)
-				_anim_actual = "Punch_Cross"
+			reproducir("Palazo", 0.08)
 		"atar":
 			juego.sonido.efecto("soga", global_position, -2.0, 0.05)
 		"alzar":
-			if anim and anim.has_animation("PickUp_Table"):
-				reproducir("PickUp_Table", 0.1, 1.4)
-				_anim_actual = "PickUp_Table"
+			reproducir("Alzar", 0.15)
 
 
 func _procesar_golpe(delta: float) -> void:
 	progreso += delta
-	if progreso >= 0.28 and objetivo and objetivo.activo():
+	if progreso >= GOLPE_TOCA and objetivo and objetivo.activo():
 		juego.sonido.efecto("golpe", objetivo.global_position + Vector3(0, 1.5, 0), 0.0, 0.08)
 		juego.emitir_ruido(global_position, RUIDO_GOLPE, "golpe", false)
 		objetivo.noquear()
@@ -721,7 +721,7 @@ func _procesar_golpe(delta: float) -> void:
 		if not _dijo.has("consejo_atar"):
 			_dijo["consejo_atar"] = true
 			juego.hud.aviso("Está desmayado, pero se va a despertar. Que Benito lo ate (X) y escondelo (Bautista: Cargar, V).", 6.0)
-	if progreso >= 0.75:
+	if progreso >= 0.95:
 		accion = ""
 		objetivo = null
 		if _desde_acecho:
@@ -729,7 +729,7 @@ func _procesar_golpe(delta: float) -> void:
 
 
 func _procesar_atar(delta: float) -> void:
-	animar("Fixing_Kneeling", 1.6)
+	animar("Atar_Loop")
 	progreso += delta
 	if objetivo == null or objetivo.activo() or objetivo.cargado_por:
 		cancelar_accion()
@@ -744,11 +744,18 @@ func _procesar_atar(delta: float) -> void:
 
 func _procesar_alzar(delta: float) -> void:
 	progreso += delta
+	if cargando:
+		if progreso >= TIEMPO_ALZAR:
+			accion = ""
+			objetivo = null
+		return
 	if objetivo == null or objetivo.activo():
 		cancelar_accion()
 		return
-	if progreso >= TIEMPO_ALZAR:
+	if progreso >= ALZAR_TOMA:
 		cargando = objetivo
+		_alza_desde = cargando.global_position
+		_alza_giro = cargando.modelo.rotation.y
 		if cargando.escondido_en.x >= 0:
 			juego.liberar_escondite(cargando.escondido_en)
 			cargando.escondido_en = Vector2i(-1, -1)
@@ -757,8 +764,6 @@ func _procesar_alzar(delta: float) -> void:
 		cargando.descubierto = false
 		agachado = false
 		corriendo = false
-		accion = ""
-		objetivo = null
 		_decir_una_vez("cargar", "b_cargar")
 		juego.hud.refrescar_habilidades(self)
 		if not _dijo.has("consejo_soltar"):
@@ -772,6 +777,9 @@ func soltar() -> void:
 		return
 	var g := cargando
 	cargando = null
+	if accion == "alzar":            # lo soltó a medio levantar
+		accion = ""
+		objetivo = null
 	g.cargado_por = null
 	g.modelo.rotation = Vector3(0, g.modelo.rotation.y, 0)
 	g.modelo.position = Vector3.ZERO
@@ -789,7 +797,7 @@ func soltar() -> void:
 		g.global_position = Vector3(global_position.x, global_position.y, global_position.z) + _frente() * 0.55
 		juego.sonido.efecto("cuerpo", g.global_position, -4.0, 0.08)
 	if g.anim:
-		g.reproducir("Death01", 0.0)
+		g.reproducir("Caida", 0.0)
 		g.anim.seek(g.anim.current_animation_length, true)
 	juego.hud.refrescar_habilidades(self)
 
@@ -802,12 +810,20 @@ func _frente() -> Vector3:
 func _llevar_cuerpo() -> void:
 	if cargando == null:
 		return
-	# el soldado, tendido sobre el hombro de Bautista
-	cargando.global_position = global_position + Vector3(0, 1.32, 0)
+	# el soldado, doblado sobre el hombro de Bautista: la pose ya viene en el espacio de quien lo lleva
 	var y := modelo.rotation.y
-	cargando.modelo.rotation = Vector3(0, y + PI * 0.5, 0)
-	cargando.modelo.position = Vector3(sin(y + PI * 0.5), 0, cos(y + PI * 0.5)) * -0.55
+	cargando.animar("Colgado_Loop")
+	cargando.modelo.position = Vector3.ZERO
 	cargando.mirada = -y
+	if accion == "alzar":
+		var k := clampf((progreso - ALZAR_TOMA) / (TIEMPO_ALZAR - ALZAR_TOMA), 0.0, 1.0)
+		var va := smoothstep(0.0, 0.55, k)
+		var alto := Vector3(0, lerpf(-0.95, 0.0, smoothstep(0.1, 1.0, k)), 0)
+		cargando.global_position = _alza_desde.lerp(global_position + alto, va)
+		cargando.modelo.rotation = Vector3(0, lerp_angle(_alza_giro, y, va), 0)
+	else:
+		cargando.global_position = global_position
+		cargando.modelo.rotation = Vector3(0, y, 0)
 
 
 # ------------------------------------------------------------------ esconderse
@@ -922,7 +938,7 @@ func _process(delta: float) -> void:
 		animar("Death01")
 		return
 	var se_movio := false
-	var ocupado_anim := _anim_actual in ["Hit_Chest", "Punch_Cross"] and anim.is_playing()
+	var ocupado_anim := _anim_actual == "Hit_Chest" and anim.is_playing()
 	match accion:
 		"cavar":
 			se_movio = _procesar_cavar(delta)
@@ -930,12 +946,12 @@ func _process(delta: float) -> void:
 			_procesar_plantar(delta)
 		"silbar":
 			progreso += delta
-			animar("Idle_Talking_Loop")
+			animar("Silbar")
 			if progreso > 1.0:
 				accion = ""
 		"agua":
 			progreso += delta
-			animar("Idle_Talking_Loop")
+			animar("Ofrecer")
 			if progreso > 2.5:
 				accion = ""
 		"acercarse":
@@ -972,12 +988,14 @@ func _process(delta: float) -> void:
 	_llevar_cuerpo()
 	_pasos(delta, se_movio)
 	_huellas(se_movio)
-	ajustar_postura(delta)
 
 
 func animacion_de_movimiento(se_movio: bool) -> void:
 	if cargando:
-		animar("Walk_Loop" if se_movio else "Idle_Loop", ritmo("Walk") if se_movio else 1.0)
+		animar("Cargar_Loop" if se_movio else "Cargar_Quieto_Loop", ritmo("Walk") if se_movio else 1.0)
+		return
+	if carro:
+		animar("Carro_Loop" if se_movio else "Carro_Quieto_Loop", ritmo("Walk") if se_movio else 1.0)
 		return
 	super.animacion_de_movimiento(se_movio)
 
@@ -1045,7 +1063,11 @@ func _procesar_cavar(delta: float) -> bool:
 	# cavando
 	celda_cavando = siguiente
 	mirar_hacia(Mision.celda_a_mundo(Vector3i(siguiente.x, siguiente.y, -1)) - global_position, delta)
-	animar("Fixing_Kneeling", 1.3)
+	animar("Palear_Loop")
+	var va := anim.current_animation_position / maxf(anim.current_animation_length, 0.01) if anim else 0.0
+	if _pala_antes < 0.45 and va >= 0.45 and va < 0.8:
+		_paletada(siguiente)
+	_pala_antes = va
 	var total := m.tiempo_cavar(siguiente.x, siguiente.y)
 	progreso += delta
 	_tic_ruido -= delta
@@ -1053,12 +1075,7 @@ func _procesar_cavar(delta: float) -> bool:
 		_tic_ruido = 0.45
 		var piedra := m.sub(siguiente.x, siguiente.y) == "#"
 		var radio := RUIDO_CIMIENTO if piedra else RUIDO_CAVAR
-		var frente := Mision.celda_a_mundo(Vector3i(siguiente.x, siguiente.y, Mision.Capa.SUBSUELO))
 		juego.emitir_ruido(Vector3(siguiente.x + 0.5, 0.0, siguiente.y + 0.5), radio, "cavar", true)
-		_golpe += 1
-		if _golpe % 2 == 0:
-			juego.sonido.efecto("pico" if piedra else "pala", frente, 0.0, 0.1)
-			juego.efectos.polvo(frente.lerp(global_position, 0.4) + Vector3(0, 0.3, 0), piedra)
 	if progreso >= total:
 		progreso = 0.0
 		juego.celda_cavada(siguiente)
@@ -1067,6 +1084,14 @@ func _procesar_cavar(delta: float) -> bool:
 		if cola_cavar.is_empty():
 			accion = ""
 	return false
+
+
+## La hoja entra en el frente: suena y salta la tierra en ese momento, no antes.
+func _paletada(donde: Vector2i) -> void:
+	var piedra: bool = juego.mision.sub(donde.x, donde.y) == "#"
+	var frente := Mision.celda_a_mundo(Vector3i(donde.x, donde.y, Mision.Capa.SUBSUELO))
+	juego.sonido.efecto("pico" if piedra else "pala", frente, 0.0, 0.1)
+	juego.efectos.polvo(frente.lerp(global_position, 0.4) + Vector3(0, 0.3, 0), piedra)
 
 
 func _procesar_plantar(delta: float) -> void:

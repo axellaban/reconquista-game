@@ -34,8 +34,8 @@ func configurar(recorrido: Array[Vector3i]) -> void:
 	farol.light_color = Color(1.0, 0.74, 0.42)
 	farol.light_energy = 1.7
 	farol.omni_range = RADIO_FAROL + 1.2
-	farol.position = Vector3(0.35, 1.3, 0.1)
-	add_child(farol)
+	farol.position = Vector3(-0.42, 1.05, 0.62)      # el que lleva en la mano, un poco adelantado
+	modelo.add_child(farol)
 	dialogo = Label3D.new()
 	dialogo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	dialogo.no_depth_test = true
@@ -73,7 +73,7 @@ func _process(delta: float) -> void:
 	if _t_quieto > 0.0:
 		if _foco != Vector3.ZERO:
 			mirar_hacia(_foco - global_position, delta, 6.0)
-		animar("Idle_Torch_Loop")
+		animar("Firme_Loop")
 		return
 	if _atender_faroles(delta):
 		return
@@ -119,10 +119,10 @@ func _atender_faroles(delta: float) -> bool:
 		farol_a_encender = -1
 		return false
 	if mover(delta):
-		animar("Walk_Loop", ritmo("Walk"))
+		animar("Marcha_Loop", ritmo("Marcha"))
 		return true
 	mirar_hacia(Vector3(f.celda.x + 0.5, 0, f.celda.y + 0.5) - global_position, delta, 6.0)
-	animar("Idle_Torch_Loop")
+	animar("Alumbrar_Loop")
 	_t_encender += delta
 	if _t_encender >= T_ENCENDER:
 		juego.encender_farol(farol_a_encender)
@@ -135,7 +135,7 @@ func _caminar(delta: float) -> void:
 		punto = (punto + 1) % puntos.size()
 		ir_por(juego.nav.camino("guardia_superficie", celda(), puntos[punto]))
 	var movio := mover(delta)
-	animar("Walk_Loop" if movio else "Idle_Torch_Loop", ritmo("Walk") if movio else 0.7)
+	animar("Marcha_Loop" if movio else "Firme_Loop", ritmo("Marcha") if movio else 1.0)
 
 
 func _sospechoso(c: Comando) -> bool:

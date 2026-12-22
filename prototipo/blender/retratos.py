@@ -83,7 +83,7 @@ def main():
             if o.name.startswith("Icosphere"):
                 bpy.data.objects.remove(o)
         arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-        act = next(a for a in bpy.data.actions if a.name.startswith("Idle_Loop"))
+        act = next(a for a in bpy.data.actions if a.name.startswith(("Idle_Loop", "Firme_Loop")))
         arm.animation_data_create()
         for tr in list(arm.animation_data.nla_tracks):
             arm.animation_data.nla_tracks.remove(tr)

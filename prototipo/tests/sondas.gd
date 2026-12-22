@@ -90,6 +90,29 @@ func _armar(e: String) -> void:
 				_poner(ros[k], 11.6 + k * 0.62, 0, 12.6 - k * 0.62, 0.0)
 				ros[k].modelo.rotation.y = 0.75
 			cam.plano(Vector3(12.0, 0, 9.6), 1.9, 45.0, 0.0, -20.0)
+		"acciones", "tropa":
+			# cada uno clavado en un momento de su animación
+			var cosas: Array
+			if e == "acciones":
+				cosas = [[b, 8.6, 12.2, 40, "Palazo", 0.36], [juego.guardias[0], 9.5, 13.0, -45, "Listo", 0.2],
+					[n, 11.6, 13.1, 150, "Atar", 0.8], [juego.guardias[1], 11.7, 12.4, 180, "Caida", 0.98],
+					[juego.guardias[2], 13.6, 13.2, 90, "Atado", 0.6], [juego.guardias[3], 14.9, 12.2, 100, "Recargar", 0.45]]
+			else:
+				cosas = [[juego.guardias[0], 8.4, 12.6, 0, "Marcha", 0.0], [juego.guardias[1], 9.5, 13.3, 0, "Marcha", 0.0],
+					[juego.guardias[2], 11.2, 12.5, 90, "Firme", 0.1], [juego.guardias[3], 12.8, 12.8, 20, "Apuntar", 0.0],
+					[b, 14.6, 13.0, 90, "Cargar", 0.0], [juego.guardias[4], 14.6, 13.0, 90, "Colgado", 0.0]]
+			for c in cosas:
+				var u: Unidad = c[0]
+				u.set_process(false)
+				u.visible = true
+				_poner(u, c[1], 0, c[2], c[3])
+				u.modelo.rotation = Vector3(0, atan2(cos(deg_to_rad(c[3])), sin(deg_to_rad(c[3]))), 0)
+				if c[4] == "Atado":
+					(u as Guardia)._poner_soga(true)
+				u.reproducir(c[4], 0.0)
+				u.anim.seek(u.anim.current_animation_length * float(c[5]), true)
+				u.anim.pause()
+			cam.plano(Vector3(11.7, 0.6, 12.6), 5.4, 38.0, 0.0)
 		"carro":
 			_poner(n, 11.0, 0, 12.6)
 			juego.carros[0].position = Vector3(8.5, 0, 12.5)

@@ -16,6 +16,7 @@ const CERCA := 4.5
 const RADIO_DESCUBRE_MINA := 1.7
 const ALCANCE_TIRO := 11.0
 const RECARGA := 6.0
+const DURA_RECARGA := 5.0         # la animación: cartucho, pólvora y baqueta
 const TIEMPO_DISTRAIDO := 9.0
 const VEL_BUSCAR := 2.6
 ## Señuelos: el soldado que ve un paquete de tabaco o una botella de ginebra va a buscarlo.
@@ -188,8 +189,7 @@ func noquear() -> void:
 	_t_dialogo = 0.0
 	indicador.text = ""
 	if anim:
-		reproducir("Death01", 0.12)
-		_anim_actual = "Death01"
+		reproducir("Caida", 0.12)
 	juego.sonido.efecto("cuerpo", global_position, -2.0, 0.08)
 
 
@@ -205,8 +205,44 @@ func correr_a(p: Vector3) -> void:
 func atar() -> void:
 	estado = Estado.ATADO
 	t_estado = 0.0
+	_poner_soga(true)
 	descubierto = false
 	_anim_actual = ""
+
+
+## Tres vueltas de soga alrededor del pecho y los brazos, y una en los tobillos.
+var _soga: Array[Node3D] = []
+
+
+func _poner_soga(si: bool) -> void:
+	for n in _soga:
+		n.queue_free()
+	_soga.clear()
+	var esq: Skeleton3D = modelo.find_child("Skeleton3D", true, false) if si else null
+	if esq == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.62, 0.50, 0.32)
+	mat.roughness = 1.0
+	for v in [["DEF-spine.002", [-0.05, 0.0, 0.05], 0.235, Vector3(1.0, 1.0, 0.78)], ["DEF-shin.L", [0.33, 0.36], 0.105, Vector3(1.0, 1.0, 0.72)]]:
+		var hueso: String = v[0]
+		var pega := BoneAttachment3D.new()
+		pega.bone_name = hueso
+		esq.add_child(pega)
+		for y: float in v[1]:
+			var aro := MeshInstance3D.new()
+			var t := TorusMesh.new()
+			t.inner_radius = float(v[2]) - 0.011
+			t.outer_radius = float(v[2]) + 0.011
+			t.rings = 20
+			t.ring_segments = 6
+			aro.mesh = t
+			aro.material_override = mat
+			aro.scale = v[3]
+			aro.position = Vector3(0.045 if hueso == "DEF-shin.L" else 0.0, y + (0.07 if hueso != "DEF-shin.L" else 0.0), 0.0)
+			aro.rotation = Vector3(randf_range(-0.09, 0.09), 0.0, randf_range(-0.07, 0.07))
+			pega.add_child(aro)
+		_soga.append(pega)
 
 
 ## Lo encuentra un compañero: si estaba atado lo desatan; si dormía, lo despiertan.
@@ -217,7 +253,6 @@ func reanimar() -> void:
 		cargado_por.cargando = null
 		juego.hud.refrescar_habilidades(cargado_por)
 		cargado_por = null
-		global_position.y -= 1.32
 	if escondido_en.x >= 0:
 		juego.liberar_escondite(escondido_en)
 		var junto: Variant = juego.celda_junto_a(escondido_en, celda())
@@ -226,6 +261,7 @@ func reanimar() -> void:
 		escondido_en = Vector2i(-1, -1)
 	modelo.rotation = Vector3(0, modelo.rotation.y, 0)
 	modelo.position = Vector3.ZERO
+	_poner_soga(false)
 	indicador.visible = true
 	visible = true
 	estado = Estado.BUSCAR
@@ -256,13 +292,13 @@ func _process(delta: float) -> void:
 		return
 	if _corre_final:
 		if mover(delta):
-			animar("Jog_Fwd_Loop")
+			animar("Trote_Loop", ritmo("Trote"))
 			modelo.rotation.y = lerp_angle(modelo.rotation.y, atan2(cos(mirada), sin(mirada)), clampf(delta * 8.0, 0.0, 1.0))
 		else:
-			animar("Idle_Loop")
+			animar("Listo_Loop")
 		return
 	if juego.terminado and estado != Estado.ALARMA:
-		animar("Idle_Loop")
+		animar("Firme_Loop")
 		return
 	_percibir(delta)
 	var se_movio := false
@@ -314,7 +350,7 @@ func _procesar_neutralizado(delta: float) -> void:
 	_t_dialogo = 0.0
 	if estado == Estado.ATADO:
 		if cargado_por == null and escondido_en.x < 0:
-			animar("Sitting_Idle_Loop")
+			animar("Atado_Loop")
 		indicador.text = ""
 		return
 	t_inconsciente -= delta
@@ -409,13 +445,11 @@ func _alarma(delta: float) -> bool:
 func _disparar(c: Comando) -> void:
 	t_apuntar = 0.0
 	t_recarga = RECARGA
-	var boca := global_position + Vector3(0, 1.45, 0) + dir_mirada() * 0.7
+	var boca := global_position + Vector3(0, 1.45, 0) + dir_mirada() * (0.9 if oficial else 1.3)
 	juego.sonido.efecto("mosquete", boca, 4.0, 0.06)
 	juego.efectos.disparo(boca, c.global_position + Vector3(0, 1.0, 0))
 	juego.emitir_ruido(global_position, 14.0, "disparo", false)
-	if anim and anim.has_animation("Pistol_Shoot"):
-		reproducir("Pistol_Shoot", 0.05)
-		_anim_actual = "Pistol_Shoot"
+	reproducir("Disparo", 0.03)
 	# a más distancia, más fácil errarle (un mosquete de 1806 no era preciso)
 	var d := global_position.distance_to(c.global_position)
 	var acierto := clampf(1.05 - d / 16.0, 0.35, 0.95) * (0.7 if c.corriendo and c.moviendose() else 1.0)
@@ -640,7 +674,6 @@ func _procesar_senuelo(delta: float) -> bool:
 		_consumiendo = true
 		t_estado = 0.0
 		juego.tomar_senuelo(_senuelo)
-		reproducir("PickUp_Table", 0.1, 1.2)
 		return false
 	if _senuelo.tipo == "tabaco":
 		# fuma mirando el piso: no ve ni oye a nadie
@@ -853,25 +886,31 @@ func perfil_nav() -> String:
 
 
 func _animar(se_movio: bool) -> void:
-	if _anim_actual == "Pistol_Shoot" and anim.is_playing() and anim.current_animation_position < 0.6:
+	if _anim_actual == "Disparo" and anim.is_playing() and not se_movio:
 		return
-	if estado == Estado.ALARMA and not se_movio:
-		animar("Pistol_Aim_Neutral")
-	elif estado == Estado.DISTRAIDO:
-		animar("Idle_Talking_Loop")
-	elif estado == Estado.SENUELO and _consumiendo:
-		if _anim_actual == "PickUp_Table" and anim.is_playing():
-			return
-		animar("Idle_Talking_Loop" if _senuelo.get("tipo", "") == "ginebra" else "Idle_Loop", 0.6)
-	elif se_movio:
+	if se_movio:
 		if estado == Estado.BUSCAR or estado == Estado.ALARMA:
-			animar("Jog_Fwd_Loop", ritmo("Jog_Fwd"))
+			animar("Trote_Loop", ritmo("Trote"))
 		else:
-			animar("Walk_Loop", ritmo("Walk"))
-	elif datos.tipo == "centinela" and capa_guardia == Mision.Capa.AZOTEA:
-		animar("Idle_Torch_Loop")
+			animar("Marcha_Loop", ritmo("Marcha"))
+	elif estado == Estado.ALARMA:
+		var va := DURA_RECARGA + 0.25 - t_recarga      # cuánto hace que empezó a cargar
+		if t_apuntar > 0.0:
+			animar("Apuntar_Loop")
+		elif t_recarga > 0.3 and va >= 0.0:
+			if _anim_actual != "Recargar":
+				reproducir("Recargar", 0.2)
+				anim.seek(va)
+		elif _anim_actual != "Recargar" or not anim.is_playing():
+			animar("Listo_Loop")
+	elif estado == Estado.BUSCAR or estado == Estado.SOSPECHA:
+		animar("Listo_Loop")
+	elif estado == Estado.DISTRAIDO:
+		animar("Charla_Loop")
+	elif estado == Estado.SENUELO and _consumiendo:
+		animar("Beber_Loop" if _senuelo.get("tipo", "") == "ginebra" else "Charla_Loop", 0.9)
 	else:
-		animar("Idle_Loop")
+		animar("Firme_Loop")
 
 
 func _actualizar_indicador() -> void:

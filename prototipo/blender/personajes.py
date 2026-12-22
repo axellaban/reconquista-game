@@ -19,16 +19,16 @@ from mathutils import Matrix, Quaternion, Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.kdtree import KDTree  # noqa: E402
 
+import animaciones  # noqa: E402
+import armas  # noqa: E402
 import cabeza  # noqa: E402
 import comun  # noqa: E402
 import cuerpo  # noqa: E402
 
-ANIMACIONES = [
-    "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Crouch_Fwd_Loop", "Crouch_Idle_Loop",
-    "Fixing_Kneeling", "Interact", "Death01", "Idle_Torch_Loop", "Pistol_Aim_Neutral",
-    "Idle_Talking_Loop", "PickUp_Table", "Punch_Cross", "Hit_Chest", "Pistol_Shoot",
-    "Sitting_Idle_Loop", "Swim_Fwd_Loop", "Swim_Idle_Loop", "Roll",
-]
+# de la librería solo se guarda lo que cada uno todavía usa; el resto es propio (animaciones.py)
+MARCHAS = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop"]
+COMANDO = MARCHAS + ["Crouch_Fwd_Loop", "Crouch_Idle_Loop", "Fixing_Kneeling", "PickUp_Table", "Hit_Chest", "Death01", "Idle_Talking_Loop"]
+GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
 
 # ---------------------------------------------------------------- funciones de distancia
 V = np.array
@@ -630,19 +630,9 @@ def soldado(m, formas=None, **cara):
     m.en_cabeza("blanco", lambda p: pen(p) + 0.003 * np.sin(p[..., 2] * 260), (-0.04, -0.14, 1.93), (0.04, -0.05, 2.11), 0.0075, 220)
     m.en_cabeza("faja", capsula((0, -0.097, 1.960), (0, -0.096, 1.985), 0.0175), (-0.04, -0.14, 1.92), (0.04, -0.05, 2.02), 0.0075, 110)
 
-    def arma(c):
-        rot = Matrix.Rotation(math.radians(24), 4, "Y")
-        eje = rot @ Vector((0, 0, 1))
-        o = Vector((-0.02, y + 0.086, 1.27))
-        c.cilindro("madera", o + eje * 0.10, 0.021, 0.86, lados=9, rot=rot)
-        c.cilindro("hierro", o + eje * 0.42 + Vector((0, -0.014, 0)), 0.012, 0.76, lados=8, rot=rot)
-        caja_girada(c, "madera", o - eje * 0.46, (0.05, 0.034, 0.30), rot=rot)
-        caja_girada(c, "hierro", o - eje * 0.62, (0.056, 0.038, 0.014), rot=rot)
-        caja_girada(c, "bronce", o - eje * 0.24, (0.034, 0.05, 0.07), rot=rot)
-        c.cilindro("hierro", o + eje * 0.98 + Vector((0.018, 0, 0)), 0.006, 0.40, lados=4, rot=rot)
-        for k in (0.2, 0.5, 0.72):
-            c.cilindro("bronce", o + eje * k, 0.024, 0.02, lados=9, rot=rot)
-    m.pieza("DEF-spine.003", arma)
+    # el mosquete, en bandolera: boca arriba y a la derecha
+    eje = Matrix.Rotation(math.radians(24), 4, "Y") @ Vector((0, 0, 1))
+    armas.colgar(m, armas.mosquete(), animaciones.marco(Vector((-0.02, y + 0.088, 1.27)) - eje * 0.24, eje, (0, 1, 0)))
 
 
 def soldado_b(m):
@@ -707,6 +697,8 @@ def oficial(m):
         caja_girada(c, "bronce", o + eje * 0.022, (0.09, 0.04, 0.012), rot=rot)
         c.cilindro("bronce", o + eje * 0.09 + Vector((0.032, 0, 0)), 0.006, 0.13, lados=5, rot=rot)
     m.pieza("DEF-hips", sable)
+    # la pistola, metida en la faja del lado derecho
+    armas.colgar(m, armas.pistola(), animaciones.marco((-0.075, frente(d, -0.075, 1.08) - 0.026, 1.095), (0.92, -0.10, -0.42), (0.4, 0.1, 1)), "DEF-spine.001")
 
 
 def sombrero(m, mat, ala, copa_alto, copa_r, cinta=None, caida=0.014, z=1.775, voxel=0.0092, golpe=0.0):
@@ -776,16 +768,8 @@ def pocero(m):
     sombrero(m, "cuero", 0.205, 0.112, 0.096, cinta="ojo", caida=0.022, golpe=0.010)
     ya = frente(ch2, 0.0, 1.24, 0.32, -1) + 0.028
 
-    def pala(c):
-        rot = Matrix.Rotation(math.radians(-26), 4, "Y")
-        eje = rot @ Vector((0, 0, 1))
-        o = Vector((0.0, ya, 1.22))
-        c.cilindro("madera_clara", o, 0.017, 1.05, lados=9, rot=rot)
-        c.cilindro("madera_clara", o + eje * 0.52, 0.016, 0.13, lados=8, rot=rot @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-        caja_girada(c, "hierro", o - eje * 0.62, (0.19, 0.014, 0.23), rot=rot)
-        c.cono("hierro", o - eje * 0.775, 0.0, 0.095, 0.09, lados=4, rot=rot)
-        c.cilindro("hierro", o - eje * 0.48, 0.024, 0.10, lados=9, rot=rot)
-    m.pieza("DEF-spine.003", pala)
+    eje = Matrix.Rotation(math.radians(-26), 4, "Y") @ Vector((0, 0, 1))
+    armas.colgar(m, armas.pala(), animaciones.marco((0.0, ya, 1.22), -eje, (0, 1, 0)))
 
 
 def aguatero(m):
@@ -819,6 +803,10 @@ def aguatero(m):
         z = z + 0.0022 * np.sin(r * 2 * np.pi / 0.021 + a) + 0.006 * np.sin(3 * a + 0.5) * (r / 0.2) ** 2
         return np.maximum(np.abs(p[..., 2] - z) - 0.009, r - 0.218 - 0.0022 * np.sin(a * 23) - 0.0022 * np.sin(a * 41)) * 0.75
     m.en_cabeza("paja", paja, (-0.24, -0.24, 1.72), (0.24, 0.25, 1.91), 0.0085, 2200)
+    # el porrón de barro cuelga atrás, con una correa cruzada
+    co = cruzar(inflar(d, 0.022), franja((-0.80, 0, 0.60), 0.60 * 1.235, 0.013), plano((0, 0, -1), -1.02), lambda p: np.abs(p[..., 0]) - 0.17)
+    m.parte("cuero", co, (-0.25, -0.24, 1.0), (0.25, 0.24, 1.55), 0.0082, TRONCO, 0.055, 800)
+    armas.colgar(m, armas.porron(), animaciones.marco((-0.185, 0.190, 1.015), (0, 1, 0.05), (-0.10, 0, 1)), "DEF-hips")
 
 
 def sereno(m):
@@ -921,6 +909,17 @@ def aflojar(arm, accion, piernas=0.74, brazos=8.0, dedos=0.45):
             pb[n].keyframe_insert("location", frame=f)
 
 
+def hueso_arma(arm, reposo, padre):
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    b = arm.data.edit_bones.new(animaciones.ARMA)
+    b.head, b.tail = (0, 0, 0), (0, 0.2, 0)
+    b.matrix = reposo
+    b.parent = arm.data.edit_bones[padre]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    arm.pose.bones[animaciones.ARMA].rotation_mode = "QUATERNION"
+
+
 def crear(tipo, ruta_ual, carpeta):
     comun.escena_vacia()
     bpy.ops.import_scene.gltf(filepath=ruta_ual)
@@ -930,13 +929,17 @@ def crear(tipo, ruta_ual, carpeta):
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     m = Muneco(arm)
     TIPOS[tipo](m)
+    if hasattr(m, "arma"):
+        hueso_arma(arm, *m.arma)
     v, c = m.armar(tipo)
+    propias = animaciones.crear(arm, tipo)
     # solo las animaciones que usa el juego, para que el archivo pese poco
     for accion in list(bpy.data.actions):
-        if accion.name not in ANIMACIONES:
+        if accion.name not in propias and accion.name not in GUARDADAS[tipo]:
             bpy.data.actions.remove(accion)
-    for a in ("Idle_Loop", "Idle_Talking_Loop", "Idle_Torch_Loop"):
-        aflojar(arm, bpy.data.actions[a])
+    for a in ("Idle_Loop", "Idle_Talking_Loop"):
+        if a in GUARDADAS[tipo]:
+            aflojar(arm, bpy.data.actions[a])
     if arm.animation_data:
         arm.animation_data.action = None
     for b in arm.pose.bones:

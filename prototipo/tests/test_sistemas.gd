@@ -130,7 +130,7 @@ func _correr() -> void:
 	b.alternar_agachado()
 	comprobar(b.agachado and b.tendido and b.velocidad() == Unidad.VEL_TENDIDO, "C otra vez: cuerpo a tierra, lento")
 	await _esperar(0.6)
-	comprobar(b.modelo.position.y < -0.5, "el modelo se apoya en el piso")
+	comprobar(_cadera(b) < 0.35, "el modelo se apoya en el piso (cadera a %.2f m)" % _cadera(b))
 	var p_vista: Variant = _punto_a_la_vista(g0)
 	if p_vista != null:
 		var lejos: Vector3 = g0.global_position.lerp(p_vista, 1.6)
@@ -146,7 +146,7 @@ func _correr() -> void:
 	b.alternar_agachado()
 	comprobar(not b.agachado and not b.tendido, "C una tercera vez: de pie")
 	await _esperar(0.6)
-	comprobar(absf(b.modelo.position.y) < 0.05, "y el modelo vuelve a su altura")
+	comprobar(_cadera(b) > 0.75, "y el modelo vuelve a su altura (cadera a %.2f m)" % _cadera(b))
 
 	print("== Noquear, atar, cargar, esconder")
 	var g: Guardia = soldados[0]
@@ -466,3 +466,8 @@ func _correr() -> void:
 	print("")
 	print("RESULTADO: ", "OK (0 fallas)" if fallas == 0 else "FALLAS (%d fallas)" % fallas)
 	quit(1 if fallas else 0)
+
+
+func _cadera(c: Comando) -> float:
+	var e: Skeleton3D = c.modelo.find_child("Skeleton3D", true, false)
+	return e.get_bone_global_pose(e.find_bone("DEF-hips")).origin.y * c.modelo.scale.y

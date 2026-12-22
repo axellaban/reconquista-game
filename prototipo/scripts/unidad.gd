@@ -12,14 +12,11 @@ const VEL_TENDIDO := 0.7
 const ACELERACION := 6.5         # m/s²: arrancar no es instantáneo
 const FRENADO := 7.5             # m/s²: frena antes de llegar
 const RADIO_CUERPO := 0.22       # para no rozar paredes al cortar camino
-## Altura y cabeceo del modelo cuerpo a tierra (la animación de nado, apoyada en el piso).
-const TENDIDO_BAJA := -0.7
-const TENDIDO_CABECEO := 22.0
-## Velocidad a la que cada animación de marcha pisa sin patinar.
 ## Velocidad a la que "pisa" cada animación a ritmo 1 (medida con el pie apoyado, tests/medir_pasos.gd):
 ## el ritmo de la animación sigue a la velocidad real para que los pies no patinen.
-const REF_ANIM := {"Walk": 0.98, "Jog_Fwd": 3.2, "Crouch_Fwd": 0.58, "Swim_Fwd": 0.97}
-const UNA_VEZ := ["Death01", "Punch_Cross", "Hit_Chest", "Pistol_Shoot"]
+const REF_ANIM := {"Walk": 0.98, "Jog_Fwd": 3.2, "Crouch_Fwd": 0.58, "Marcha": 0.98, "Trote": 3.2, "Arrastrar": 0.49}
+const DESFASADAS := ["Firme", "Listo", "Charla", "Atado"]
+const UNA_VEZ := ["Death01", "Hit_Chest", "Caida", "Disparo", "Recargar", "Palazo", "Alzar", "Silbar", "Alcanzar", "Ofrecer"]
 
 var juego: Node
 var modelo: Node3D
@@ -33,8 +30,6 @@ var agachado := false:
 			tendido = false
 var tendido := false             # cuerpo a tierra: implica agachado
 var vel_real := 0.0              # velocidad actual, con aceleración y frenado
-var _baja := 0.0
-var _cabeceo := 0.0
 var velocidad_base := VEL_CAMINAR
 var escala_anim := 1.0
 var _anim_actual := ""
@@ -73,6 +68,8 @@ func animar(nombre_pedido: String, velocidad := 1.0) -> void:
 	if _anim_actual != nombre:
 		anim.play(nombre, 0.18)
 		_anim_actual = nombre
+		if nombre in DESFASADAS:         # que dos centinelas no respiren al unísono
+			anim.seek(randf() * anim.current_animation_length)
 	anim.speed_scale = velocidad * escala_anim
 
 
@@ -206,29 +203,10 @@ func pose_tendida() -> bool:
 	return tendido
 
 
-## Apoya el modelo en el piso cuando va cuerpo a tierra (transición suave).
-func ajustar_postura(delta: float) -> void:
-	if modelo == null:
-		return
-	var t := pose_tendida()
-	var k := clampf(delta * 6.0, 0.0, 1.0)
-	_baja = lerpf(_baja, TENDIDO_BAJA if t else 0.0, k)
-	_cabeceo = lerpf(_cabeceo, deg_to_rad(TENDIDO_CABECEO) if t else 0.0, k)
-	if absf(_baja) < 0.002 and absf(_cabeceo) < 0.002 and not t:
-		if _baja != 0.0:
-			_baja = 0.0
-			_cabeceo = 0.0
-			modelo.position.y = 0.0
-			modelo.rotation.x = 0.0
-		return
-	modelo.position.y = _baja
-	modelo.rotation.x = _cabeceo
-
-
 func animacion_de_movimiento(se_movio: bool) -> void:
 	if se_movio:
 		if tendido:
-			animar("Swim_Fwd_Loop", ritmo("Swim_Fwd"))
+			animar("Arrastrar_Loop", ritmo("Arrastrar"))
 		elif agachado:
 			animar("Crouch_Fwd_Loop", ritmo("Crouch_Fwd"))
 		elif corriendo:
@@ -236,6 +214,6 @@ func animacion_de_movimiento(se_movio: bool) -> void:
 		else:
 			animar("Walk_Loop", ritmo("Walk"))
 	elif tendido:
-		animar("Swim_Fwd_Loop", 0.05)       # quieto en el piso, apenas respira
+		animar("Arrastrar_Quieto_Loop")
 	else:
 		animar("Crouch_Idle_Loop" if agachado else "Idle_Loop")
