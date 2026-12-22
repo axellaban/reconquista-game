@@ -7,3 +7,4 @@
 # Videos: van a YouTube/Vimeo, no al repositorio
 *.mp4
 *.avi
+__pycache__/
