@@ -129,8 +129,7 @@ emboscada al oficial en la puerta, lo atan dentro de la casa, Benito distrae al 
 Bautista cava con las campanas y vuelven.
 Con el Movie Maker de Godot graba el video de gameplay sin cortes:
 ```
-xvfb-run godot --path . --resolution 1280x720 --write-movie demo.avi --fixed-fps 30 --script res://tests/demo.gd
-ffmpeg -i demo.avi -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k demo.mp4
+bash herramientas/grabar_video.sh /ruta/a/godot          # Windows: herramientas\grabar_video.bat C:\ruta\Godot.exe
 ```
 
 ## Audio
