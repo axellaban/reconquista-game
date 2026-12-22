@@ -602,6 +602,22 @@ func _procesar_canon(delta: float) -> void:
 		c.disparar(b)
 
 
+## De reojo, siempre al soldado más cercano.
+func que_mira() -> Variant:
+	if not accion.is_empty() or tendido or escondido() or capa() == Mision.Capa.SUBSUELO:
+		return null
+	var mejor: Variant = null
+	var cerca := 7.5
+	for g: Guardia in juego.guardias:
+		if not g.activo() or absf(g.global_position.y - global_position.y) > 5.0:
+			continue
+		var d := g.global_position.distance_to(global_position)
+		if d < cerca:
+			cerca = d
+			mejor = g.global_position + Vector3(0, 1.6, 0)
+	return mejor
+
+
 # ------------------------------------------------------------------ neutralizar
 ## Va hasta el soldado y le da un palazo (solo si no está con la alarma encima).
 func ordenar_golpear(g: Guardia) -> String:
@@ -609,6 +625,8 @@ func ordenar_golpear(g: Guardia) -> String:
 		return "Benito es chico para pelear: que lo haga Bautista."
 	if g == null or not g.activo():
 		return "Ese ya no molesta."
+	if g.a_caballo():
+		return "Montado no lo alcanza. Que Benito le tire una piedra al caballo (G): se espanta y lo tira."
 	if cargando:
 		return "Con un cuerpo a cuestas no puede pelear. Soltalo (V)."
 	if g.capa_guardia != capa() and not (escondido() and g.capa_guardia == Mision.Capa.SUPERFICIE):

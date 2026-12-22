@@ -12,10 +12,9 @@ signal reintentar
 signal jugar
 signal continuar
 
-const PAPEL := Color(0.94, 0.89, 0.78)
-const TINTA := Color(0.2, 0.13, 0.08)
-const ROJO := Color(0.62, 0.12, 0.09)
-const ORO := Color(1.0, 0.84, 0.45)
+const PAPEL := Ui.TEXTO
+const TINTA := Ui.TEXTO
+const ORO := Ui.ACENTO
 
 var juego: Node
 var fuente: Font
@@ -67,8 +66,8 @@ func construir(j: Node) -> void:
 	juego = j
 	layer = 2
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	fuente = load("res://assets/fuentes/IMFeENrm28P.ttf")
-	fuente_it = load("res://assets/fuentes/IMFeENit28P.ttf")
+	fuente = Letra.texto()
+	fuente_it = Letra.cursiva()
 	raiz = Control.new()
 	raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -106,42 +105,41 @@ func _capa() -> Control:
 func _tema() -> Theme:
 	var t := Theme.new()
 	t.default_font = fuente
-	t.default_font_size = 22
-	var caja := StyleBoxFlat.new()
-	caja.bg_color = PAPEL
-	caja.border_color = Color(0.45, 0.32, 0.2)
-	caja.set_border_width_all(2)
-	caja.set_corner_radius_all(3)
-	caja.set_content_margin_all(10)
-	caja.shadow_color = Color(0, 0, 0, 0.35)
-	caja.shadow_size = 6
-	t.set_stylebox("panel", "PanelContainer", caja)
-	for estado in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var b := caja.duplicate() as StyleBoxFlat
-		b.shadow_size = 2
-		b.set_content_margin_all(8)
-		match estado:
-			"hover":
-				b.bg_color = Color(1.0, 0.95, 0.84)
-			"pressed":
-				b.bg_color = Color(0.85, 0.76, 0.6)
-			"focus":
-				b.draw_center = false
-				b.border_color = Color(0, 0, 0, 0)
-			"disabled":
-				b.bg_color = Color(0.8, 0.76, 0.68)
-		t.set_stylebox(estado, "Button", b)
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		t.set_color(c, "Button", TINTA)
-	t.set_color("font_disabled_color", "Button", Color(0.45, 0.4, 0.35))
-	t.set_color("font_color", "Label", TINTA)
-	t.set_color("default_color", "RichTextLabel", TINTA)
+	t.default_font_size = 19
+	t.set_stylebox("panel", "PanelContainer", Ui.caja(12, 10))
+	for estado in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		t.set_stylebox(estado, "Button", Ui.boton(estado))
+	for c in ["font_color", "font_hover_color", "font_focus_color"]:
+		t.set_color(c, "Button", Ui.TEXTO)
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(c, "Button", Ui.ACENTO)
+	t.set_color("font_disabled_color", "Button", Color(Ui.TENUE, 0.5))
+	t.set_color("font_color", "Label", Ui.TEXTO)
+	t.set_color("default_color", "RichTextLabel", Color(Ui.TEXTO, 0.88))
 	t.set_font("normal_font", "RichTextLabel", fuente)
 	t.set_font("italics_font", "RichTextLabel", fuente_it)
-	t.set_font("bold_font", "RichTextLabel", fuente)
-	t.set_font_size("normal_font_size", "RichTextLabel", 21)
-	t.set_font_size("italics_font_size", "RichTextLabel", 21)
-	t.set_font_size("bold_font_size", "RichTextLabel", 22)
+	t.set_font("bold_font", "RichTextLabel", Letra.negrita())
+	t.set_font("font", "Button", Letra.negrita())
+	for k in ["normal_font_size", "italics_font_size", "bold_font_size"]:
+		t.set_font_size(k, "RichTextLabel", 18)
+	t.set_constant("line_separation", "RichTextLabel", 4)
+	# globo de ayuda
+	var g := Ui.caja(8, 6)
+	g.bg_color = Color(Ui.FONDO, 0.95)
+	t.set_stylebox("panel", "TooltipPanel", g)
+	t.set_color("font_color", "TooltipLabel", Ui.TEXTO)
+	t.set_font_size("font_size", "TooltipLabel", 16)
+	# deslizadores finos
+	var riel := StyleBoxFlat.new()
+	riel.bg_color = Color(1, 1, 1, 0.14)
+	riel.set_corner_radius_all(2)
+	riel.content_margin_top = 2
+	riel.content_margin_bottom = 2
+	t.set_stylebox("slider", "HSlider", riel)
+	var lleno := riel.duplicate() as StyleBoxFlat
+	lleno.bg_color = Ui.ACENTO
+	t.set_stylebox("grabber_area", "HSlider", lleno)
+	t.set_stylebox("grabber_area_highlight", "HSlider", lleno)
 	return t
 
 
@@ -149,102 +147,104 @@ func _etiqueta_clara(tam: int, color := PAPEL) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.04))
-	l.add_theme_constant_override("outline_size", maxi(6, tam / 3))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", clampi(tam / 3, 6, 14))
 	return l
 
 
-func _papel(margen := 10) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = PAPEL
-	b.border_color = Color(0.36, 0.24, 0.14)
-	b.set_border_width_all(2)
-	b.set_corner_radius_all(3)
-	b.set_content_margin_all(margen)
-	b.shadow_color = Color(0, 0, 0, 0.4)
-	b.shadow_size = 7
-	return b
-
-
-func _oscuro(margen := 8) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = Color(0.09, 0.07, 0.08, 0.72)
-	b.border_color = Color(0.72, 0.55, 0.30, 0.55)
-	b.set_border_width_all(1)
-	b.set_corner_radius_all(4)
-	b.set_content_margin_all(margen)
-	b.content_margin_left = margen + 6
-	b.content_margin_right = margen + 6
-	return b
-
-
-func _icono(clave: String, lado: float) -> TextureRect:
+func _icono(clave: String, lado: float, tono := Ui.TEXTO) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = BotonIcono.icono_de(clave)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.custom_minimum_size = Vector2(lado, lado)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.modulate = tono
 	return t
 
 
 func _panel_objetivos(r: Control) -> void:
-	var p := PanelContainer.new()
-	p.position = Vector2(16, 14)
-	p.add_theme_stylebox_override("panel", _papel(10))
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r.add_child(p)
+	# sin caja: el texto va sobre un degradé que se pierde en la imagen
+	var g := Gradient.new()
+	g.set_color(0, Color(Ui.FONDO, 0.80))
+	g.set_color(1, Color(Ui.FONDO, 0.0))
+	var tg := GradientTexture2D.new()
+	tg.gradient = g
+	tg.fill = GradientTexture2D.FILL_RADIAL
+	tg.fill_from = Vector2(0.0, 0.5)
+	tg.fill_to = Vector2(0.5, 0.5)
+	tg.width = 256
+	tg.height = 128
+	var velo := TextureRect.new()
+	velo.texture = tg
+	velo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	velo.stretch_mode = TextureRect.STRETCH_SCALE
+	velo.position = Vector2(0, -130)
+	velo.size = Vector2(1000, 420)
+	velo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(velo)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
-	p.add_child(v)
+	v.position = Vector2(26, 30)
+	v.add_theme_constant_override("separation", 5)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(v)
+	var cab := HBoxContainer.new()
+	cab.add_theme_constant_override("separation", 12)
+	v.add_child(cab)
 	var t := Label.new()
-	t.text = "Las minas"
-	t.add_theme_font_size_override("font_size", 26)
-	t.add_theme_color_override("font_color", ROJO)
-	v.add_child(t)
+	t.text = "LAS MINAS"
+	t.add_theme_font_override("font", Letra.rotulo())
+	t.add_theme_font_size_override("font_size", 14)
+	t.add_theme_color_override("font_color", Ui.ACENTO)
+	cab.add_child(t)
+	pie_obj = Label.new()
+	pie_obj.add_theme_font_size_override("font_size", 14)
+	pie_obj.add_theme_color_override("font_color", Ui.TENUE)
+	cab.add_child(pie_obj)
 	for texto in ["Cavar hasta debajo de la cuadra", "Colocar la pólvora", "Volver los dos a la casa"]:
 		var fila := HBoxContainer.new()
-		fila.add_theme_constant_override("separation", 8)
+		fila.add_theme_constant_override("separation", 9)
 		v.add_child(fila)
-		var c := _icono("casilla", 22)
+		var c := _icono("casilla", 17)
 		fila.add_child(c)
 		var l := Label.new()
 		l.text = texto
-		l.add_theme_font_size_override("font_size", 19)
+		l.add_theme_font_size_override("font_size", 18)
 		fila.add_child(l)
 		objetivos.append([c, l])
-	pie_obj = Label.new()
-	pie_obj.add_theme_font_override("font", fuente_it)
-	pie_obj.add_theme_font_size_override("font_size", 17)
-	pie_obj.add_theme_color_override("font_color", Color(0.35, 0.24, 0.16))
-	v.add_child(pie_obj)
 	# arriba a la derecha: qué saben ellos y cuándo suenan las campanas
 	var caja := VBoxContainer.new()
-	_anclar(caja, Control.PRESET_TOP_RIGHT, Rect2(-420, 14, 404, 110))
+	_anclar(caja, Control.PRESET_TOP_RIGHT, Rect2(-420, 24, 396, 110))
 	caja.add_theme_constant_override("separation", 6)
 	r.add_child(caja)
-	var d := _linea_estado(caja, "ojo", 26)
+	var d := _linea_estado(caja, "ojo", 19)
 	estado_lbl = d[1]
 	estado_ic = d[0]
-	d = _linea_estado(caja, "campana", 20)
+	d = _linea_estado(caja, "campana", 15)
 	campana_ic = d[0]
 	campana_lbl = d[1]
-	campana_lbl.add_theme_color_override("font_color", ORO)
+	campana_lbl.add_theme_color_override("font_color", Ui.TENUE)
+	campana_lbl.add_theme_font_override("font", fuente)
+	campana_ic.modulate = Ui.TENUE
 
 
 func _linea_estado(caja: Control, icono: String, tam: int) -> Array:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _oscuro(5))
+	var p := Ui.panel(7, 8)
+	var sb := p.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.content_margin_left = 13
+	sb.content_margin_right = 14
 	p.size_flags_horizontal = Control.SIZE_SHRINK_END
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caja.add_child(p)
 	var f := HBoxContainer.new()
 	f.add_theme_constant_override("separation", 10)
 	p.add_child(f)
-	var ic := _icono(icono, tam + 8)
-	ic.pivot_offset = Vector2.ONE * (tam + 8) * 0.5
+	var ic := _icono(icono, tam + 5)
+	ic.pivot_offset = Vector2.ONE * (tam + 5) * 0.5
 	f.add_child(ic)
 	var l := Label.new()
+	l.add_theme_font_override("font", Letra.negrita())
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", PAPEL)
 	f.add_child(l)
@@ -253,7 +253,7 @@ func _linea_estado(caja: Control, icono: String, tam: int) -> Array:
 
 func _panel_inferior(r: Control) -> void:
 	var fila := HBoxContainer.new()
-	_anclar(fila, Control.PRESET_BOTTOM_LEFT, Rect2(16, -14, 0, 0))
+	_anclar(fila, Control.PRESET_BOTTOM_LEFT, Rect2(24, -22, 0, 0))
 	fila.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	fila.add_theme_constant_override("separation", 10)
 	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -265,27 +265,37 @@ func _panel_inferior(r: Control) -> void:
 		b.mouse_entered.connect(func(): cursor("normal"))
 		fila.add_child(b)
 		tarjetas[c.id] = b
-	var columna := VBoxContainer.new()
-	columna.alignment = BoxContainer.ALIGNMENT_END
-	columna.add_theme_constant_override("separation", 6)
-	columna.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fila.add_child(columna)
-	# el morral: lo que lleva el elegido y la orden de revisar bolsillos
-	caja_inventario = HBoxContainer.new()
-	caja_inventario.add_theme_constant_override("separation", 5)
-	caja_inventario.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	columna.add_child(caja_inventario)
+	# habilidades y morral del elegido, en una sola tira
+	var tira := Ui.panel(6, 10)
+	tira.mouse_filter = Control.MOUSE_FILTER_STOP
+	tira.size_flags_vertical = Control.SIZE_SHRINK_END
+	fila.add_child(tira)
+	var dentro := HBoxContainer.new()
+	dentro.add_theme_constant_override("separation", 8)
+	dentro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tira.add_child(dentro)
 	caja_habilidades = HBoxContainer.new()
-	caja_habilidades.add_theme_constant_override("separation", 5)
+	caja_habilidades.add_theme_constant_override("separation", 1)
 	caja_habilidades.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	columna.add_child(caja_habilidades)
+	dentro.add_child(caja_habilidades)
+	var raya := ColorRect.new()
+	raya.color = Color(1, 1, 1, 0.10)
+	raya.custom_minimum_size = Vector2(1, 0)
+	dentro.add_child(raya)
+	caja_inventario = HBoxContainer.new()
+	caja_inventario.add_theme_constant_override("separation", 1)
+	caja_inventario.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dentro.add_child(caja_inventario)
 	# abajo a la derecha: vista, plano, pausa y ayuda
+	var marco_extra := Ui.panel(4, 10)
+	marco_extra.mouse_filter = Control.MOUSE_FILTER_STOP
+	_anclar(marco_extra, Control.PRESET_BOTTOM_RIGHT, Rect2(-24, -22, 0, 0))
+	marco_extra.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	marco_extra.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	r.add_child(marco_extra)
 	var extra := HBoxContainer.new()
-	_anclar(extra, Control.PRESET_BOTTOM_RIGHT, Rect2(-16, -14, 0, 0))
-	extra.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	extra.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	extra.add_theme_constant_override("separation", 5)
-	r.add_child(extra)
+	extra.add_theme_constant_override("separation", 1)
+	marco_extra.add_child(extra)
 	marcas = MarcasNivel.new()
 	r.add_child(marcas)
 	r.move_child(marcas, 0)
@@ -293,7 +303,7 @@ func _panel_inferior(r: Control) -> void:
 	marcas.preparar(juego, fuente)
 	niveles = SelectorNivel.new()
 	niveles.preparar(juego, fuente)
-	_anclar(niveles, Control.PRESET_BOTTOM_RIGHT, Rect2(-16 - niveles.size.x, -104 - niveles.size.y, niveles.size.x, niveles.size.y))
+	_anclar(niveles, Control.PRESET_BOTTOM_RIGHT, Rect2(-24 - niveles.size.x, -90 - niveles.size.y, niveles.size.x, niveles.size.y))
 	niveles.mouse_entered.connect(func(): cursor("normal"))
 	r.add_child(niveles)
 	_boton_extra(extra, "mapa", "Plano", "M", alternar_plano)
@@ -302,7 +312,7 @@ func _panel_inferior(r: Control) -> void:
 
 
 func _boton_extra(caja: Control, clave: String, texto: String, tecla: String, accion: Callable) -> BotonIcono:
-	var b := BotonIcono.crear(clave, texto, "", fuente, Vector2(70, 80))
+	var b := BotonIcono.crear(clave, "", "", fuente, Vector2(66, 50))
 	b.tooltip_text = "%s  [%s]" % [texto, tecla]
 	b.pressed.connect(accion)
 	caja.add_child(b)
@@ -310,23 +320,23 @@ func _boton_extra(caja: Control, clave: String, texto: String, tecla: String, ac
 
 
 func _avisos(r: Control) -> void:
-	aviso_caja = PanelContainer.new()
-	aviso_caja.add_theme_stylebox_override("panel", _oscuro(8))
-	_anclar(aviso_caja, Control.PRESET_CENTER_TOP, Rect2(-330, 112, 660, 0))
-	aviso_caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aviso_caja = Ui.panel(10, 8)
+	_anclar(aviso_caja, Control.PRESET_CENTER_TOP, Rect2(0, 96, 0, 0))
+	aviso_caja.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	aviso_caja.modulate.a = 0.0
+	var sb := aviso_caja.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
 	r.add_child(aviso_caja)
 	aviso_lbl = Label.new()
-	aviso_lbl.add_theme_font_size_override("font_size", 23)
-	aviso_lbl.add_theme_color_override("font_color", PAPEL)
+	aviso_lbl.add_theme_font_size_override("font_size", 19)
 	aviso_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	aviso_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	aviso_lbl.custom_minimum_size = Vector2(620, 0)
 	aviso_caja.add_child(aviso_lbl)
-	pausa_lbl = _etiqueta_clara(30, ORO)
-	_anclar(pausa_lbl, Control.PRESET_CENTER_TOP, Rect2(-450, 70, 900, 40))
+	pausa_lbl = _etiqueta_clara(17, ORO)
+	pausa_lbl.add_theme_font_override("font", Letra.rotulo())
+	_anclar(pausa_lbl, Control.PRESET_CENTER_TOP, Rect2(-450, 52, 900, 30))
 	pausa_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pausa_lbl.text = "PAUSA TÁCTICA · podés dar órdenes"
+	pausa_lbl.text = "PAUSA TÁCTICA  ·  PODÉS DAR ÓRDENES"
 	pausa_lbl.visible = false
 	r.add_child(pausa_lbl)
 
@@ -342,16 +352,18 @@ func _cine(r: Control) -> void:
 	_anclar(franja_inf, Control.PRESET_BOTTOM_WIDE, Rect2(0, 0, 0, 110))
 	franja_inf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(franja_inf)
-	sub_quien = _etiqueta_clara(24, Color(0.95, 0.55, 0.42))
+	sub_quien = _etiqueta_clara(15, Ui.ACENTO)
+	sub_quien.add_theme_font_override("font", Letra.rotulo())
+	sub_quien.uppercase = true
 	_anclar(sub_quien, Control.PRESET_CENTER_BOTTOM, Rect2(-640, -236, 1280, 32))
 	sub_quien.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r.add_child(sub_quien)
-	sub_texto = _etiqueta_clara(29)
+	sub_texto = _etiqueta_clara(26)
 	_anclar(sub_texto, Control.PRESET_CENTER_BOTTOM, Rect2(-640, -204, 1280, 80))
 	sub_texto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.add_child(sub_texto)
-	saltar_lbl = _etiqueta_clara(20, Color(0.8, 0.78, 0.72))
+	saltar_lbl = _etiqueta_clara(15, Ui.TENUE)
 	_anclar(saltar_lbl, Control.PRESET_BOTTOM_RIGHT, Rect2(-330, -60, 310, 30))
 	saltar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	saltar_lbl.text = "Saltar  [Esc]"
@@ -369,15 +381,37 @@ func _anclar(c: Control, preset: int, r: Rect2) -> void:
 
 
 func aviso(texto: String, duracion := 3.5) -> void:
-	aviso_lbl.text = texto
+	aviso_lbl.text = _en_renglones(texto, 19, 660.0)
 	aviso_caja.reset_size()
+	aviso_caja.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	aviso_caja.position.y = 96
 	_t_aviso = duracion
+
+
+## Parte el texto en renglones parejos. (El corte automático de un Label mide el alto con el ancho viejo y el
+## panel quedaba gigante.)
+func _en_renglones(texto: String, tam: int, ancho: float) -> String:
+	var largo := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	if largo <= ancho:
+		return texto
+	var meta := largo / ceilf(largo / ancho)
+	var r := ""
+	var renglon := ""
+	for palabra in texto.split(" "):
+		var junto := palabra if renglon.is_empty() else renglon + " " + palabra
+		if not renglon.is_empty() and fuente.get_string_size(junto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > meta + 26.0:
+			r += renglon + "\n"
+			renglon = palabra
+		else:
+			renglon = junto
+	return r + renglon
 
 
 func subtitular(quien: String, texto: String, duracion: float) -> void:
 	if texto.is_empty():
 		return
 	sub_quien.text = quien
+	sub_texto.add_theme_font_override("font", Letra.libro() if quien.is_empty() else Letra.texto())
 	sub_texto.text = texto
 	_t_sub = duracion
 
@@ -393,6 +427,11 @@ func modo_cine(activo: bool, saltable := false) -> void:
 	tw.tween_property(franja_inf, "offset_top", -110.0 if activo else 0.0, 0.8)
 	tw.tween_property(franja_inf, "offset_bottom", 0.0 if activo else 110.0, 0.8)
 	tw.tween_property(juego_ui, "modulate:a", 0.0 if activo else 1.0, 0.6)
+	# en el cine la narración va sobre la franja negra, no encima de la imagen
+	for par in [[sub_quien, -138.0, -236.0, 32.0], [sub_texto, -104.0, -204.0, 84.0]]:
+		var y: float = par[1] if activo else par[2]
+		tw.tween_property(par[0], "offset_top", y, 0.5)
+		tw.tween_property(par[0], "offset_bottom", y + float(par[3]), 0.5)
 	saltar_lbl.visible = activo and saltable
 	juego_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -430,8 +469,9 @@ func _actualizar_objetivos() -> void:
 		if hecho[i] and not d.has("ok"):
 			d.append("ok")
 			(d[0] as TextureRect).texture = BotonIcono.icono_de("casilla_ok")
-			(d[1] as Label).add_theme_color_override("font_color", Color(0.42, 0.36, 0.28))
-	pie_obj.text = "%s  ·  te oyeron %d %s" % [_reloj(juego.t_juego), juego.veces_oido, "vez" if juego.veces_oido == 1 else "veces"]
+			(d[0] as TextureRect).modulate = Ui.CALMA
+			(d[1] as Label).add_theme_color_override("font_color", Color(Ui.TENUE, 0.8))
+	pie_obj.text = _reloj(juego.t_juego) + ("" if juego.veces_oido == 0 else "  ·  te oyeron %d %s" % [juego.veces_oido, "vez" if juego.veces_oido == 1 else "veces"])
 
 
 func _reloj(t: float) -> String:
@@ -454,7 +494,7 @@ func _actualizar_estado() -> void:
 	if juego.alarma_activa:
 		peor = maxi(peor, 3)
 	var textos := ["Silencio", "Un soldado viene a ver…", "¡Te están viendo!", "Te buscan…", "¡ALARMA!"]
-	var colores := [Color(0.85, 0.95, 0.75), Color(1, 0.85, 0.4), Color(1, 0.6, 0.25), Color(1, 0.5, 0.25), Color(1, 0.3, 0.2)]
+	var colores := [Ui.CALMA, Ui.ACENTO, Color(1, 0.56, 0.26), Color(1, 0.48, 0.26), Ui.PELIGRO]
 	var txt: String = textos[peor]
 	var ms := Time.get_ticks_msec() * 0.001
 	if juego.alarma_activa:
@@ -462,6 +502,7 @@ func _actualizar_estado() -> void:
 	estado_ic.scale = Vector2.ONE * (1.0 + (0.12 * absf(sin(ms * 6.0)) if peor >= 2 else 0.0))
 	estado_lbl.text = txt
 	estado_lbl.add_theme_color_override("font_color", colores[peor])
+	estado_ic.modulate = colores[peor]
 	if juego.campanas > 0.0:
 		campana_lbl.text = "¡Campanas! El ruido se tapa · %d s" % ceili(juego.campanas)
 		campana_ic.rotation = sin(ms * 9.0) * 0.35
@@ -480,19 +521,19 @@ func refrescar_habilidades(c: Comando) -> void:
 	_boton_hab("agacharse", "Postura", "C", "postura")
 	for h in c.habilidades():
 		_boton_hab(h[0], h[1], h[2], h[0])
-	for d in [["revisar", "Revisar bolsillos", "R"], ["ginebra", "Dejar ginebra", "J"], ["tabaco", "Dejar tabaco", "K"]]:
-		var b := BotonIcono.crear(d[0], d[1], d[2], fuente, Vector2(56, 52))
+	for d in [["revisar", "Revisar", "R"], ["ginebra", "Ginebra", "J"], ["tabaco", "Tabaco", "K"]]:
+		var b := BotonIcono.crear(d[0], d[1], d[2], fuente, Vector2(70, 72))
 		b.pressed.connect(func(): habilidad.emit(d[0]))
 		caja_inventario.add_child(b)
 		botones_inv[d[0]] = b
-	orden_ic = _icono("orden", 48)
+	orden_ic = _icono("orden", 30, Ui.ACENTO)
 	orden_ic.tooltip_text = "Orden de guardia: se ven todas las rondas"
 	orden_ic.visible = false
 	caja_inventario.add_child(orden_ic)
 
 
 func _boton_hab(nombre: String, texto: String, tecla: String, icono: String) -> void:
-	var b := BotonIcono.crear(icono, texto, tecla, fuente, Vector2(78, 80))
+	var b := BotonIcono.crear(icono, texto, tecla, fuente, Vector2(72, 72))
 	b.pressed.connect(func(): habilidad.emit(nombre))
 	caja_habilidades.add_child(b)
 	botones_hab[nombre] = b
@@ -540,12 +581,12 @@ func alternar_plano() -> void:
 	v.custom_minimum_size = Vector2(330, 0)
 	v.add_theme_constant_override("separation", 10)
 	fila.add_child(v)
-	_titulo(v, "Desafíos", 32)
+	_titulo(v, "Desafíos", 26)
 	_desafios(v, juego.desafios())
 	var esp := Control.new()
 	esp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(esp)
-	_texto(v, "[i]A la luz de un farol te ven de lejos. A oscuras, la mitad. Benito los apaga (L), una piedra los rompe y el sereno los vuelve a encender.[/i]", 18)
+	_texto(v, "[i]A la luz de un farol te ven de lejos. A oscuras, la mitad. Benito los apaga (L), una piedra los rompe y el sereno los vuelve a encender.[/i]", 19)
 	_boton(v, "Volver  [M]", alternar_plano, 24)
 
 
@@ -554,20 +595,20 @@ func _desafios(caja: Control, lista: Array) -> void:
 		var f := HBoxContainer.new()
 		f.add_theme_constant_override("separation", 10)
 		caja.add_child(f)
-		f.add_child(_icono("casilla_ok" if d[2] else "casilla", 30))
+		f.add_child(_icono("casilla_ok" if d[2] else "casilla", 22, Ui.CALMA if d[2] else Ui.TENUE))
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", -4)
+		v.add_theme_constant_override("separation", 0)
 		f.add_child(v)
 		var a := Label.new()
 		a.text = d[0]
-		a.add_theme_font_size_override("font_size", 21)
-		a.add_theme_color_override("font_color", TINTA if d[2] else Color(0.4, 0.33, 0.27))
+		a.add_theme_font_override("font", Letra.negrita())
+		a.add_theme_font_size_override("font_size", 17)
+		a.add_theme_color_override("font_color", TINTA if d[2] else Color(TINTA, 0.8))
 		v.add_child(a)
 		var b := Label.new()
 		b.text = d[1]
-		b.add_theme_font_override("font", fuente_it)
-		b.add_theme_font_size_override("font_size", 16)
-		b.add_theme_color_override("font_color", Color(0.4, 0.3, 0.22))
+		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_color_override("font_color", Ui.TENUE)
 		v.add_child(b)
 
 
@@ -581,13 +622,13 @@ func _panel_centrado(capa: Control, ancho: float, velo := 0.55) -> VBoxContainer
 	_limpiar(capa)
 	capa.visible = true
 	var v := ColorRect.new()
-	v.color = Color(0.05, 0.04, 0.06, velo)
+	v.color = Color(0.015, 0.02, 0.03, velo)
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	capa.add_child(v)
 	var centro := CenterContainer.new()
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	capa.add_child(centro)
-	var p := PanelContainer.new()
+	var p := Ui.panel(26, 14)
 	p.custom_minimum_size = Vector2(ancho, 0)
 	centro.add_child(p)
 	var caja := VBoxContainer.new()
@@ -599,13 +640,12 @@ func _panel_centrado(capa: Control, ancho: float, velo := 0.55) -> VBoxContainer
 func _titulo(caja: Control, texto: String, tam := 44) -> void:
 	var t := Label.new()
 	t.text = texto
+	t.add_theme_font_override("font", Letra.titulo())
 	t.add_theme_font_size_override("font_size", tam)
-	t.add_theme_color_override("font_color", ROJO)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caja.add_child(t)
 
 
-func _texto(caja: Control, bb: String, tam := 22) -> RichTextLabel:
+func _texto(caja: Control, bb: String, tam := 18) -> RichTextLabel:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
 	r.fit_content = true
@@ -617,11 +657,16 @@ func _texto(caja: Control, bb: String, tam := 22) -> RichTextLabel:
 	return r
 
 
-func _boton(caja: Control, texto: String, accion: Callable, tam := 28) -> Button:
+func _boton(caja: Control, texto: String, accion: Callable, tam := 19, principal := false) -> Button:
 	var b := Button.new()
 	b.text = texto
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", tam)
+	if principal:
+		for estado in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(estado, Ui.boton(estado, true))
+		for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(c, Ui.FONDO)
 	b.pressed.connect(_pulsar.bind(accion))
 	caja.add_child(b)
 	return b
@@ -637,47 +682,53 @@ func mostrar_titulo() -> void:
 	capa_titulo.visible = true
 	var degrade := TextureRect.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.02, 0.02, 0.04, 0.0))
-	g.set_color(1, Color(0.02, 0.02, 0.04, 0.85))
+	g.set_color(0, Color(0.015, 0.02, 0.03, 0.88))
+	g.set_color(1, Color(0.015, 0.02, 0.03, 0.0))
 	var tg := GradientTexture2D.new()
 	tg.gradient = g
-	tg.fill_from = Vector2(0.5, 0.0)
-	tg.fill_to = Vector2(0.5, 1.0)
+	tg.fill_from = Vector2(0.0, 0.75)
+	tg.fill_to = Vector2(0.85, 0.30)
 	degrade.texture = tg
 	degrade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	degrade.stretch_mode = TextureRect.STRETCH_SCALE
 	degrade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	capa_titulo.add_child(degrade)
 	var v := VBoxContainer.new()
-	_anclar(v, Control.PRESET_CENTER_BOTTOM, Rect2(-500, -470, 1000, 440))
+	_anclar(v, Control.PRESET_BOTTOM_LEFT, Rect2(92, -600, 900, 520))
 	v.alignment = BoxContainer.ALIGNMENT_END
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 10)
 	capa_titulo.add_child(v)
-	var t := _etiqueta_clara(150, Color(0.86, 0.2, 0.15))
-	t.text = "RECONQUISTA"
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_constant_override("outline_size", 22)
-	v.add_child(t)
-	var s := _etiqueta_clara(34)
-	s.text = "Buenos Aires · 1806 · Misión: Las minas"
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	s.add_theme_font_override("font", fuente_it)
+	var s := _etiqueta_clara(17, Ui.ACENTO)
+	s.text = "BUENOS AIRES, 1806"
+	s.add_theme_font_override("font", Letra.rotulo())
 	v.add_child(s)
+	var t := _etiqueta_clara(112)
+	t.text = "RECONQUISTA"
+	t.remove_theme_color_override("font_shadow_color")
+	t.add_theme_font_override("font", Letra.titulo(-1))
+	v.add_child(t)
+	var pie := _etiqueta_clara(22, Color(Ui.TEXTO, 0.82))
+	pie.text = "Sigilo táctico en la ciudad ocupada"
+	v.add_child(pie)
 	var esp := Control.new()
-	esp.custom_minimum_size = Vector2(0, 30)
+	esp.custom_minimum_size = Vector2(0, 26)
 	v.add_child(esp)
 	var fila := HBoxContainer.new()
-	fila.alignment = BoxContainer.ALIGNMENT_CENTER
-	fila.add_theme_constant_override("separation", 20)
+	fila.add_theme_constant_override("separation", 12)
 	v.add_child(fila)
-	var bj := _boton(fila, "   Jugar   ", func(): jugar.emit(), 34)
-	bj.custom_minimum_size = Vector2(260, 64)
-	var bc := _boton(fila, "Créditos", mostrar_creditos, 26)
-	bc.custom_minimum_size = Vector2(200, 64)
+	var bj := _boton(fila, "Jugar: Las minas", func(): jugar.emit(), 22, true)
+	bj.custom_minimum_size = Vector2(250, 56)
+	if FileAccess.file_exists(juego.RUTA_GUARDADO):
+		var bcar := _boton(fila, "Cargar partida", juego.cargar_partida)
+		bcar.custom_minimum_size = Vector2(190, 56)
+	var bc := _boton(fila, "Créditos", mostrar_creditos)
+	bc.custom_minimum_size = Vector2(140, 56)
 	var fila_d := HBoxContainer.new()
-	fila_d.alignment = BoxContainer.ALIGNMENT_CENTER
-	fila_d.add_theme_constant_override("separation", 10)
+	fila_d.add_theme_constant_override("separation", 6)
 	v.add_child(fila_d)
+	var ld := _etiqueta_clara(16, Ui.TENUE)
+	ld.text = "Dificultad   "
+	fila_d.add_child(ld)
 	var grupo_d := ButtonGroup.new()
 	for i in juego.DIFICULTADES.size():
 		var bd := Button.new()
@@ -685,23 +736,13 @@ func mostrar_titulo() -> void:
 		bd.toggle_mode = true
 		bd.button_group = grupo_d
 		bd.focus_mode = Control.FOCUS_NONE
-		bd.custom_minimum_size = Vector2(150, 44)
-		bd.add_theme_font_size_override("font_size", 22)
+		bd.add_theme_font_size_override("font_size", 16)
 		bd.button_pressed = i == juego.dificultad
 		bd.pressed.connect(_elegir_dificultad.bind(i))
 		fila_d.add_child(bd)
-	if FileAccess.file_exists(juego.RUTA_GUARDADO):
-		var bcar := Button.new()
-		bcar.text = "Cargar partida"
-		bcar.focus_mode = Control.FOCUS_NONE
-		bcar.custom_minimum_size = Vector2(190, 44)
-		bcar.add_theme_font_size_override("font_size", 22)
-		bcar.pressed.connect(_pulsar.bind(juego.cargar_partida))
-		fila_d.add_child(bcar)
-	var pie := _etiqueta_clara(18, Color(0.75, 0.72, 0.66))
-	pie.text = "Sigilo táctico en la ciudad ocupada · Enter para empezar · F1: controles"
-	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(pie)
+	var ay := _etiqueta_clara(15, Ui.TENUE)
+	ay.text = "Enter: empezar     F1: controles"
+	v.add_child(ay)
 
 
 func _elegir_dificultad(i: int) -> void:
@@ -725,7 +766,7 @@ func mostrar_creditos() -> void:
 	_titulo(caja, "Créditos", 40)
 	_texto(caja, "[b]Reconquista[/b] · prototipo de la misión «Las minas».\n\n"
 		+ "Hecho con [b]Godot Engine[/b] (MIT) y [b]Blender[/b]. Personajes sobre la Universal Animation Library "
-		+ "de [b]Quaternius[/b] (CC0). Tipografía [b]IM Fell English[/b] de Igino Marini (OFL). "
+		+ "de [b]Quaternius[/b] (CC0). Tipografía [b]Archivo[/b] de Omnibus-Type, Buenos Aires (OFL). "
 		+ "Voces, efectos y música generados con [b]ElevenLabs[/b].\n\n"
 		+ "[i]Los túneles de Álzaga, Sentenach y Esteve y Llach existieron. Bautista, Benito y el sereno son personajes de ficción.[/i]")
 	_boton(caja, "Volver", func(): menu.visible = false)
@@ -741,10 +782,10 @@ func mostrar_briefing() -> void:
 	fila.add_child(pl)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(490, 0)
-	v.add_theme_constant_override("separation", 7)
+	v.add_theme_constant_override("separation", 14)
 	fila.add_child(v)
-	_titulo(v, "Las minas", 44)
-	_texto(v, "[i]Buenos Aires, julio de 1806. Dos vecinos, una pala y un barril de pólvora contra el regimiento 71º.[/i]", 19)
+	_titulo(v, "Las minas", 40)
+	_texto(v, "[i]Buenos Aires, julio de 1806. Dos vecinos, una pala y un barril de pólvora contra el regimiento 71º.[/i]", 18)
 	for d in [["cavar", "[b]Bautista cava[/b] desde el sótano hasta debajo de la cuadra y deja la pólvora. Después, los dos vuelven a la casa."],
 			["campana", "[b]Las campanas[/b] tapan el ruido de la pala. Si un soldado pasa justo encima del túnel, frená: si te oye, se terminó."],
 			["agua", "[b]Benito pasa por aguatero[/b]: caminando tranquilo por la calle, los soldados no lo miran. El oficial sí."],
@@ -752,29 +793,29 @@ func mostrar_briefing() -> void:
 			["golpear", "[b]Sin muertes.[/b] Bautista noquea y carga; Benito ata. Un cuerpo a la vista da la alarma: escondelo."],
 			["ojo", "[b]Una alarma no es el fin.[/b] Tambores, refuerzos y tiros… pero se puede escapar."]]:
 		var f := HBoxContainer.new()
-		f.add_theme_constant_override("separation", 12)
+		f.add_theme_constant_override("separation", 18)
 		v.add_child(f)
-		var ic := _icono(d[0], 50)
+		var ic := _icono(d[0], 30, Ui.ACENTO)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		f.add_child(ic)
-		var t := _texto(f, d[1].replace("[b]", "[color=#8f1f17]").replace("[/b]", "[/color]"), 20)
+		var t := _texto(f, d[1], 18)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var esp := Control.new()
 	esp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(esp)
-	_texto(v, "[i]Clic mueve, doble clic corre, clic derecho cancela. Espacio: pausa táctica. M: este plano. F1: todos los controles. Dificultad: %s.[/i]" % juego.DIFICULTADES[juego.dificultad].nombre, 17)
-	_boton(v, "Empezar  [Enter]", func(): empezar.emit(), 30)
+	_texto(v, "[i]Clic mueve, doble clic corre, clic derecho cancela. Espacio: pausa táctica. M: este plano. F1: todos los controles. Dificultad: %s.[/i]" % juego.DIFICULTADES[juego.dificultad].nombre, 15)
+	_boton(v, "Empezar  [Enter]", func(): empezar.emit(), 21, true)
 
 
 func mostrar_menu() -> void:
 	var caja := _panel_centrado(menu, 560, 0.6)
-	_titulo(caja, "Pausa", 40)
-	_boton(caja, "Continuar", func(): continuar.emit())
-	_boton(caja, "Guardar partida  [F5]", _guardar_desde_menu, 24)
+	_titulo(caja, "Pausa", 34)
+	_boton(caja, "Continuar", func(): continuar.emit(), 19, true)
+	_boton(caja, "Guardar partida  [F5]", _guardar_desde_menu, 17)
 	if FileAccess.file_exists(juego.RUTA_GUARDADO):
-		_boton(caja, "Cargar partida  [F9]", juego.cargar_partida, 24)
-	_boton(caja, "Controles  [F1]", mostrar_ayuda, 22)
-	_boton(caja, "Reiniciar la misión", func(): reintentar.emit())
+		_boton(caja, "Cargar partida  [F9]", juego.cargar_partida, 17)
+	_boton(caja, "Controles  [F1]", mostrar_ayuda, 17)
+	_boton(caja, "Reiniciar la misión", func(): reintentar.emit(), 17)
 	for par in [["Musica", "Música"], ["Efectos", "Efectos"], ["Voces", "Voces"], ["Ambiente", "Ambiente"]]:
 		var fila := HBoxContainer.new()
 		var l := Label.new()
@@ -792,8 +833,8 @@ func mostrar_menu() -> void:
 		s.value_changed.connect(func(v): juego.sonido.fijar_volumen(bus, v))
 		fila.add_child(s)
 		caja.add_child(fila)
-	_boton(caja, "Pantalla completa", _alternar_pantalla, 22)
-	var bq := _boton(caja, _texto_calidad(), func(): pass, 22)
+	_boton(caja, "Pantalla completa", _alternar_pantalla, 17)
+	var bq := _boton(caja, _texto_calidad(), func(): pass, 17)
 	bq.pressed.connect(func():
 		if juego.calidad_auto:
 			juego.calidad_auto = false
@@ -804,7 +845,7 @@ func mostrar_menu() -> void:
 			juego.calidad_auto = true
 			juego.poner_calidad(0)
 		bq.text = _texto_calidad())
-	_boton(caja, "Créditos", mostrar_creditos, 22)
+	_boton(caja, "Créditos", mostrar_creditos, 17)
 
 
 func _texto_calidad() -> String:
@@ -832,12 +873,17 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 	var titulo := "La mina está lista"
 	if not victoria:
 		titulo = "¡Los atraparon!" if texto.contains("rodearon") else "¡Descubrieron la mina!"
-	_titulo(caja, titulo)
+	_titulo(caja, titulo, 40)
+	(caja.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if victoria and not puntaje.is_empty():
+		var centro_e := CenterContainer.new()
+		centro_e.add_child(Estrellas.crear(puntaje.estrellas))
+		caja.add_child(centro_e)
 		var estrellas := Label.new()
-		estrellas.text = "★".repeat(puntaje.estrellas) + "☆".repeat(3 - puntaje.estrellas) + "   " + puntaje.rango
-		estrellas.add_theme_font_size_override("font_size", 34)
-		estrellas.add_theme_color_override("font_color", Color(0.7, 0.5, 0.12))
+		estrellas.text = puntaje.rango
+		estrellas.add_theme_font_override("font", Letra.titulo())
+		estrellas.add_theme_font_size_override("font_size", 28)
+		estrellas.add_theme_color_override("font_color", Ui.ACENTO)
 		estrellas.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caja.add_child(estrellas)
 		if not String(puntaje.get("mencion", "")).is_empty():
@@ -871,13 +917,12 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 		for f in filas:
 			var a := Label.new()
 			a.text = f[0]
-			a.add_theme_font_override("font", fuente_it)
-			a.add_theme_font_size_override("font_size", 19)
-			a.add_theme_color_override("font_color", TINTA)
+			a.add_theme_font_size_override("font_size", 16)
+			a.add_theme_color_override("font_color", Ui.TENUE)
 			tabla.add_child(a)
 			var b := Label.new()
 			b.text = f[1]
-			b.add_theme_font_size_override("font_size", 19)
+			b.add_theme_font_size_override("font_size", 16)
 			b.add_theme_color_override("font_color", TINTA)
 			tabla.add_child(b)
 		var centro := CenterContainer.new()
@@ -887,7 +932,7 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 	fila.alignment = BoxContainer.ALIGNMENT_CENTER
 	fila.add_theme_constant_override("separation", 16)
 	caja.add_child(fila)
-	_boton(fila, "Jugar de nuevo  [R]", func(): reintentar.emit())
+	_boton(fila, "Jugar de nuevo  [R]", func(): reintentar.emit(), 19, true)
 	if not victoria and FileAccess.file_exists(juego.RUTA_GUARDADO):
 		_boton(fila, "Cargar partida  [F9]", juego.cargar_partida)
 
@@ -896,21 +941,14 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 func _extras(r: Control) -> void:
 	caja_sel = Panel.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1.0, 0.85, 0.4, 0.12)
-	sb.border_color = Color(1.0, 0.85, 0.4, 0.9)
-	sb.set_border_width_all(2)
+	sb.bg_color = Color(Ui.PROPIO, 0.10)
+	sb.border_color = Color(Ui.PROPIO, 0.85)
+	sb.set_border_width_all(1)
 	caja_sel.add_theme_stylebox_override("panel", sb)
 	caja_sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caja_sel.visible = false
 	r.add_child(caja_sel)
-	info_guardia = PanelContainer.new()
-	var sb2 := StyleBoxFlat.new()
-	sb2.bg_color = Color(0.94, 0.89, 0.78, 0.94)
-	sb2.border_color = Color(0.35, 0.22, 0.12)
-	sb2.set_border_width_all(2)
-	sb2.set_content_margin_all(8)
-	info_guardia.add_theme_stylebox_override("panel", sb2)
-	info_guardia.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_guardia = Ui.panel(12, 8)
 	info_guardia.visible = false
 	info_lbl = RichTextLabel.new()
 	info_lbl.bbcode_enabled = true
@@ -921,12 +959,12 @@ func _extras(r: Control) -> void:
 	info_lbl.add_theme_color_override("default_color", TINTA)
 	info_lbl.add_theme_font_override("normal_font", fuente)
 	info_lbl.add_theme_font_override("italics_font", fuente_it)
-	info_lbl.add_theme_font_size_override("normal_font_size", 19)
-	info_lbl.add_theme_font_size_override("italics_font_size", 17)
-	info_lbl.add_theme_font_size_override("bold_font_size", 21)
+	info_lbl.add_theme_font_size_override("normal_font_size", 16)
+	info_lbl.add_theme_font_size_override("italics_font_size", 15)
+	info_lbl.add_theme_font_size_override("bold_font_size", 18)
 	info_guardia.add_child(info_lbl)
 	r.add_child(info_guardia)
-	plan_lbl = _etiqueta_clara(24, Color(0.6, 0.88, 1.0))
+	plan_lbl = _etiqueta_clara(18, Ui.PROPIO)
 	_anclar(plan_lbl, Control.PRESET_CENTER_TOP, Rect2(-450, 176, 900, 36))
 	plan_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r.add_child(plan_lbl)
@@ -968,7 +1006,7 @@ func _actualizar_info() -> void:
 	if g.escondido_en.x >= 0:
 		t += "\n[i]Escondido[/i]"
 	if not accion.is_empty():
-		t += "\n[color=#7a2a14]%s[/color]" % textos_acc.get(accion, "")
+		t += "\n[color=#f7b34d]%s[/color]" % textos_acc.get(accion, "")
 	info_lbl.text = t
 	info_guardia.visible = true
 	var m := get_viewport().get_mouse_position()
@@ -1023,8 +1061,7 @@ func _dibujar_alertas() -> void:
 		var lado := dir.orthogonal()
 		var pts := PackedVector2Array([punta + dir * 18.0, punta - dir * 10.0 + lado * 13.0, punta - dir * 10.0 - lado * 13.0])
 		alertas.draw_colored_polygon(pts, color)
-		alertas.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0.1, 0.05, 0.03), 2.0)
-		alertas.draw_circle(punta - dir * 24.0, 9.0, color)
+		alertas.draw_circle(punta - dir * 20.0, 4.0, color, true, -1.0, true)
 
 
 func mostrar_ayuda() -> void:
@@ -1049,7 +1086,7 @@ func mostrar_ayuda() -> void:
 		+ "[b]Cámara:[/b] rueda: acercar hacia el mouse · Q / E: girar 90° · Alt + rueda: girar suave · Shift + rueda o RePág/AvPág: inclinar\n"
 		+ "Ctrl + botón del medio: giro libre de 360° · botón del medio: arrastrar · Inicio: vista normal · F3: seguir al elegido · 1 1: centrar\n"
 		+ "[i]El corte de la casa, abajo a la derecha, muestra el nivel que se mira y quién está en cada uno. Los carteles de las escaleras llevan de un nivel a otro.[/i]\n\n"
-		+ "[i]Un cuerpo escondido en un barril o una carreta no lo ve nadie. Un soldado noqueado despierta y da la alarma: atalo.[/i]", 20)
+		+ "[i]Un cuerpo escondido en un barril o una carreta no lo ve nadie. Un soldado noqueado despierta y da la alarma: atalo.[/i]", 16)
 	_boton(caja, "Cerrar  [Esc]", ocultar_ayuda)
 	raiz.move_child(ayuda, raiz.get_child_count() - 1)
 

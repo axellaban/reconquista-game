@@ -19,7 +19,7 @@ func _initialize() -> void:
 	comprobar(m.ancho == 36 and m.alto == 26, "mapa de 36x26 (%dx%d)" % [m.ancho, m.alto])
 	comprobar(m.azotea.size() == m.alto and m.subsuelo.size() == m.alto, "las tres capas tienen el mismo alto")
 	comprobar(m.comandos.size() == 2, "dos comandos")
-	comprobar(m.guardias.size() == 6, "seis soldados (cinco y el oficial)")
+	comprobar(m.guardias.size() == 7, "siete soldados (cinco, el oficial y el dragón)")
 	comprobar(m.guardias.filter(func(g): return g.oficial).size() == 1, "un oficial")
 	comprobar(m.escondites().size() >= 4, "hay escondites (barriles y carretas)")
 	comprobar(m.objetivo.size() == 8, "ocho celdas objetivo bajo la cuadra")

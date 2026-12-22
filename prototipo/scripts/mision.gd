@@ -26,6 +26,9 @@ var trampillas: Array = []            # [Vector2i]
 var faroles: Array = []               # [Vector2i]
 var zona_inicio := Rect2i()
 var objetivo: Array = []              # celdas del subsuelo marcadas con !
+var puertas_cerradas := {}            # celda -> true mientras la hoja está cerrada (tapa la vista)
+var bichos: Array = []                # [especie, Vector3i]
+var cornisas: Array = []              # [desde, hasta] en el mundo: donde duermen las palomas
 var perros: Array = []                # [Vector2i]
 var chimeneas: Array = []             # [Vector2i]
 var banderas: Array = []              # [Vector2i]
@@ -84,6 +87,12 @@ func _entidad(p: PackedStringArray) -> void:
 			comandos.append({"id": p[1], "x": int(p[2]), "y": int(p[3]), "capa": NOMBRES_CAPA[p[4]]})
 		"escalera":
 			escaleras.append([Vector2i(int(p[1]), int(p[2])), Vector2i(int(p[3]), int(p[4]))])
+		"gallina", "gato", "rata":
+			bichos.append([p[0], Vector3i(int(p[1]), int(p[2]), NOMBRES_CAPA[p[3]] if p.size() > 3 else Capa.SUPERFICIE)])
+		"palomas":          # xa,ya xb,yb altura
+			var a := p[1].split(",")
+			var b := p[2].split(",")
+			cornisas.append([Vector3(float(a[0]), float(p[3]), float(a[1])), Vector3(float(b[0]), float(p[3]), float(b[1]))])
 		"perro":
 			perros.append(Vector2i(int(p[1]), int(p[2])))
 		"chimenea":
@@ -96,8 +105,8 @@ func _entidad(p: PackedStringArray) -> void:
 				sereno.append(Vector3i(int(xy[0]), int(xy[1]), Capa.SUPERFICIE))
 		"inicio":
 			zona_inicio = Rect2i(int(p[1]), int(p[2]), int(p[3]) - int(p[1]) + 1, int(p[4]) - int(p[2]) + 1)
-		"guardia", "oficial":
-			var g := {"id": p[1], "capa": NOMBRES_CAPA[p[2]], "tipo": p[3], "oficial": p[0] == "oficial"}
+		"guardia", "oficial", "dragon":
+			var g := {"id": p[1], "capa": NOMBRES_CAPA[p[2]], "tipo": p[3], "oficial": p[0] == "oficial", "jinete": p[0] == "dragon"}
 			if p[3] == "patrulla":
 				var puntos: Array = []
 				for i in range(4, p.size()):
@@ -142,7 +151,7 @@ func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
 		return false
 	match capa:
 		Capa.SUPERFICIE:
-			if perfil == "carro":          # el carro del aguatero no sale de la calle
+			if perfil == "carro" or perfil == "jinete":          # ni el carro ni los caballos salen de la calle
 				return sup(x, y) == "."
 			# la casa alquilada es el refugio: los soldados no entran a las casas de los vecinos
 			if perfil.begins_with("guardia") and sup(x, y) != "." and zona_inicio.grow(1).has_point(Vector2i(x, y)):
@@ -160,7 +169,7 @@ func bloquea_vision(capa: int, x: int, y: int) -> bool:
 	if not dentro(x, y):
 		return true
 	if capa == Capa.SUPERFICIE:
-		return sup(x, y) in SUP_BLOQUEA_VISION
+		return sup(x, y) in SUP_BLOQUEA_VISION or puertas_cerradas.get(Vector2i(x, y), false)
 	return false
 
 

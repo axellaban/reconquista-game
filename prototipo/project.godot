@@ -7,7 +7,7 @@ config_version=5
 config/name="Reconquista - Las minas (prototipo)"
 config/description="Prototipo de la misión 3 de RECONQUISTA: táctica y sigilo en el Buenos Aires de 1806."
 run/main_scene="res://escenas/principal.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Forward Plus")
 
 [display]
 
@@ -20,13 +20,29 @@ window/stretch/aspect="expand"
 
 pointing/emulate_touch_from_mouse=false
 
+[gui]
+
+theme/custom_font="res://assets/fuentes/letra_base.tres"
+
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.web="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 limits/opengl/max_lights_per_object=16
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/screen_space_aa=2
+anti_aliasing/quality/use_debanding=true
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/atlas_size=8192
+environment/ssao/quality=3
+environment/ssao/half_size=false
+environment/ssil/quality=2
+environment/volumetric_fog/volume_size=128
+environment/volumetric_fog/volume_depth=128
+environment/glow/upscale_mode=1
 lights_and_shadows/directional_shadow/size=4096
 
 [shader_globals]
@@ -43,6 +59,16 @@ mapa_cielo={
 viento={
 "type": "float",
 "value": 1.0
+}
+
+foco_dist={
+"type": "float",
+"value": 0.0
+}
+
+moderno={
+"type": "float",
+"value": 0.0
 }
 
 lluvia={

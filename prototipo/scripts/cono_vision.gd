@@ -14,6 +14,7 @@ var _malla := ArrayMesh.new()
 var _ultima_pos := Vector3(INF, 0, 0)
 var _ultima_mirada := 0.0
 var _ultimo_color := Color.BLACK
+var _presencia := 0.0
 
 
 func preparar(g: Guardia, m: Mision) -> void:
@@ -29,7 +30,33 @@ func preparar(g: Guardia, m: Mision) -> void:
 	global_transform = Transform3D.IDENTITY
 
 
-func _process(_delta: float) -> void:
+## Como en los tácticos de hoy, no se dibujan todos a la vez: el que se mira con el mouse, el que
+## sospecha o busca, y el que tiene a uno de los nuestros al alcance. Alt los muestra todos.
+func _importa() -> bool:
+	var j: Node = guardia.juego
+	if j.mostrar_todo or guardia == j.guardia_hover or guardia == j.guardia_fijado:
+		return true
+	if not guardia.activo():
+		return false
+	if guardia.estado != Guardia.Estado.RUTINA or guardia.alerta > 0.02:
+		return true
+	for c: Comando in j.comandos:
+		if c.capa() == Mision.Capa.SUBSUELO:
+			continue
+		var d := c.global_position - guardia.global_position
+		var plano := Vector2(d.x, d.z)
+		if plano.length() < Guardia.ALCANCE + 1.5 and absf(angle_difference(plano.angle(), guardia.mirada)) < Guardia.FOV * 0.5 + 0.35 \
+				and mision.sup(c.celda().x, c.celda().y) != "_":
+			return true
+	return false
+
+
+func _process(delta: float) -> void:
+	_presencia = move_toward(_presencia, 1.0 if _importa() else 0.0, delta * 4.0)
+	visible = _presencia > 0.01
+	_mat.set_shader_parameter("presencia", _presencia)
+	if not visible:
+		return
 	_mat.set_shader_parameter("alerta", guardia.alerta if guardia.estado == Guardia.Estado.SOSPECHA else 0.0)
 	var col := guardia.color_cono()
 	if col != _ultimo_color:

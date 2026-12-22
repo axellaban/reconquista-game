@@ -224,7 +224,7 @@ func _correr() -> void:
 		comprobar(not juego.terminado, "la alarma no termina la misión")
 		comprobar(juego.stats.cuerpos_descubiertos == 1 and juego.stats.alarmas == 1, "se cuentan el cuerpo y la alarma")
 		comprobar(juego.refuerzos_llamados == 1, "salen refuerzos de la Ranchería")
-		comprobar(juego.guardias.size() == 8, "hay dos soldados más")
+		comprobar(juego.guardias.size() == 9, "hay dos soldados más")
 	for gg in juego.guardias:
 		gg.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -238,7 +238,7 @@ func _correr() -> void:
 	juego.guardar_partida()
 	comprobar(FileAccess.file_exists(JUEGO.RUTA_GUARDADO), "se escribió la partida")
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(JUEGO.RUTA_GUARDADO))
-	comprobar(typeof(d) == TYPE_DICTIONARY and d.guardias.size() == 8, "la partida tiene a los ocho soldados")
+	comprobar(typeof(d) == TYPE_DICTIONARY and d.guardias.size() == 9, "la partida tiene a los nueve soldados")
 	var pos_b: Vector3 = b.global_position
 	var id_atado: String = g.id
 	juego.queue_free()
@@ -254,7 +254,7 @@ func _correr() -> void:
 	comprobar(absf(juego.t_juego - t_antes) < 2.0, "se recupera el reloj")
 	comprobar(b.heridas == 1, "Bautista sigue herido")
 	comprobar(b.global_position.distance_to(pos_b) < 0.6, "Bautista vuelve a su lugar")
-	comprobar(juego.guardias.size() == 8, "vuelven los refuerzos")
+	comprobar(juego.guardias.size() == 9, "vuelven los refuerzos")
 	var g2: Guardia = null
 	for gg in juego.guardias:
 		if gg.id == id_atado:

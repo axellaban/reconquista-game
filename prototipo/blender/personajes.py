@@ -28,7 +28,7 @@ import cuerpo  # noqa: E402
 # de la librería solo se guarda lo que cada uno todavía usa; el resto es propio (animaciones.py)
 MARCHAS = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop"]
 COMANDO = MARCHAS + ["Crouch_Fwd_Loop", "Crouch_Idle_Loop", "Fixing_Kneeling", "PickUp_Table", "Hit_Chest", "Death01", "Idle_Talking_Loop"]
-GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
+GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "dragon": [], "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
 
 # ---------------------------------------------------------------- funciones de distancia
 V = np.array
@@ -571,13 +571,14 @@ def caja_girada(c, mat, centro, medidas, rot=None):
 
 
 # ---------------------------------------------------------------- personajes
-def casaca(m, largo_faldon, oficial=False):
+def casaca(m, largo_faldon, oficial=False, mat="casaca", con_faldon=True):
     b = torso(m, 0.013)
     d = lambda p: b(p) - 0.003 * np.clip((np.abs(p[..., 0]) - 0.2) / 0.1, 0, 1)
     f = lambda p: d(p) + brazos_arrugados(p) + tela(p, 0.0024) + pliegue(p, (0, 0, 1.075), 2, 0.055, 0.050, 0.0035) * (np.abs(p[..., 0]) < 0.25)
     f = cruzar(f, plano((0, 0.12, -1), -0.985), plano((0, 0, 1), 1.492), lambda p: np.abs(p[..., 0]) - 0.700)
-    m.parte("casaca", f, (-0.74, -0.24, 0.93), (0.74, 0.24, 1.56), 0.0100, TRONCO + BRAZOS, 0.055, 5200)
-    faldon(m, "casaca", 1.05, largo_faldon, vuelo=0.055 if oficial else 0.030, medio=0.012)
+    m.parte(mat, f, (-0.74, -0.24, 0.93), (0.74, 0.24, 1.56), 0.0100, TRONCO + BRAZOS, 0.055, 5200)
+    if con_faldon:
+        faldon(m, mat, 1.05, largo_faldon, vuelo=0.055 if oficial else 0.030, medio=0.012)
     # solapa, cuello, puños y vueltas: cáscaras pegadas al cuerpo
     solapa = cruzar(inflar(d, 0.0065), lambda p: np.abs(p[..., 0]) - (0.036 + 0.11 * np.clip(p[..., 2] - 1.06, 0, 0.36)), plano((0, 1, 0), 0.0), plano((0, 0, -1), -1.05), plano((0, 0, 1), 1.455))
     abre = lambda p: 0.0035 - np.abs(p[..., 0])
@@ -639,6 +640,57 @@ def soldado_b(m):
     """Otro infante: más ancho, pelirrojo y con más años; así la patrulla no es un ejército de clones."""
     soldado(m, {"caucasian-male-young": 0.55, "caucasian-male-old": 0.45, "universal-male-young-maxmuscle-averageweight": 0.4, "head-square": 0.5, "nose-hump-incr": 0.6, "chin-jaw-drop-incr": 0.3, "mouth-scale-horiz-incr": 0.4},
             pelo=(0.36, 0.16, 0.065), patillas=2.0, sombra_barba=0.6, arrugas=0.45, semilla=5, iris=(0.24, 0.32, 0.24))
+
+
+def dragon(m):
+    """Dragón ligero del 20.º: chaqueta azul corta, casco Tarleton con cresta de oso, botas altas, sable y carabina."""
+    m.encarnar({"caucasian-male-young": 0.8, "caucasian-male-old": 0.2, "male-young-averagemuscle-averageweight-idealproportions": 0.6, "head-rectangular": 0.4, "nose-greek-incr": 0.3, "chin-prominent-incr": 0.3, "cheek-bones-incr": 0.4},
+               (0.67, 0.475, 0.375), pelo=(0.16, 0.10, 0.06), patillas=2.4, sombra_barba=0.5, rojo=1.4, iris=(0.20, 0.27, 0.32), semilla=8, tapa=1.72)
+    manos(m, "blanco")
+    d = casaca(m, 0.86, mat="casaca_azul", con_faldon=False)
+    pantalon(m, "blanco", hasta=0.42, caras=2400, amp=0.0040, arriba=0.992)
+    botas(m, "negro", alto=0.53, ancho=0.016)
+    # alamares blancos: cordones de lado a lado del pecho
+    al = [cruzar(inflar(d, 0.0085), franja((0, 0, 1), z, 0.0055), plano((0, 1, 0), 0.0), lambda p, z=z: np.abs(p[..., 0]) - (0.052 + 0.115 * (z - 1.08))) for z in np.arange(1.09, 1.45, 0.034)]
+    m.parte("blanco", unir(*al, k=0.001), (-0.12, -0.24, 1.07), (0.12, -0.02, 1.46), 0.0058, TRONCO, 0.055, 2200)
+    # bandolera de la carabina y cinturón del sable
+    cr = cruzar(inflar(d, 0.0155), franja((0.80, 0, 0.60), 0.60 * 1.245, 0.026), plano((0, 0, -1), -1.03), lambda p: np.abs(p[..., 0]) - 0.165)
+    m.parte("blanco", cr, (-0.25, -0.24, 1.02), (0.25, 0.24, 1.55), 0.0090, TRONCO, 0.055, 900)
+    m.parte("blanco", cruzar(inflar(d, 0.0125), franja((0, 0, 1), 1.030, 0.020), lambda p: np.abs(p[..., 0]) - 0.24), (-0.24, -0.24, 0.99), (0.24, 0.22, 1.07), 0.0088, ["DEF-hips", "DEF-spine.001"], 0.08, 700)
+    m.parte("bronce", caja((0, frente(d, 0.0, 1.03) - 0.014, 1.030), (0.026, 0.006, 0.022), 0.006), (-0.04, -0.26, 0.99), (0.04, 0.0, 1.07), 0.0065, ["DEF-spine.001"], caras=140)
+    # casco Tarleton: cuero negro, visera, turbante y cresta de oso de adelante hacia atrás
+    casco = cruzar(elipsoide((0, 0.006, 1.795), (0.114, 0.134, 0.122)), plano((0, 0, -1), -1.752))
+    visera = cruzar(elipsoide((0, -0.085, 1.758), (0.096, 0.092, 0.013)), plano((0, 1, 0), -0.02))
+    m.en_cabeza("negro", unir(casco, visera, k=0.008), (-0.14, -0.20, 1.72), (0.14, 0.17, 1.94), 0.0085, 1000)
+    turb = lambda p: np.hypot(np.maximum(np.abs(np.hypot(p[..., 0] / 0.118, (p[..., 1] - 0.006) / 0.138) - 1) * 0.125 - 0.004, 0), np.maximum(np.abs(p[..., 2] - 1.785) - 0.014, 0)) - 0.0085 + 0.0035 * np.sin(np.arctan2(p[..., 1], p[..., 0]) * 22 + p[..., 2] * 160)
+    m.en_cabeza("faja", turb, (-0.15, -0.16, 1.75), (0.15, 0.17, 1.82), 0.0072, 900)
+    def cresta(p):
+        """Arco de piel por el medio del casco, de la frente a la nuca."""
+        y, z = p[..., 1] - 0.012, p[..., 2] - 1.795
+        a = np.arctan2(z, y)
+        r = np.hypot(y / 1.10, z)
+        medio = np.clip(a, -0.25, 2.75)
+        cy, cz = 0.150 * np.cos(medio) * 1.10, 0.150 * np.sin(medio)
+        q = np.sqrt((p[..., 0] / 0.80) ** 2 + (y - cy) ** 2 + (z - cz) ** 2)
+        return (q - 0.050 + 0.0095 * np.sin(a * 46 + p[..., 0] * 90) * np.sin(p[..., 0] * 120 + r * 70) + 0.006 * np.sin(a * 23 + r * 140)) * 0.8
+    m.en_cabeza("piel_oso", cresta, (-0.07, -0.24, 1.72), (0.07, 0.26, 2.02), 0.0080, 1700)
+    m.en_cabeza("bronce", cruzar(inflar(casco, 0.0045), plano((0, 1, 0), 0.0), franja((0, 0, 1), 1.826, 0.010)), (-0.13, -0.16, 1.80), (0.13, 0.02, 1.85), 0.0065, 260)
+    pen = capsula((0.118, -0.010, 1.80), (0.122, -0.004, 1.985), 0.012, 0.021)
+    m.en_cabeza("blanco", lambda p: pen(p) + 0.003 * np.sin(p[..., 2] * 260), (0.08, -0.05, 1.77), (0.16, 0.04, 2.03), 0.0075, 220)
+
+    def sable(c):
+        rot = Matrix.Rotation(math.radians(-10), 4, "Y") @ Matrix.Rotation(math.radians(34), 4, "X")
+        eje = rot @ Vector((0, 0, 1))
+        o = Vector((0.222, 0.06, 0.95))
+        c.cilindro("gris", o - eje * 0.40, 0.018, 0.84, lados=8, rot=rot)
+        for k in (0.08, 0.36, 0.78):
+            c.cilindro("bronce", o - eje * k, 0.021, 0.030, lados=8, rot=rot)
+        c.cilindro("negro", o + eje * 0.09, 0.013, 0.13, lados=7, rot=rot)
+        caja_girada(c, "bronce", o + eje * 0.022, (0.09, 0.04, 0.012), rot=rot)
+        c.cilindro("bronce", o + eje * 0.09 + Vector((0.034, 0, 0)), 0.006, 0.13, lados=5, rot=rot)
+    m.pieza("DEF-hips", sable)
+    eje = Matrix.Rotation(math.radians(30), 4, "Y") @ Vector((0, 0, 1))
+    armas.colgar(m, armas.carabina(), animaciones.marco(Vector((-0.02, m.atras + 0.030, 1.25)) - eje * 0.16, eje, (0, 1, 0)))
 
 
 def oficial(m):
@@ -860,7 +912,7 @@ def sereno(m):
     m.pieza("DEF-hand.L", chuzo)
 
 
-TIPOS = {"soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "sereno": sereno}
+TIPOS = {"dragon": dragon, "soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "sereno": sereno}
 
 
 def aflojar(arm, accion, piernas=0.74, brazos=8.0, dedos=0.45):

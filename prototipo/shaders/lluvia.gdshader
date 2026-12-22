@@ -7,6 +7,7 @@ global uniform vec4 mapa_caja;
 global uniform float vista_azotea;
 global uniform float vista_subsuelo;
 global uniform float lluvia;
+global uniform float moderno;
 uniform vec3 centro;
 uniform float radio = 24.0;
 
@@ -30,8 +31,8 @@ void vertex() {
 	}
 	float largo = mix(0.40, 0.95, fuerte) * (0.7 + 0.6 * s.x);
 	vec3 der = normalize(cross(caida, INV_VIEW_MATRIX[2].xyz));
-	vec3 pos = p + der * VERTEX.x * mix(0.018, 0.024, fuerte) * vale - caida * VERTEX.y * largo * vale;
-	claro = mix(0.26, 0.36, fuerte) * (0.5 + 0.7 * s.y);
+	vec3 pos = p + der * VERTEX.x * mix(1.0, 0.62, moderno) * mix(0.018, 0.024, fuerte) * vale - caida * VERTEX.y * largo * vale;
+	claro = mix(1.0, 0.6, moderno) * mix(0.26, 0.36, fuerte) * (0.5 + 0.7 * s.y);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(pos, 1.0);
 }
 

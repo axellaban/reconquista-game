@@ -2,6 +2,7 @@
 #include "res://shaders/cortes.gdshaderinc"
 global uniform vec4 mapa_caja;        // rectángulo jugable (xmin, zmin, xmax, zmax)
 global uniform float lluvia;
+global uniform float moderno;         // 1: Forward+ (reflejos y rebotes de verdad); 0: navegador
 global uniform sampler2D mapa_cielo : filter_nearest, repeat_disable;
 global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
 global uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
@@ -76,12 +77,15 @@ void fragment() {
 		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.78) ? corte_ed_alt.x : 100.0,
 				en_caja(corte_ed_b, pos_mundo.xz, 0.78) ? corte_ed_alt.y : 100.0));
 		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -1.02) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -1.02) ? corte_ed_alt.w : 100.0));
-		vec3 haz = -normalize(INV_VIEW_MATRIX[2].xyz);
+		vec3 haz = normalize(pos_mundo - CAMERA_POSITION_WORLD);
 		vec3 q = tope < 50.0 ? pos_mundo + haz * ((tope - pos_mundo.y) / min(haz.y, -0.05)) : pos_mundo;
 		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.34).rgb * 2.0;
 		float gr = texture(macro, q.xz * 0.21).g;
-		ALBEDO = vec3(0.37, 0.29, 0.225) * mix(vec3(1.0), ad, 0.62) * mix(0.75, 1.12, gr);
+		// tapa oscura y lisa con la textura apenas insinuada: el corte se lee sin robar la vista
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr);
 		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		LIGHT_VERTEX = (VIEW_MATRIX * vec4(q + vec3(0.0, 0.10, 0.0), 1.0)).xyz;     // despegado: sin sombra en peine
 	} else {
@@ -200,7 +204,8 @@ void fragment() {
 				float lz = mc_.x > 0.0 && mc_.x < 1.0 && mc_.y > 0.0 && mc_.y < 1.0 ? texture(mapa_luz, mc_ + riz * 0.02).r : 0.1;
 				vec3 cielo = mix(vec3(0.050, 0.066, 0.094), vec3(0.23, 0.145, 0.070), smoothstep(0.2, 0.95, lz));
 				brillo = cielo * charco * (0.55 + 0.8 * mc.b + riz.x * 0.5 + fres * 1.6) + cielo * anillo * 1.4;
-				moja = mix(moja * 0.75 + orilla * 0.45, 0.93, charco);
+				// lo mojado sin agua encima brilla apenas: el brillo entero queda para el charco
+				moja = mix(mix(moja * 0.75 + orilla * 0.45, moja * 0.42 + orilla * 0.18, moderno), 0.93, charco);
 			} else {
 				base *= pig;
 				if (patron < 16) {
@@ -244,7 +249,7 @@ void fragment() {
 		ALBEDO = base;
 		AO = hueco;
 		ROUGHNESS = clamp(mix(1.0 - lisura * 0.75, 0.14, clamp(moja, 0.0, 1.0)), 0.10, 1.0);
-		EMISSION = base * emision + brillo;
+		EMISSION = base * emision + brillo * mix(1.0, 0.45, moderno);
 		if (patron == 18) {
 			// ventana encendida: la vela está adentro, no pintada en el vidrio
 			float vel = texture(macro, vec2(pos_mundo.x + pos_mundo.z, pos_mundo.y * 0.7) * 0.31).g;
@@ -256,7 +261,7 @@ void fragment() {
 			// luz de borde de luna y un relleno suave: de noche los personajes se despegan del fondo
 			float canto = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 			float arriba = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.5 + 0.5, 0.0, 1.0);
-			EMISSION += (vec3(0.16, 0.20, 0.27) * pow(canto, 3.0) * arriba + base * mix(0.06, 0.17, arriba)) * (1.0 - pen * 0.8);
+			EMISSION += (vec3(0.16, 0.20, 0.27) * pow(canto, 3.0) * arriba + base * mix(0.06, 0.17, arriba)) * (1.0 - pen * 0.8) * mix(1.0, 0.55, moderno);
 		}
 	}
 }

@@ -1,8 +1,7 @@
 class_name BotonIcono
 extends Button
-## Botón de la interfaz con ícono grabado, tecla, nombre, cantidad y reloj de espera.
+## Botón de la interfaz: glifo plano, tecla, nombre, cantidad y reloj de espera.
 
-const TINTA := Color(0.17, 0.10, 0.06)
 var clave := ""
 var icono: Texture2D
 var rotulo := ""
@@ -24,6 +23,10 @@ static func crear(c: String, r: String, t: String, f: Font, tam: Vector2) -> Bot
 	b.custom_minimum_size = tam
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = "%s  [%s]" % [r, t]
+	for e in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		b.add_theme_stylebox_override(e, StyleBoxEmpty.new())
+	b.mouse_entered.connect(b.queue_redraw)
+	b.mouse_exited.connect(b.queue_redraw)
 	return b
 
 
@@ -43,39 +46,41 @@ func estado(faltan: float, armado: bool, n := -1) -> void:
 
 
 func _draw() -> void:
-	var con_rotulo := size.y > 70.0
-	var lado := minf(size.x - 12.0, size.y - (26.0 if con_rotulo else 10.0))
-	var o := Vector2((size.x - lado) * 0.5, 4.0 if con_rotulo else (size.y - lado) * 0.5)
-	draw_texture_rect(icono, Rect2(o, Vector2(lado, lado)), false, Color(1, 1, 1, 0.38) if disabled else Color.WHITE)
+	var fondo := Color(1, 1, 1, 0.0)
+	if activo:
+		fondo = Color(Ui.ACENTO, 0.20)
+	elif not disabled and is_hovered():
+		fondo = Color(1, 1, 1, 0.11 if not button_pressed else 0.2)
+	if fondo.a > 0.0:
+		Ui.redondo(self, Rect2(Vector2.ONE, size - Vector2.ONE * 2), 7, fondo, Ui.ACENTO, 1.0 if activo else 0.0)
+	var con_rotulo := not rotulo.is_empty() and size.y > 62.0
+	var lado := 34.0 if con_rotulo else minf(size.x, size.y) - 20.0
+	var o := Vector2((size.x - lado) * 0.5, 12.0 if con_rotulo else (size.y - lado) * 0.5)
+	var tono := Ui.ACENTO if activo else Ui.TEXTO
+	if disabled:
+		tono = Color(Ui.TEXTO, 0.26)
+	draw_texture_rect(icono, Rect2(o, Vector2(lado, lado)), false, tono)
 	if espera > 0.0:
 		var c := o + Vector2(lado, lado) * 0.5
-		var pts := PackedVector2Array([c])
-		for i in 25:
-			var a := -PI * 0.5 - TAU * (espera / espera_max) * i / 24.0
-			pts.append(c + Vector2(cos(a), sin(a)) * lado * 0.48)
-		if espera / espera_max > 0.02:
-			draw_colored_polygon(pts, Color(0.17, 0.10, 0.06, 0.45))
-		_centrado("%d" % ceili(espera), c.y + 9.0, 25, Color(1, 0.96, 0.85), 7)
+		draw_arc(c, lado * 0.62, 0, TAU, 40, Color(1, 1, 1, 0.12), 3.0, true)
+		draw_arc(c, lado * 0.62, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - espera / espera_max), 40, Ui.ACENTO, 3.0, true)
+		_centrado(Letra.negrita(), "%d" % ceili(espera), c.y + 7.0, 19, Ui.TEXTO)
 	if con_rotulo:
-		_centrado(rotulo, size.y - 7.0, 15, TINTA if not disabled else Color(0.4, 0.33, 0.27), 0)
-	# la tecla, en su esquina
+		_centrado(fuente, rotulo, size.y - 8.0, 13, Color(Ui.TEXTO, 0.35) if disabled else (Ui.ACENTO if activo else Ui.TENUE))
 	if not tecla.is_empty():
-		var r := Rect2(Vector2(size.x - 19, 2), Vector2(17, 18))
-		draw_rect(r, Color(0.17, 0.10, 0.06, 0.88))
-		var an := fuente.get_string_size(tecla, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		draw_string(fuente, r.position + Vector2((17 - an) * 0.5, 14), tecla, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.96, 0.9, 0.76))
+		draw_string(Letra.negrita(), Vector2(7, 15), tecla, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Ui.TENUE, 0.45 if disabled else 0.9))
 	if cantidad >= 0:
-		draw_circle(Vector2(11, size.y - 11), 9.5, Color(0.62, 0.12, 0.09) if cantidad > 0 else Color(0.45, 0.38, 0.32))
 		var tx := str(cantidad)
-		var an := fuente.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		draw_string(fuente, Vector2(11 - an * 0.5, size.y - 6), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.95, 0.85))
-	if activo:
-		draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2), Color(0.80, 0.50, 0.10), false, 4.0)
+		var an := Letra.negrita().get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var q := Vector2(size.x - 14, 13)
+		if cantidad > 0:
+			draw_circle(q, 8.5, Ui.ACENTO, true, -1.0, true)
+		draw_string(Letra.negrita(), q + Vector2(-an * 0.5, 4.8), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Ui.FONDO if cantidad > 0 else Color(Ui.TENUE, 0.5))
 
 
-func _centrado(t: String, y: float, tam: int, color: Color, borde: int) -> void:
-	var an := fuente.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-	var p := Vector2((size.x - an) * 0.5, y)
-	if borde > 0:
-		draw_string_outline(fuente, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, borde, TINTA)
-	draw_string(fuente, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)
+func _centrado(f: Font, t: String, y: float, tam: int, color: Color) -> void:
+	var an := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	while an > size.x - 4.0 and tam > 10:
+		tam -= 1
+		an = f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	draw_string(f, Vector2((size.x - an) * 0.5, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)

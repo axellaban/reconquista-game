@@ -13,7 +13,7 @@ const TAPA_CAMPANAS := 0.3          # el ruido de cavar se oye a esta fracción 
 const COLORES_RUIDO := {
 	"cavar": Color(0.95, 0.75, 0.35), "plantar": Color(0.95, 0.45, 0.25),
 	"silbido": Color(0.7, 0.85, 1.0), "piedra": Color(0.85, 0.85, 0.8),
-	"perro": Color(1.0, 0.55, 0.4), "grito": Color(1.0, 0.4, 0.3),
+	"perro": Color(1.0, 0.55, 0.4), "gallina": Color(1.0, 0.75, 0.45), "grito": Color(1.0, 0.4, 0.3),
 	"explosion": Color(1.0, 0.62, 0.25),
 	"golpe": Color(0.95, 0.6, 0.45), "disparo": Color(1.0, 0.3, 0.2),
 }
@@ -95,6 +95,8 @@ var senuelos: Array = []               # [{tipo, pos, nodo, reservado, tomado}]
 var orden_leida := false               # la orden de guardia del oficial: se ven todas las rondas
 var plan := {}                         # Comando -> {tipo, arg, marca}
 var guardia_hover: Guardia = null
+var guardia_fijado: Guardia = null      # el último que se miró: su cono queda un rato
+var _t_fijado := 0.0
 var mostrar_todo := false              # Alt: escondites, trampillas, rutas
 var _id_huella := 0
 var _arrastre_desde := Vector2.ZERO
@@ -205,30 +207,13 @@ func _piezas_del_nivel() -> void:
 
 
 func _entorno() -> void:
-	_env = Environment.new()
-	_env.background_mode = Environment.BG_COLOR
-	_env.background_color = Color(0.045, 0.055, 0.080)
-	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.50, 0.60, 0.80)
-	_env.ambient_light_energy = 0.40
-	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_env.tonemap_white = 3.5
-	_env.glow_enabled = true
-	_env.glow_intensity = 0.5
-	_env.glow_strength = 1.0
-	_env.glow_bloom = 0.0
-	_env.glow_hdr_threshold = 0.95
-	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.16, 0.19, 0.25)
-	_env.fog_density = 0.003
-	# bruma rasante sobre el río, no sobre la calle: el agua y los barcos quedan nítidos
-	_env.fog_height = -6.5
-	_env.fog_height_density = 0.12
-	_env.fog_sky_affect = 0.0
+	_env = Entorno.crear()
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
+	if Entorno.moderno():
+		RenderingServer.global_shader_parameter_set("moderno", 1.0)
+		Entorno.bruma(self)
 	_luna = DirectionalLight3D.new()
 	_luna.light_color = Color(0.70, 0.81, 1.0)
 	_luna.light_energy = 0.72
@@ -239,6 +224,8 @@ func _entorno() -> void:
 	_luna.shadow_blur = 1.8
 	_luna.directional_shadow_max_distance = 80.0
 	_luna.rotation_degrees = Vector3(-52, -35, 0)
+	if Entorno.moderno():
+		Entorno.luna(_luna)
 	add_child(_luna)
 	for f in mision.faroles:
 		_crear_farol(f)
@@ -259,6 +246,8 @@ func _crear_farol(f: Vector2i) -> void:
 	l.shadow_normal_bias = 2.4
 	l.shadow_blur = 2.2
 	l.position = base + Vector3(0, 0.45, 0)
+	if Entorno.moderno():
+		Entorno.farol(l)
 	add_child(l)
 	var vidrio := MeshInstance3D.new()
 	var caja := BoxMesh.new()
@@ -281,6 +270,8 @@ func _material_llama() -> StandardMaterial3D:
 
 
 func _halo(pos: Vector3, diametro: float, fuerza: float, color := Color(1.0, 0.66, 0.32)) -> MeshInstance3D:
+	if Entorno.moderno():
+		fuerza *= 0.45          # el resto del halo lo pone la bruma de verdad
 	var mi := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE * diametro
@@ -355,6 +346,9 @@ func _antorchas_porton() -> void:
 		l.omni_range = 6.5
 		l.omni_attenuation = 1.5
 		l.position = pos + Vector3(0, 0.3, 0.35)
+		if Entorno.moderno():
+			Entorno.farol(l)
+			l.shadow_enabled = true
 		add_child(l)
 		_halo(pos + Vector3(0, 0.15, 0.1), 2.6, 0.4, Color(1.0, 0.5, 0.2))
 		_antorchas.append([l, llama])
@@ -400,7 +394,7 @@ var _mat_tinta: ShaderMaterial
 
 
 func _posproceso() -> void:
-	# tinta y oclusión: un cuadrado que tapa la pantalla y lee la profundidad de lo opaco
+	# en el navegador la oclusión la hace un cuadrado que tapa la pantalla y lee la profundidad; en PC, el motor
 	var cuad := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(2, 2)
@@ -413,6 +407,7 @@ func _posproceso() -> void:
 	cuad.material_override = _mat_tinta
 	camara.camara.add_child(cuad)
 	cuad.position = Vector3(0, 0, -10)
+	cuad.visible = not Entorno.moderno()
 	var capa := CanvasLayer.new()
 	capa.layer = 1
 	add_child(capa)
@@ -443,11 +438,13 @@ func _crear_unidades() -> void:
 
 
 func _crear_guardia(d: Dictionary) -> Guardia:
-	var g := Guardia.new()
+	var g: Guardia = Dragon.new() if d.get("jinete", false) else Guardia.new()
 	g.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(g)
 	# dos infantes distintos que se alternan: la guarnición no es un ejército de clones
 	var ruta := "res://assets/personajes/oficial.glb" if d.get("oficial", false) else ("res://assets/personajes/soldado_b.glb" if guardias.size() % 2 == 1 else "res://assets/personajes/soldado.glb")
+	if g is Dragon:
+		ruta = "res://assets/personajes/dragon.glb"
 	g.preparar(self, ruta, 1.04 if d.get("oficial", false) else 1.0)
 	Estilo.silueta(g.modelo, Color(1.0, 0.25, 0.18, 0.5))
 	g.configurar(d)
@@ -523,11 +520,13 @@ func detonar(pos: Vector3, radio: float, k: float) -> void:
 	stats.explosiones += 1
 	efectos.explosion(pos, k * 0.55)
 	efectos.quemado(pos, radio * 0.75)
+	escombros.volar(pos, k)
 	sonido.efecto("explosion", pos, 4.0 if k > 0.8 else 0.0, 0.08)
 	camara.sacudir(1.2 * k)
 	for g in guardias:
 		if g.activo() and absf(g.global_position.y - pos.y) < 1.5 and Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= radio:
 			g.noquear()
+			g.volar(pos, 2.4 * k)
 			stats.noqueados += 1
 	for c in comandos:
 		if c.capa() == Mision.Capa.SUPERFICIE and Vector2(c.global_position.x - pos.x, c.global_position.z - pos.z).length() <= radio * 0.85:
@@ -551,6 +550,10 @@ func detonar(pos: Vector3, radio: float, k: float) -> void:
 	_consejo("explosion", "Todos corren a ver qué estalló, y por un rato les zumban los oídos: es el momento.", 5.0)
 
 
+var bandada: Bandada = null
+var escombros: Escombros = null
+
+
 ## El barrio: sereno, perro, humo de las chimeneas y la bandera inglesa.
 func _vecindario() -> void:
 	if mision.sereno.size() >= 2:
@@ -566,6 +569,27 @@ func _vecindario() -> void:
 		perro.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(perro)
 		perro.preparar(self, p)
+	escombros = Escombros.new()
+	escombros.mision = mision
+	escombros.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(escombros)
+	for y in mision.alto:
+		for x in mision.ancho:
+			if mision.sup(x, y) == "D":
+				var hoja := Puerta.new()
+				hoja.process_mode = Node.PROCESS_MODE_PAUSABLE
+				add_child(hoja)
+				hoja.preparar(self, Vector2i(x, y))
+	for b: Array in mision.bichos:
+		var bicho := Bicho.new()
+		bicho.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(bicho)
+		bicho.preparar(self, b[0], b[1])
+	if not mision.cornisas.is_empty():
+		bandada = Bandada.new()
+		bandada.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(bandada)
+		bandada.preparar(self, mision.cornisas)
 	for c in mision.chimeneas:
 		_humos.append(efectos.humo(Vector3(c.x + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA] + 1.25, c.y + 0.5)))
 	for b in mision.banderas:
@@ -1227,6 +1251,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if _arrastrando and m.position.distance_to(_arrastre_desde) > 14.0 and modo.is_empty():
 			hud.caja_seleccion(Rect2(_arrastre_desde, m.position - _arrastre_desde).abs())
 		guardia_hover = _guardia_en(m.position)
+		if guardia_hover:
+			guardia_fijado = guardia_hover
+			_t_fijado = 7.0
 
 
 func _seleccion_por_caja(r: Rect2) -> void:
@@ -1465,6 +1492,8 @@ func emitir_ruido(pos: Vector3, radio: float, tipo: String, subterraneo: bool) -
 	if t_aturdidos > 0.0 and tipo in ["cavar", "plantar", "golpe", "silbido", "piedra"]:
 		r *= 0.5
 	efectos.anillo(pos, r, color)
+	if bandada and tipo in ["disparo", "explosion", "mosquete"]:
+		bandada.espantar(pos, r + 6.0)
 	if subterraneo:
 		_ruidos_sub.append([pos, 0.6])
 	for g in guardias:
@@ -1894,6 +1923,8 @@ func poner_calidad(n: int) -> void:
 	calidad = n
 	get_viewport().scaling_3d_scale = [1.0, 1.0, 0.75][n]
 	_env.glow_enabled = n < 2
+	if Entorno.moderno():
+		Entorno.calidad(_env, n)
 
 
 ## Sombras de farol solo donde se está mirando, y ajuste automático según los cuadros por segundo.
@@ -1939,6 +1970,9 @@ func _process(delta: float) -> void:
 	if fase == "titulo":
 		camara.giro_objetivo += delta * 2.5
 	_mat_tinta.set_shader_parameter("alto_vista", camara.tam)
+	_t_fijado -= delta
+	if _t_fijado <= 0.0:
+		guardia_fijado = null
 	_actualizar_cortes(delta)
 	_dibujar_rutas()
 	hud.cursor(_cursor_segun() if cursor_activo else "normal")

@@ -1,19 +1,18 @@
 class_name Plano
 extends Control
-## El plano de la manzana, dibujado a pluma desde el mapa de la misión. En el briefing cuenta
+## El mapa táctico de la manzana, dibujado desde el mapa de la misión. En el briefing cuenta
 ## el plan; durante la partida (M) marca a los propios, los faroles y lo que se sabe de los soldados.
 
-const PAPEL := Color(0.90, 0.82, 0.65)
-const TINTA := Color(0.19, 0.11, 0.06)
-const ROJO := Color(0.64, 0.13, 0.10)
-const AZUL := Color(0.16, 0.30, 0.46)
+const PAPEL := Color(0.050, 0.064, 0.082)
+const TINTA := Color(0.80, 0.85, 0.90)
+const ROJO := Ui.PELIGRO
+const AZUL := Ui.PROPIO
 var juego: Node
 var fuente: Font
 var fuente_it: Font
 var vivo := false            # durante la partida
 var _k := 1.0
 var _o := Vector2.ZERO
-var _papel: Texture2D
 
 
 func preparar(j: Node, f: Font, fi: Font, en_partida: bool, tam: Vector2) -> void:
@@ -24,18 +23,6 @@ func preparar(j: Node, f: Font, fi: Font, en_partida: bool, tam: Vector2) -> voi
 	custom_minimum_size = tam
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
-	var n := FastNoiseLite.new()
-	n.frequency = 0.012
-	n.fractal_octaves = 5
-	var nt := NoiseTexture2D.new()
-	nt.width = 512
-	nt.height = 512
-	nt.noise = n
-	var g := Gradient.new()
-	g.set_color(0, Color(0.80, 0.69, 0.49))
-	g.set_color(1, Color(0.95, 0.89, 0.75))
-	nt.color_ramp = g
-	_papel = nt
 
 
 func _process(_d: float) -> void:
@@ -49,35 +36,40 @@ func _p(x: float, y: float) -> Vector2:
 
 func _draw() -> void:
 	var m: Mision = juego.mision
-	draw_texture_rect(_papel, Rect2(Vector2.ZERO, size), false)
+	Ui.redondo(self, Rect2(Vector2.ZERO, size), 10, PAPEL, Color(1, 1, 1, 0.09), 1.0)
 	_k = minf((size.x - 44.0) / m.ancho, (size.y - 74.0) / m.alto)
-	_o = Vector2((size.x - m.ancho * _k) * 0.5, 52.0)
+	_o = Vector2((size.x - m.ancho * _k) * 0.5, 56.0)
 	var t := Time.get_ticks_msec() * 0.001
-	# la luz de los faroles, aguada amarilla
+	# cuadrícula y calles
+	for x in range(0, m.ancho + 1, 4):
+		draw_line(_p(x, 0), _p(x, m.alto), Color(1, 1, 1, 0.035), 1.0)
+	for y in range(0, m.alto + 1, 4):
+		draw_line(_p(0, y), _p(m.ancho, y), Color(1, 1, 1, 0.035), 1.0)
+	# la luz de los faroles
 	for f in juego.faroles:
 		var c := _p(f.celda.x + 0.5, f.celda.y + 0.5)
 		if f.encendido:
 			for i in 5:
-				draw_circle(c, _k * (1.4 + i * 0.95), Color(0.95, 0.66, 0.16, 0.10))
-	# construcciones: aguada y rayado a pluma
+				draw_circle(c, _k * (1.4 + i * 0.95), Color(Ui.ACENTO, 0.055))
+	# construcciones
 	for y in m.alto:
 		for x in m.ancho:
 			var ch: String = m.sup(x, y)
 			var r := Rect2(_p(x, y), Vector2(_k, _k))
 			if m.techada(x, y):
-				draw_rect(r, Color(0.66, 0.34, 0.22, 0.30) if y < 11 else Color(0.55, 0.45, 0.32, 0.24))
+				draw_rect(r, Color(0.90, 0.42, 0.34, 0.13) if y < 11 else Color(0.62, 0.72, 0.82, 0.12))
 			if ch in "#W":
-				draw_rect(r, Color(TINTA, 0.80 if ch == "#" else 0.45))
+				draw_rect(r, Color(TINTA, 0.42 if ch == "#" else 0.22))
 			elif ch == "c" or ch == "b":
 				draw_rect(r.grow(-_k * 0.2), Color(TINTA, 0.55))
 			elif ch == "p":
-				draw_circle(r.get_center(), _k * 0.36, Color(0.64, 0.15, 0.11, 0.85))
+				draw_circle(r.get_center(), _k * 0.36, Color(Ui.PELIGRO, 0.8))
 			elif ch == "n":
 				draw_line(r.get_center() + Vector2(-_k * 0.5, 0), r.get_center() + Vector2(_k * 0.4, 0), Color(TINTA, 0.9), _k * 0.28)
 			elif ch == "A":
 				draw_arc(r.get_center(), _k * 0.4, 0, TAU, 14, TINTA, 1.5)
 			elif ch in "P" and (x + y) % 3 == 0:
-				draw_line(r.position + r.size * 0.35, r.position + r.size * 0.55, Color(0.30, 0.38, 0.18, 0.6), 1.3)
+				draw_line(r.position + r.size * 0.35, r.position + r.size * 0.55, Color(0.5, 0.7, 0.45, 0.35), 1.3)
 	for i in range(0, m.ancho + m.alto, 1):
 		if i >= 4 + 7 and i < 4 + 28 + 10:
 			var a := Vector2(clampf(i - 7, 4, 32), 0)
@@ -85,11 +77,11 @@ func _draw() -> void:
 			var b := Vector2(clampf(i - 11, 4, 32), 0)
 			b.y = i - b.x
 			if a.y >= 7 and b.y <= 11:
-				draw_line(_p(a.x, a.y), _p(b.x, b.y), Color(TINTA, 0.22), 1.0)
-	_texto("RANCHERÍA", _p(18, 5.0), 26, Color(TINTA, 0.75), true)
-	_texto("cuartel del 71º", _p(18, 6.6), 17, Color(TINTA, 0.65), true, fuente_it)
-	_texto("Calle de la Ranchería", _p(26.5, 13.3), 17, Color(TINTA, 0.6), true, fuente_it)
-	_texto("pulpería", _p(30.4, 17.1), 15, Color(TINTA, 0.75), true, fuente_it)
+				draw_line(_p(a.x, a.y), _p(b.x, b.y), Color(ROJO, 0.10), 1.0)
+	_texto("RANCHERÍA", _p(18, 5.0), 19, Color(TINTA, 0.9), true, Letra.rotulo())
+	_texto("cuartel del 71º", _p(18, 6.3), 14, Color(TINTA, 0.65), true)
+	_texto("Calle de la Ranchería", _p(26.5, 13.3), 14, Color(TINTA, 0.6), true)
+	_texto("pulpería", _p(30.4, 17.1), 14, Color(TINTA, 0.75), true)
 	# el objetivo: la cuadra
 	var ob := Rect2(_p(11, 8), Vector2(4, 2) * _k)
 	draw_rect(ob, Color(ROJO, 0.28 + 0.10 * sin(t * 3.0)))
@@ -114,8 +106,7 @@ func _draw() -> void:
 	for i in juego.faroles.size():
 		var f: Dictionary = juego.faroles[i]
 		var c := _p(f.celda.x + 0.5, f.celda.y + 0.5)
-		draw_circle(c, _k * 0.42, Color(1.0, 0.76, 0.25) if f.encendido else Color(0.30, 0.34, 0.42))
-		draw_arc(c, _k * 0.42, 0, TAU, 16, TINTA, 1.8)
+		draw_circle(c, _k * 0.42, Ui.ACENTO if f.encendido else Color(0.30, 0.34, 0.42))
 		if f.roto:
 			draw_line(c - Vector2(_k, _k) * 0.4, c + Vector2(_k, _k) * 0.4, ROJO, 2.5)
 	# soldados: puestos (briefing) o lo que ve la vigilancia de los vecinos
@@ -136,33 +127,27 @@ func _draw() -> void:
 				var a: float = g.mirada - 0.6 + 0.2 * i
 				pts.append(c + Vector2(cos(a), sin(a)) * _k * 2.6)
 			draw_colored_polygon(pts, Color(ROJO, 0.22))
-		draw_circle(c, _k * 0.40, ROJO if g.activo() else Color(0.45, 0.38, 0.33))
-		draw_arc(c, _k * 0.40, 0, TAU, 16, TINTA, 1.6)
+		draw_circle(c, _k * 0.40, ROJO if g.activo() else Color(0.40, 0.42, 0.46))
 		if g.oficial:
 			draw_circle(c, _k * 0.17, Color(1.0, 0.85, 0.4))
 	if juego.sereno:
 		var c := _p(juego.sereno.global_position.x, juego.sereno.global_position.z)
-		draw_circle(c, _k * 0.40, Color(0.80, 0.52, 0.14))
-		draw_arc(c, _k * 0.40, 0, TAU, 16, TINTA, 1.6)
+		draw_circle(c, _k * 0.40, Color(0.86, 0.62, 0.30))
 	for c in juego.comandos:
 		var q := _p(c.global_position.x, c.global_position.z)
 		draw_circle(q, _k * 0.50, AZUL)
-		draw_arc(q, _k * 0.50, 0, TAU, 18, Color(0.96, 0.9, 0.76), 2.0)
-		_texto("B" if c.perfil == "pocero" else "N", q + Vector2(0, 5), 14, Color(0.96, 0.9, 0.76), true)
+		_texto("B" if c.perfil == "pocero" else "N", q + Vector2(0, 5), 14, PAPEL, true, Letra.negrita())
 	# título, rosa de los vientos y referencias
-	_texto("Plano de la manzana de la Ranchería", Vector2(size.x * 0.5, 34), 25, TINTA, true)
-	_rosa(Vector2(size.x - 42, 40), 21.0)
+	_texto("MANZANA DE LA RANCHERÍA", Vector2(24, 36), 15, Ui.ACENTO, false, Letra.rotulo())
+	_rosa(Vector2(size.x - 34, 32), 12.0)
 	var y := size.y - 13.0
 	var x := 26.0
-	for par in [[ROJO, "soldado"], [Color(0.80, 0.52, 0.14), "sereno"], [AZUL, "los nuestros"], [Color(1.0, 0.76, 0.25), "farol"]]:
-		draw_circle(Vector2(x, y - 5), 6.0, par[0])
-		draw_arc(Vector2(x, y - 5), 6.0, 0, TAU, 12, TINTA, 1.4)
-		_texto(par[1], Vector2(x + 12, y), 16, TINTA, false)
-		x += 34.0 + fuente.get_string_size(par[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	for par in [[ROJO, "soldado"], [Color(0.86, 0.62, 0.30), "sereno"], [AZUL, "los nuestros"], [Ui.ACENTO, "farol"]]:
+		draw_circle(Vector2(x, y - 5), 5.0, par[0], true, -1.0, true)
+		_texto(par[1], Vector2(x + 12, y), 14, Color(TINTA, 0.8), false)
+		x += 34.0 + fuente.get_string_size(par[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	if vivo and not juego.orden_leida:
-		_texto("Las rondas figuran en la orden de guardia del oficial.", Vector2(x + 8, y), 15, Color(TINTA, 0.7), false, fuente_it)
-	draw_rect(Rect2(Vector2(7, 7), size - Vector2(14, 14)), Color(TINTA, 0.8), false, 2.0)
-	draw_rect(Rect2(Vector2(12, 12), size - Vector2(24, 24)), Color(TINTA, 0.5), false, 1.0)
+		_texto("Las rondas figuran en la orden de guardia del oficial.", Vector2(x + 8, y), 14, Color(TINTA, 0.6), false)
 
 
 func _texto(s: String, p: Vector2, tam: int, c: Color, centrado: bool, f: Font = null) -> void:
@@ -173,14 +158,13 @@ func _texto(s: String, p: Vector2, tam: int, c: Color, centrado: bool, f: Font =
 
 
 func _nota(s: String, donde: Vector2, hasta: Vector2) -> void:
-	var an := fuente_it.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var an := Letra.negrita().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	donde.x = clampf(donde.x, an * 0.5 + 18.0, size.x - an * 0.5 - 18.0)
-	var r := Rect2(donde - Vector2(an * 0.5 + 6, 15), Vector2(an + 12, 21))
-	draw_line(donde, hasta, Color(TINTA, 0.8), 1.4, true)
-	draw_circle(hasta, 3.0, TINTA)
-	draw_rect(r, Color(0.96, 0.91, 0.78, 0.95))
-	draw_rect(r, Color(TINTA, 0.6), false, 1.0)
-	_texto(s, donde + Vector2(0, 2), 18, TINTA, true, fuente_it)
+	var r := Rect2(donde - Vector2(an * 0.5 + 10, 16), Vector2(an + 20, 25))
+	draw_line(donde, hasta, Color(TINTA, 0.7), 1.2, true)
+	draw_circle(hasta, 3.0, TINTA, true, -1.0, true)
+	Ui.redondo(self, r, 6, Color(0.10, 0.125, 0.155, 0.96), Color(1, 1, 1, 0.16), 1.0)
+	_texto(s, donde + Vector2(0, 2), 14, TINTA, true, Letra.negrita())
 
 
 func _rosa(c: Vector2, r: float) -> void:

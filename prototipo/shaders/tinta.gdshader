@@ -26,8 +26,8 @@ float metros_hasta(vec2 uv, mat4 inv) {
 
 void fragment() {
 	vec2 px = 1.0 / VIEWPORT_SIZE;
-	float mpp = alto_vista * px.y;            // metros por píxel
 	float d0 = metros_hasta(SCREEN_UV, INV_PROJECTION_MATRIX);
+	float mpp = d0 * 2.0 / PROJECTION_MATRIX[1][1] * px.y;            // metros por píxel a esa distancia
 	// ----- tinta
 	float g = clamp(VIEWPORT_SIZE.y / 900.0, 0.8, 2.0) * mix(1.25, 0.85, smoothstep(12.0, 34.0, alto_vista));
 	vec2 o = px * g;
@@ -67,7 +67,7 @@ void fragment() {
 		oc += clamp(h / l - 0.14, 0.0, 1.0) * smoothstep(radio * 3.0, radio, abs(dz));
 	}
 	oc = clamp(oc / float(N) * 1.7 * oclusion, 0.0, 0.8);
-	float cielo = step(190.0, d0);
+	float cielo = step(400.0, d0);
 	trazo *= 1.0 - cielo;
 	oc *= 1.0 - cielo;
 	// mezcla normal (no multiplicativa): el renderizador compatible guarda la escena escalada

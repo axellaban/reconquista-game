@@ -7,6 +7,7 @@ stencil_mode write, compare_always, 3;   // la tinta no raya adentro de la copa,
 #include "res://shaders/cortes.gdshaderinc"
 global uniform vec4 mapa_caja;
 global uniform float viento;
+global uniform float foco_dist;       // de la cámara al punto que mira
 
 uniform vec4 color : source_color = vec4(0.3, 0.4, 0.2, 1.0);
 uniform sampler2D tex : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
@@ -32,6 +33,13 @@ void fragment() {
 	if ((cortado && pos_mundo.y > corte_altura) || (vista_subsuelo > 0.5 && en_mapa)
 			|| corte_nivel(pos_mundo, 2.3)) {
 		discard;
+	}
+	// de cerca, la copa que queda entre la cámara y la escena se deshace (la sombra no)
+	if (!IN_SHADOW_PASS) {
+		float cerca = smoothstep(foco_dist * 0.70, foco_dist * 0.84, distance(pos_mundo, CAMERA_POSITION_WORLD));
+		if (cerca < fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
 	}
 	vec4 t = texture(tex, UV);
 	// el recorte se afina con la distancia: los mipmaps no pelan el árbol

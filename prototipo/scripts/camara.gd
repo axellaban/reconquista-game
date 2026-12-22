@@ -1,6 +1,6 @@
 class_name CamaraTactica
 extends Node3D
-## Cámara táctica ortográfica, como la de Commandos 2/3:
+## Cámara táctica con teleobjetivo: tiene perspectiva y paralaje, pero el mapa se lee como un plano.
 ##  · rueda: acerca o aleja hacia donde apunta el mouse (7 a 48 m)
 ##  · Q / E: gira de a 90° (las cuatro vistas de afuera)
 ##  · Ctrl o Alt + arrastrar con el botón del medio: giro libre de 360° e inclinación
@@ -8,9 +8,10 @@ extends Node3D
 ##  · botón del medio: arrastrar el mapa · WASD/flechas: desplazar
 
 const INCL_TUNEL := -58.0
-const INCLINACION := -44.0       # la inclinación de siempre
+const INCLINACION := -46.0       # la inclinación de siempre
 const INCL_MIN := -80.0          # casi cenital
-const INCL_MAX := -22.0          # rasante, de cine
+const INCL_MAX := -25.0          # rasante, de cine
+const FOV := 27.0                # grados de alto: un tele de 90 mm
 const TAM_MIN := 7.0
 const TAM_MAX := 48.0
 var inclinacion := INCLINACION
@@ -24,6 +25,7 @@ var giro := 45.0
 var giro_objetivo := 45.0
 var limites := Rect2(0, 0, 36, 26)
 var camara := Camera3D.new()
+var _optica: CameraAttributesPractical
 var bloqueada := false           # durante las cinemáticas el jugador no la mueve
 var suavidad := 1.0              # <1: movimientos lentos de cine
 var _arrastrando := false
@@ -35,10 +37,13 @@ var _t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	camara.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camara.size = tam
-	camara.near = 0.1
-	camara.far = 200.0
+	camara.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camara.fov = FOV
+	camara.near = 1.0
+	camara.far = 420.0
+	if Entorno.moderno():
+		_optica = CameraAttributesPractical.new()
+		camara.attributes = _optica
 	add_child(camara)
 	_aplicar()
 
@@ -47,8 +52,24 @@ func _aplicar() -> void:
 	rotation_degrees = Vector3(inclinacion, giro, 0)
 	position = objetivo
 	var temblor := Vector3(sin(_t * 61.0), cos(_t * 53.0), 0.0) * _sacudida * 0.6
-	camara.position = Vector3(0, 0, 60) + temblor
-	camara.size = tam
+	var lejos := distancia()
+	camara.position = Vector3(0, 0, lejos) + temblor
+	RenderingServer.global_shader_parameter_set("foco_dist", lejos)
+	if _optica:
+		# de cerca, el fondo y lo que está adelante se desenfocan apenas; de lejos, todo nítido
+		var k := smoothstep(20.0, 9.0, tam)
+		_optica.dof_blur_far_enabled = k > 0.02
+		_optica.dof_blur_near_enabled = k > 0.02
+		_optica.dof_blur_far_distance = lejos + 5.0
+		_optica.dof_blur_far_transition = 16.0
+		_optica.dof_blur_near_distance = maxf(lejos - 4.5, 1.5)
+		_optica.dof_blur_near_transition = 5.0
+		_optica.dof_blur_amount = 0.04 * k
+
+
+## A qué distancia del piso queda la cámara para que entren `tam` metros de alto.
+func distancia() -> float:
+	return tam * 0.5 / tan(deg_to_rad(FOV * 0.5))
 
 
 func sacudir(fuerza: float) -> void:

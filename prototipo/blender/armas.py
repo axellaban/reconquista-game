@@ -91,6 +91,17 @@ def mosquete():
     return r
 
 
+def carabina():
+    """El mosquete de la caballería: mismo mecanismo, un tercio más corto y sin bayoneta."""
+    r = []
+    for mat, (vs, fs), s in mosquete()[:-2]:
+        vs = V(vs, float).copy()
+        k = vs[:, 1] > 0.12
+        vs[k, 1] = 0.12 + (vs[k, 1] - 0.12) * 0.58
+        r.append((mat, (vs, fs), s))
+    return r
+
+
 def pistola():
     r = []
     r.append(("madera", cano([(-0.110, 0, -0.105, 0.018, 0.018), (-0.092, 0, -0.082, 0.0155, 0.020), (-0.060, 0, -0.045, 0.0145, 0.022), (-0.025, 0, -0.016, 0.0155, 0.020),

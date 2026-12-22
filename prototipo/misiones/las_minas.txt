@@ -107,8 +107,23 @@ guardia g4 azotea centinela 27,9 135 70
 guardia g5 superficie patrulla 7,3 27,3 27,5 7,5
 # el oficial de ronda: a él no lo engaña el disfraz de aguatero
 oficial o1 superficie patrulla 30,14:6 5,14:6
+# dragón ligero a caballo: ronda la calle de punta a punta
+dragon d1 superficie patrulla 29,12:7 30,14:5 4,14:4 4,12:9
 # vecindario: el perro del patio, el sereno que canta la hora, chimeneas y la bandera inglesa
 perro 19 23
+gallina 3 21
+gallina 5 23
+gallina 4 24
+gallina 29 22
+gallina 31 24
+gato 8 16 azotea
+gato 24 18 azotea
+rata 6 5
+rata 21 6
+rata 13 23
+palomas 6,10.2 15,10.2 4.95
+palomas 21,10.2 31,10.2 4.95
+palomas 2,15.2 12,15.2 4.75
 sereno 1,12 34,12
 chimenea 3 16
 chimenea 14 17

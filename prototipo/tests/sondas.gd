@@ -47,6 +47,8 @@ func _armar(e: String) -> void:
 	if juego.hud.plano_caja:
 		juego.hud.alternar_plano()
 	juego.hud.capa_fin.visible = false
+	juego.hud.capa_titulo.visible = false
+	juego.hud.menu.visible = false
 	match e:
 		"apagado":
 			juego.apagar_farol(2, false)
@@ -58,6 +60,17 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(12, 0, 12.5), 15.0, 45.0, 0.0)
 		"plano":
 			juego.hud.alternar_plano()
+		"titulo":
+			juego.hud.mostrar_titulo()
+			juego.hud.juego_ui.visible = false
+		"menu":
+			juego.hud.mostrar_menu()
+		"cine":
+			juego.hud.modo_cine(true, true)
+			juego.hud.subtitular("Bautista", "Tres varas más y estamos debajo de la cuadra. Si suenan las campanas, dale con la pala.", 99.0)
+		"letras":
+			juego.hud.aviso("Un soldado oyó la pala: quedate quieto hasta que se aleje.", 99.0)
+			cam.plano(Vector3(16, 0, 13), 16.0, 45.0, 0.0)
 		"briefing":
 			juego.hud.mostrar_briefing()
 		"fin":
@@ -193,12 +206,27 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(11.8, 0, 16.5), 8.5, 45.0, 0.0, -58.0)
 		"rasante":
 			cam.plano(Vector3(14, 0, 12.5), 13.0, 100.0, 0.0, -26.0)
+		"jinete", "caida", "gallinas", "perro":
+			var dr: Dragon = null
+			for g in juego.guardias:
+				if g is Dragon:
+					dr = g
+			if e == "perro":
+				cam.plano(Vector3(19.5, 0, 23.5), 5.5, 45.0, 0.0, -38.0)
+			elif e == "gallinas":
+				cam.plano(Vector3(4.5, 0, 23), 6.0, 45.0, 0.0, -38.0)
+			else:
+				cam.plano(dr.global_position, 6.5 if e == "jinete" else 8.0, 60.0, 0.0, -28.0)
+				if e == "caida":
+					dr.oir(dr.global_position, "piedra")
 		"iglesia":
 			cam.plano(Vector3(17, 0, -8), 26.0, 45.0, 0.0)
 
 
 func _process(_d: float) -> bool:
 	cuadro += 1
+	# solo se dibujan los últimos cuadros de cada escena: por software cada uno tarda segundos
+	RenderingServer.render_loop_enabled = i >= 0 and espera <= 4
 	if cuadro < 6:
 		if cuadro == 3:
 			for g in juego.guardias:
@@ -217,5 +245,5 @@ func _process(_d: float) -> bool:
 	if i >= lista.size():
 		return true
 	_armar(lista[i])
-	espera = 14
+	espera = int(OS.get_environment("CUADROS")) if OS.has_environment("CUADROS") else 14
 	return false

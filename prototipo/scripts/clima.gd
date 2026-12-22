@@ -43,7 +43,7 @@ func preparar(juego: Node) -> void:
 	_mapa(juego.mision)
 	_mat_lluvia = _tarjetas(3200, preload("res://shaders/lluvia.gdshader"))
 	_mat_salpica = _tarjetas(1100, preload("res://shaders/salpicadura.gdshader"))
-	for i in 3:
+	for i in (0 if Entorno.moderno() else 3):
 		_niebla(0.18 + i * 0.32, i)
 	_audio = AudioStreamPlayer.new()
 	_audio.bus = "Ambiente"
@@ -157,6 +157,7 @@ func _iluminar(delta: float) -> void:
 	_luna.light_energy = _luna_base * (1.0 - fuerza * 0.25) + f * 2.4
 	_env.ambient_light_energy = _ambiente_base * (1.0 - fuerza * 0.08) + f * 0.55
 	_env.background_color = _fondo_base.lerp(Color(0.35, 0.42, 0.56), f)
+	_env.background_energy_multiplier = 1.0 + f * 5.0
 
 
 func tapa_ruido() -> float:

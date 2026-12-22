@@ -13,6 +13,7 @@ global uniform float cine;
 uniform vec4 color : source_color = vec4(0.45, 0.75, 0.35, 1.0);
 uniform float cerca = 0.5;     // proporción del alcance que es zona cercana
 uniform float opacidad = 0.55;
+uniform float presencia = 1.0;
 uniform float alerta = 0.0;    // 0..1: la sospecha llena el cono desde el guardia
 
 varying vec3 pos_mundo;
@@ -33,17 +34,18 @@ void fragment() {
 	float visto = mix(0.42, 1.0, smoothstep(0.08, 0.5, luz));
 	float a = opacidad;
 	if (d > cerca) {
-		float f = fract(d * 22.0);
-		float fw = clamp(w * 22.0, 0.001, 0.5);
-		float raya = smoothstep(0.42 - fw, 0.42 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
-		a *= mix(0.30, 0.62, raya);
+		// apenas teñida, con una trama muy fina en diagonal: ahí agachado no te ven
+		float q = (pos_mundo.x - pos_mundo.z * 0.35) * 2.2;
+		float fw = clamp(fwidth(q), 0.001, 0.6);
+		float raya = 1.0 - smoothstep(0.10, 0.10 + fw, abs(fract(q) - 0.5));
+		a *= mix(0.36, 0.56, raya * (1.0 - smoothstep(0.25, 0.5, fw)));
 	}
 	a *= visto;
 	// contorno: el límite de la zona cercana y el final del alcance se leen de un vistazo
-	float borde = 1.0 - smoothstep(0.0, 0.012 + w, abs(d - cerca));
-	borde = max(borde, smoothstep(0.985 - w, 0.99, d));
+	float borde = (1.0 - smoothstep(0.0, 0.003 + w, abs(d - cerca))) * 0.7;
+	borde = max(borde, smoothstep(0.992 - w, 0.996, d));
 	float lado = min(UV.y, 1.0 - UV.y) * d;
-	borde = max(borde, 1.0 - smoothstep(0.0, 0.006 + w, lado));
+	borde = max(borde, 1.0 - smoothstep(0.0, 0.0015 + w, lado));
 	a = max(a, borde * 0.42);
 	a *= smoothstep(0.0, 0.06, d);
 	a *= arriba ? 1.0 : mix(1.0, 0.35, vista_azotea);
@@ -53,5 +55,5 @@ void fragment() {
 	c = mix(c, vec3(1.0, 0.3, 0.12), marea * 0.75);
 	a = max(a, marea * 0.5);
 	ALBEDO = c;
-	ALPHA = clamp(a, 0.0, 0.9);
+	ALPHA = clamp(a, 0.0, 0.9) * presencia;
 }

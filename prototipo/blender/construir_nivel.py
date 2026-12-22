@@ -211,15 +211,7 @@ class Nivel:
         self.c.caja(self.tinte(x, y), (cx, cy, (ALTO + dintel) / 2), (1.0, 1.0, ALTO - dintel))
         viga = (1.05, 1.02, 0.14)
         self.c.caja("madera", (cx, cy, dintel + 0.07), viga if horizontal else (viga[1], viga[0], viga[2]))
-        # hoja de tableros abierta contra la jamba, con herrajes
-        if horizontal:
-            self.c.caja(self.pintura(y), (cx - 0.42, cy - 0.3, dintel / 2), (0.07, 0.6, dintel - 0.05))
-            for h in (0.55, 1.75):
-                self.c.caja(self.pintura(y), (cx - 0.375, cy - 0.3, h), (0.03, 0.42, 0.8))
-            for h in (0.3, 1.2, 2.1):
-                self.c.caja("hierro", (cx - 0.37, cy - 0.3, h), (0.02, 0.58, 0.05))
-        else:
-            self.c.caja(self.pintura(y), (cx - 0.3, cy - 0.42, dintel / 2), (0.6, 0.07, dintel - 0.05))
+        # la hoja no va acá: es un objeto del juego que abre y cierra (scripts/puerta.gd)
         # umbral de piedra gastado y portada con molduras del lado de la calle
         for nombre, (dx, dy) in (("+y", (0, -1)), ("-y", (0, 1)), ("+x", (1, 0)), ("-x", (-1, 0))):
             if self.s(x + dx, y + dy) in "#WD":

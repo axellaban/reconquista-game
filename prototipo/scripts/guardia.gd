@@ -138,6 +138,11 @@ func activo() -> bool:
 	return estado != Estado.INCONSCIENTE and estado != Estado.ATADO
 
 
+## ¿Está montado? (solo los dragones): no lo alcanza un palazo.
+func a_caballo() -> bool:
+	return false
+
+
 func neutralizado() -> bool:
 	return not activo()
 
@@ -275,6 +280,58 @@ func _despertar() -> void:
 	reanimar()
 	decir("despierta")
 	juego.alarma(self, "desperto")
+
+
+# ------------------------------------------------------------------ mirada y vuelo
+var _t_saludo := 0.0
+
+
+## Mira a quien sospecha; si no pasa nada, sigue con la vista al compañero que cruza y se cuadra ante el oficial.
+func que_mira() -> Variant:
+	if not activo():
+		return null
+	if visto and is_instance_valid(visto):
+		return visto.global_position + Vector3(0, 1.3, 0)
+	if estado in [Estado.INVESTIGAR, Estado.SOSPECHA]:
+		return foco + Vector3(0, 0.4, 0)
+	if estado == Estado.DISTRAIDO and _distractor:
+		return _distractor.global_position + Vector3(0, 1.4, 0)
+	if estado != Estado.RUTINA or juego.alarma_activa:
+		return null
+	var mejor: Guardia = null
+	var cerca := 4.2
+	for g: Guardia in juego.guardias:
+		if g == self or not g.activo() or g.capa_guardia != capa_guardia or not g.moviendose():
+			continue
+		var d := g.global_position.distance_to(global_position)
+		if d < cerca:
+			cerca = d
+			mejor = g
+	if mejor == null:
+		return null
+	if mejor.oficial and not oficial and cerca < 2.8 and t_total > _t_saludo:
+		_t_saludo = t_total + 45.0
+		_mostrar("Sir.", 1.4)
+	return mejor.global_position + Vector3(0, 2.6 if mejor.a_caballo() else 1.62, 0)
+
+
+## La onda lo levanta del suelo y lo tira lejos del estallido.
+func volar(desde: Vector3, fuerza: float) -> void:
+	var d := Vector3(global_position.x - desde.x, 0, global_position.z - desde.z)
+	d = d.normalized() if d.length() > 0.1 else Vector3(cos(mirada), 0, sin(mirada))
+	var destino := global_position
+	for paso in range(1, 6):
+		var p := global_position + d * fuerza * paso / 5.0
+		var c := Mision.mundo_a_celda(p)
+		if not juego.mision.transitable(capa_guardia, c.x, c.y, "guardia_superficie"):
+			break
+		destino = p
+	var tw := create_tween()
+	var ini := global_position
+	var dur := 0.32 + 0.12 * fuerza
+	tw.tween_method(func(k: float):
+		if neutralizado() and cargado_por == null and escondido_en.x < 0:
+			global_position = ini.lerp(destino, k) + Vector3(0, sin(k * PI) * 0.45 * fuerza, 0), 0.0, 1.0, dur)
 
 
 # ------------------------------------------------------------------ ciclo

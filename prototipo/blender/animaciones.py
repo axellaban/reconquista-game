@@ -953,6 +953,70 @@ def carro_quieto(e, t):
     return carro(e, t, True)
 
 
+
+# ---------------------------------------------------------------- a caballo
+ESTRIBO = (0.335, -0.115, -0.835)       # tobillo respecto de la cadera, con la silla de animales.py
+
+
+def piernas_jinete(p, dz=0.0):
+    c = p.m("DEF-hips").translation
+    for l, s in (("L", 1), ("R", -1)):
+        p.pie(l, (s * ESTRIBO[0], c.y + ESTRIBO[1], c.z + ESTRIBO[2] + dz), 16, -8, rodilla=(s * 0.42, -1, 0.15))
+    return p
+
+
+def rienda(p, l="L", x=0.035, z=0.0):
+    c = p.m("DEF-hips").translation
+    s = 1 if l == "L" else -1
+    p.mano(l, (s * x, c.y - 0.335, c.z + 0.215 + z), (0.0, -0.25, 1), (-s, 0.05, 0), codo=(s * 0.8, 0.7, -0.8))
+    return p.cerrar(l, 0.95)
+
+
+def montado(e, t):
+    """Al paso: la cadera acompaña al lomo y el tronco queda derecho; mira a un lado y a otro."""
+    p = Pose(e)
+    p.cadera((0.010 * onda(t), 0, 0), x=2.0 * onda(t, 2), y=1.5 * onda(t))
+    p.torso(x=-2.5 - 2.0 * onda(t, 2), y=-1.5 * onda(t))
+    respirar(p, t, 0.6, 1)
+    p.cabeza(z=clave(t, (0, 0), (0.15, 0), (0.28, 26), (0.42, 26), (0.58, -24), (0.76, -24), (0.92, 0), (1, 0)), x=5)
+    piernas_jinete(p)
+    rienda(p)
+    c = p.m("DEF-hips").translation
+    p.mano("R", (-0.185, c.y - 0.225, c.z + 0.115), (0.25, -0.9, -0.1), (0.25, -0.1, -1), codo=(-0.8, 0.9, -0.2))
+    p.cerrar("R", 0.30)
+    return p
+
+
+def montado_galope(e, t):
+    """Parado en los estribos, vencido hacia el cuello."""
+    p = Pose(e)
+    k = onda(t)
+    p.cadera((0, 0.03, 0.055 + 0.012 * k), x=13 + 3 * k)
+    p.torso(x=11 - 4 * k)
+    p.mirar((0, -1, -0.05), 0.9)
+    piernas_jinete(p, -0.045)
+    rienda(p, "L", 0.045, 0.02 + 0.03 * k)
+    rienda(p, "R", 0.045, 0.02 + 0.03 * k)
+    return p
+
+
+def _punteria_montada(p, **k):
+    puntear(p, **k)
+    p.cadera((0, -0.02, 0.05))
+    return piernas_jinete(p)
+
+
+def montado_apuntar(e, t):
+    return _punteria_montada(Pose(e), baja=0.0, tiembla=0.010 * onda(t, 1) + 0.004 * onda(t, 3))
+
+
+def montado_disparo(e, t):
+    s = t * 0.75
+    k = 0.0 if s < 0.02 else math.exp(-(s - 0.02) * 9.0)
+    q = clave(s, (0, 0), (0.03, 1), (0.10, 0.9), (0.45, 0))
+    return _punteria_montada(Pose(e), retro=0.060 * q, sube=9.5 * k * (1 if s >= 0.02 else 0))
+
+
 SOLDADO = {
     "Firme_Loop": (firme, 6.0), "Charla_Loop": (charla, 3.4), "Beber_Loop": (beber, 4.0), "Marcha_Loop": (marcha, "Walk_Loop"),
     "Trote_Loop": (trote, "Jog_Fwd_Loop"), "Listo_Loop": (listo, 4.6), "Apuntar_Loop": (apuntar, 2.0), "Disparo": (disparo, 0.75),
@@ -971,7 +1035,8 @@ POCERO = {**COMUNES, "Palear_Loop": (palear, 0.9), "Palazo": (palazo, GOLPE_DUR)
           "Cargar_Quieto_Loop": (cargar_quieto, 3.0), "Alzar": (alzar, 1.1)}
 AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
-DE = {"soldado": SOLDADO, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}
+DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
+DE = {"dragon": DRAGON, "soldado": SOLDADO, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}
 
 
 def grabar(arm, nombre, poses):

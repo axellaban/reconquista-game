@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float lluvia;
+global uniform float moderno;
 global uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 uniform vec3 hondo : source_color = vec3(0.215, 0.205, 0.175);
 uniform vec3 bajo : source_color = vec3(0.40, 0.335, 0.245);
@@ -46,6 +47,9 @@ void fragment() {
 	float e = 0.09;
 	float h0 = mar(p, t);
 	vec2 pend = vec2(mar(p + vec2(e, 0.0), t) - h0, mar(p + vec2(0.0, e), t) - h0) / e;
+	// de lejos las olas entran varias por píxel: se aplanan para que no chispeen
+	float porpx = max(length(dFdx(p)), length(dFdy(p)));
+	pend /= 1.0 + porpx * 9.0;
 	vec3 nm = normalize(vec3(-pend.x * 0.62, 1.0, -pend.y * 0.62));
 	// anillos de garúa
 	vec2 celda = floor(p / 0.9);
@@ -80,8 +84,9 @@ void fragment() {
 	float camino = smoothstep(0.55, 0.92, ruido(p * 0.035 + vec2(t * 0.01, 0.0)));
 	ALBEDO = mix(base, vec3(0.55, 0.54, 0.49), espuma * 0.75);
 	EMISSION = cielo * (fres * 0.5 + cara * cara * 0.20) + vec3(0.5, 0.55, 0.7) * anillo * 0.08
-			+ vec3(0.85, 0.9, 1.0) * destello * 0.9 * camino * (1.0 - espuma);
-	ROUGHNESS = mix(0.08, 0.9, espuma);
+			+ vec3(0.85, 0.9, 1.0) * destello * mix(0.9, 0.10, moderno) * camino * (1.0 - espuma);
+	EMISSION *= mix(1.0, 0.55, moderno);
+	ROUGHNESS = mix(mix(0.08, 0.20, moderno), 0.9, espuma);
 }
 
 void light() {

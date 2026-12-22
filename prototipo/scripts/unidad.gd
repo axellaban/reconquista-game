@@ -44,11 +44,21 @@ func preparar(j: Node, ruta_modelo: String, escala := 1.0) -> void:
 	add_child(modelo)
 	Estilo.aplicar(modelo, false)
 	anim = modelo.find_child("AnimationPlayer", true, false)
+	var esq: Skeleton3D = modelo.find_child("Skeleton3D", true, false)
+	if esq:
+		var ojos := Mirada.new()
+		ojos.fuente = que_mira
+		esq.add_child(ojos)
 	if anim:
 		# Godot quita el sufijo "_Loop" al importar; se repite todo salvo los golpes y caídas
 		for nombre in anim.get_animation_list():
 			if not nombre in UNA_VEZ:
 				anim.get_animation(nombre).loop_mode = Animation.LOOP_LINEAR
+
+
+## Lo que le llama la atención (un punto del mundo) o null: la cabeza se gira sola hacia ahí.
+func que_mira() -> Variant:
+	return null
 
 
 func celda() -> Vector3i:
