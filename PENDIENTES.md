@@ -16,10 +16,11 @@ Rumbo moderno: Forward+ con luz rebotada, niebla con volumen y reflejos, cámara
 calle, interfaz de vidrio con Archivo · dragones a caballo, perro, gatos, gallinas, ratas y palomas · puertas que abren y cierran ·
 soldados que siguen con la mirada · cuerpos y escombros que vuelan con los estallidos · salpicaduras · luz en la costa.
 
+Segunda misión, "La seña del río", con bote manejable y lanchas · varias formas de ganar · soldados que se coordinan ·
+arranque guiado · casas de fondo completas · todas las voces grabadas.
+
 ## Falta, de mayor a menor impacto
-1. **Rendimiento**: medir en una placa de video real y, si hace falta, agrupar mallas (el entorno de trabajo no tiene placa).
-2. **Funciones**: bote en el río y tipos de misión nuevos (rescate, robo de documentos, defensa).
-3. **Segunda misión** para mostrar que el sistema escala.
-4. **Casas de fondo**: las que rodean la manzana tienen menos detalle que las del mapa jugable.
-5. **Video** de juego con la imagen nueva (en Forward+ sin placa de video cada cuadro tarda segundos).
-6. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.
+1. **Rendimiento**: medir en una placa de video real (menú → Medidor de rendimiento) y, si hace falta, agrupar mallas.
+2. **Video** de juego con la imagen nueva, grabado en una máquina con placa de video.
+3. **Tipos de misión nuevos**: rescate y defensa.
+4. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.

@@ -94,6 +94,26 @@ VOCES = {
     "n_herido": ("benito", "¡Ay! ¡Me rozó!"),
     "n_sena": ("benito", "Cuando des la seña, vamos."),
     "n_esconder": ("benito", "Me meto acá."),
+    # los otros dos finales de Las minas
+    "final_1_techo": ("narrador", "Esa noche nadie miró para arriba. La pólvora bajó por la claraboya, despacio, entre los ronquidos."),
+    "final_1_carro": ("narrador", "Esa noche el agua llegó como siempre. Nadie preguntó por qué el carro pesaba tanto."),
+    "n_carro": ("benito", "Agua fresca para los señores... Que les aproveche."),
+    # la seña del río
+    "rio_1": ("narrador", "Agosto de mil ochocientos seis. La escuadra inglesa cierra el Río de la Plata. Del otro lado, en Colonia, Liniers junta gente y barcos."),
+    "rio_2": ("narrador", "Los ingleses se hablan con banderas. En la casilla de la playa guardan el libro que dice qué significa cada una."),
+    "rio_3": ("narrador", "Una sumaca espera fondeada, con las velas bajas. Si el libro llega a bordo, la flotilla cruza como si fuera inglesa."),
+    "rio_4": ("narrador", "Bautista nunca vio el río tan cerca. Benito lo conoce desde chico: todas las mañanas le saca el agua."),
+    "rio_final_sena": ("narrador", "Las banderas inglesas les abrieron el paso. El bote cruzó entre las lanchas, y nadie preguntó nada."),
+    "rio_final_juncos": ("narrador", "Lo que se vio desde la playa fue un juncal moviéndose con el viento. Nada más."),
+    "rio_final_abierto": ("narrador", "Cruzaron por el medio del río, a remo limpio. A veces, lo que está a la vista es lo que nadie mira."),
+    "rio_final_2": ("narrador", "El cuatro de agosto, con sudestada, la flotilla de Liniers pasó frente a los ingleses y desembarcó en Las Conchas. Buenos Aires ya no estaba sola."),
+    "capturado_rio": ("narrador", "Los rodearon en la arena, con el bote a la vista. El libro volvió a su mesa, y la flotilla siguió esperando."),
+    "rn_inicio": ("benito", "El río está planchado. Vos remá, que yo te digo por dónde."),
+    "rb_inicio": ("bautista", "Prefiero abajo de la tierra... pero vamos."),
+    "rn_libro": ("benito", "Acá está. Pesa como un ladrillo."),
+    "rb_libro": ("bautista", "Tiene plomo en las tapas. Por si hay que tirarlo."),
+    "rn_sena": ("benito", "Volvé a tu barco, inglés... que te llaman."),
+    "rb_sena": ("bautista", "A tu barco, inglés, que te están llamando."),
 }
 for v in ("a", "b"):
     for k, t in {

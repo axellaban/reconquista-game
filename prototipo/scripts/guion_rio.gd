@@ -221,7 +221,7 @@ func _izar(c: Comando) -> void:
 	var tw := banderas.create_tween()
 	tw.tween_property(banderas, "position:y", 0.0, 2.4).set_trans(Tween.TRANS_SINE)
 	juego.sonido.efecto("soga", c.global_position, 2.0)
-	juego.sonido.voz("rio_sena", "benito" if c.perfil == "aguatero" else "bautista")
+	juego.sonido.voz("rn_sena" if c.perfil == "aguatero" else "rb_sena", "benito" if c.perfil == "aguatero" else "bautista")
 	juego.hud.aviso("Las lanchas leen la llamada y vuelven a la nave. Dura poco más de un minuto.", 5.0)
 	var lejos := [Vector2i(33, 7), Vector2i(38, 7)]
 	for g in juego.guardias:

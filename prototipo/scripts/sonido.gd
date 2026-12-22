@@ -69,7 +69,7 @@ const TEXTOS := {
 	"capturado_rio": "Los rodearon en la arena, con el bote a la vista. El libro volvió a su mesa, y la flotilla siguió esperando.",
 	"rn_inicio": "El río está planchado. Vos remá, que yo te digo por dónde.", "rb_inicio": "Prefiero abajo de la tierra… pero vamos.",
 	"rn_libro": "Acá está. Pesa como un ladrillo.", "rb_libro": "Tiene plomo en las tapas. Por si hay que tirarlo.",
-	"rio_sena": "Volvé a tu barco, inglés… que te llaman.",
+	"rn_sena": "Volvé a tu barco, inglés… que te llaman.", "rb_sena": "A tu barco, inglés, que te están llamando.",
 	"agua_1": "Water? Aye, go on then. · ¿Agua? Bueno, dale.", "agua_2": "Cheers, lad. · Gracias, muchacho.",
 }
 
