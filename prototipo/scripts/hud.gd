@@ -41,6 +41,7 @@ var campana_lbl: Label
 var pausa_lbl: Label
 var marcas: MarcasNivel
 var niveles: SelectorNivel
+var mapita: MiniMapa
 var capa_fin: Control
 var capa_titulo: Control
 var franja_sup: ColorRect
@@ -306,6 +307,10 @@ func _panel_inferior(r: Control) -> void:
 	_anclar(niveles, Control.PRESET_BOTTOM_RIGHT, Rect2(-24 - niveles.size.x, -90 - niveles.size.y, niveles.size.x, niveles.size.y))
 	niveles.mouse_entered.connect(func(): cursor("normal"))
 	r.add_child(niveles)
+	mapita = MiniMapa.new()
+	mapita.preparar(juego, fuente)
+	_anclar(mapita, Control.PRESET_BOTTOM_RIGHT, Rect2(-24 - mapita.size.x, -100 - niveles.size.y - mapita.size.y, mapita.size.x, mapita.size.y))
+	r.add_child(mapita)
 	_boton_extra(extra, "mapa", "Plano", "M", alternar_plano)
 	_boton_extra(extra, "pausa", "Pausa", "Esp", func(): alternar_pausa.emit())
 	_boton_extra(extra, "ayuda", "Ayuda", "F1", mostrar_ayuda)
@@ -845,7 +850,15 @@ func mostrar_menu() -> void:
 			juego.calidad_auto = true
 			juego.poner_calidad(0)
 		bq.text = _texto_calidad())
+	var bb := _boton(caja, _texto_borde(), func(): pass, 17)
+	bb.pressed.connect(func():
+		CamaraTactica.con_borde = not CamaraTactica.con_borde
+		bb.text = _texto_borde())
 	_boton(caja, "Créditos", mostrar_creditos, 17)
+
+
+func _texto_borde() -> String:
+	return "Mover el mapa con el mouse en el borde: %s" % ("sí" if CamaraTactica.con_borde else "no")
 
 
 func _texto_calidad() -> String:
@@ -1071,7 +1084,11 @@ func mostrar_ayuda() -> void:
 	ayuda_visible = true
 	var caja := _panel_centrado(ayuda, 980, 0.65)
 	_titulo(caja, "Controles", 38)
-	_texto(caja, "[b]Ratón[/b]\n"
+	_texto(caja, "[b]Moverse por el mapa[/b]\n"
+		+ "Mouse contra el borde de la pantalla, WASD o flechas (Shift: más rápido) · [b]arrastrar con el botón derecho[/b]: agarrar el mapa y llevarlo\n"
+		+ "Rueda o dos dedos: acercar hacia el mouse · Q / E: girar 90° · arrastrar con el botón del medio (o Alt + botón derecho): girar libre e inclinar\n"
+		+ "Clic en el mapita: ir a ese lugar · dos veces 1 / 2 o el retrato: ir a ese personaje · Inicio: vista normal en el elegido · F3: seguirlo\n\n"
+		+ "[b]Ratón[/b]\n"
 		+ "Clic: elegir / mover · doble clic: correr · arrastrar: elegir varios · Ctrl+clic: sumar al grupo\n"
 		+ "Clic sobre un soldado: golpear, atar o cargar (según quién esté elegido) · Clic derecho: cancelar\n"
 		+ "Shift + cualquier orden: prepararla para la seña · pasar el ratón sobre un soldado: ver su ronda y su estado\n\n"
@@ -1083,8 +1100,6 @@ func mostrar_ayuda() -> void:
 		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco · clic en lo que dejaste: lo vuelve a levantar\n"
 		+ "[i]El soldado que ve el tabaco va a buscarlo y se queda fumando sin mirar nada; con la ginebra queda borracho: ve y oye poco. El oficial no cae, pero lleva la orden de guardia: leerla muestra todas las rondas.[/i]\n"
 		+ "F5: guardar · F9: cargar · Esc: menú\n"
-		+ "[b]Cámara:[/b] rueda: acercar hacia el mouse · Q / E: girar 90° · Alt + rueda: girar suave · Shift + rueda o RePág/AvPág: inclinar\n"
-		+ "Ctrl + botón del medio: giro libre de 360° · botón del medio: arrastrar · Inicio: vista normal · F3: seguir al elegido · 1 1: centrar\n"
 		+ "[i]El corte de la casa, abajo a la derecha, muestra el nivel que se mira y quién está en cada uno. Los carteles de las escaleras llevan de un nivel a otro.[/i]\n\n"
 		+ "[i]Un cuerpo escondido en un barril o una carreta no lo ve nadie. Un soldado noqueado despierta y da la alarma: atalo.[/i]", 16)
 	_boton(caja, "Cerrar  [Esc]", ocultar_ayuda)

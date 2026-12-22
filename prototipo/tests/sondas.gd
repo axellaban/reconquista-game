@@ -261,6 +261,12 @@ func _armar(e: String) -> void:
 			if e == "bajando_vista":
 				juego.poner_vista(true)
 				cam.plano(Vector3(11.0, 0, 17.6), 5.0, 45.0, 0.0, -56.0)
+		"mapita":
+			cam.tam_objetivo = 22.0
+			cam.tam = 22.0
+			cam.centrar_en(Vector3(15, 0, 14))
+		"ayuda":
+			juego.hud.mostrar_ayuda()
 		"rasante":
 			cam.plano(Vector3(14, 0, 12.5), 13.0, 100.0, 0.0, -26.0)
 		"jinete", "caida", "gallinas", "perro":

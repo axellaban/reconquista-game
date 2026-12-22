@@ -11,6 +11,7 @@ var espera := 0.0          # segundos que faltan
 var espera_max := 1.0
 var activo := false        # el modo de esta habilidad está armado
 var fuente: Font
+var aire := 20.0           # lo que sobra alrededor del glifo cuando no lleva rótulo
 
 
 static func crear(c: String, r: String, t: String, f: Font, tam: Vector2) -> BotonIcono:
@@ -54,7 +55,7 @@ func _draw() -> void:
 	if fondo.a > 0.0:
 		Ui.redondo(self, Rect2(Vector2.ONE, size - Vector2.ONE * 2), 7, fondo, Ui.ACENTO, 1.0 if activo else 0.0)
 	var con_rotulo := not rotulo.is_empty() and size.y > 62.0
-	var lado := 34.0 if con_rotulo else minf(size.x, size.y) - 20.0
+	var lado := 34.0 if con_rotulo else minf(size.x, size.y) - aire
 	var o := Vector2((size.x - lado) * 0.5, 12.0 if con_rotulo else (size.y - lado) * 0.5)
 	var tono := Ui.ACENTO if activo else Ui.TEXTO
 	if disabled:

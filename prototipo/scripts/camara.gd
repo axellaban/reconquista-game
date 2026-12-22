@@ -1,11 +1,11 @@
 class_name CamaraTactica
 extends Node3D
 ## Cámara táctica con teleobjetivo: tiene perspectiva y paralaje, pero el mapa se lee como un plano.
-##  · rueda: acerca o aleja hacia donde apunta el mouse (7 a 48 m)
-##  · Q / E: gira de a 90° (las cuatro vistas de afuera)
-##  · Ctrl o Alt + arrastrar con el botón del medio: giro libre de 360° e inclinación
-##  · Alt + rueda: gira suave · Shift + rueda o RePág/AvPág: inclinación · Inicio: vista normal
-##  · botón del medio: arrastrar el mapa · WASD/flechas: desplazar
+##  · mouse contra el borde de la pantalla, WASD o flechas: desplazar (Shift: más rápido)
+##  · botón derecho y arrastrar: agarrar el mapa y llevarlo
+##  · rueda (o dos dedos en el panel táctil): acerca o aleja hacia donde apunta el mouse (7 a 48 m)
+##  · botón del medio y arrastrar (o Alt/Ctrl + botón derecho): giro libre de 360° e inclinación
+##  · Q / E: gira de a 90° · Alt + rueda: gira suave · Shift + rueda o RePág/AvPág: inclinación · Inicio: vista normal
 
 const INCL_TUNEL := -58.0
 const INCLINACION := -46.0       # la inclinación de siempre
@@ -29,6 +29,20 @@ var _optica: CameraAttributesPractical
 var bloqueada := false           # durante las cinemáticas el jugador no la mueve
 var suavidad := 1.0              # <1: movimientos lentos de cine
 var _arrastrando := false
+var arrastro := false            # el botón derecho movió el mapa: al soltarlo no cancela la orden
+const BORDE := 18.0              # franja de la pantalla que empuja la vista
+static var con_borde := true     # se puede apagar en el menú
+var empujando := false
+var _agarre := Vector3.ZERO      # el punto del piso que se agarró
+var _boton_desde := Vector2.ZERO
+var _mouse := Vector2.ZERO
+var _mouse_adentro := false      # recién cuenta cuando el mouse se movió sobre la ventana
+var _vel := Vector2.ZERO         # desplazamiento con arranque y freno suaves
+var _ancla_pantalla := Vector2.ZERO
+var _ancla := Vector3.INF        # lo que no se tiene que mover mientras el zoom avanza
+var _yendo := false
+var _ir := Vector3.ZERO
+var _apuro := 6.0
 var _sacudida := 0.0
 var objetivo_libre := false      # en cine, el objetivo se desliza hacia _destino
 var _destino := Vector3.ZERO
@@ -105,7 +119,79 @@ func bajo_tierra(si: bool) -> void:
 
 
 func centrar_en(p: Vector3) -> void:
+	_soltar_todo()
 	objetivo = Vector3(p.x, 0, p.z)
+
+
+## Lleva la vista hasta ahí deslizándose. Cualquier movimiento del jugador la interrumpe.
+func ir_a(p: Vector3, apuro := 6.0) -> void:
+	if bloqueada:
+		return
+	_soltar_todo()
+	seguir = null
+	_ir = _acotar(Vector3(p.x, 0, p.z))
+	_apuro = apuro
+	_yendo = true
+
+
+func girar(sentido: int) -> void:
+	if not bloqueada:
+		giro_objetivo = _vista_siguiente(sentido)
+
+
+func acercar(factor: float) -> void:
+	if not bloqueada:
+		_ancla = Vector3.INF
+		tam_objetivo = clampf(tam_objetivo * factor, TAM_MIN, TAM_MAX)
+
+
+## ¿Está cómodo a la vista (no contra el borde)?
+func se_ve(p: Vector3) -> bool:
+	var v := get_viewport().get_visible_rect().size
+	return Rect2(v * Vector2(0.08, 0.10), v * Vector2(0.84, 0.70)).has_point(a_pantalla(p))
+
+
+func _soltar_todo() -> void:
+	_yendo = false
+	_ancla = Vector3.INF
+	_vel = Vector2.ZERO
+
+
+func _acotar(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, limites.position.x, limites.end.x), 0, clampf(p.z, limites.position.y, limites.end.y))
+
+
+## Cuánto vale este evento de rueda: 1 = una muesca. En el navegador el panel táctil manda decenas de empujoncitos
+## por gesto, y la muesca de un mouse común llega como 3.
+static func paso_de_rueda(b: InputEventMouseButton) -> float:
+	var f := b.factor / 3.0 if OS.has_feature("web") else b.factor
+	return clampf(f, 0.02, 1.5) if f > 0.0 else 1.0
+
+
+func _notification(que: int) -> void:
+	if que == NOTIFICATION_WM_MOUSE_EXIT or que == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_mouse_adentro = false
+		if que == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_arrastrando = false
+			_girando = false
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		_mouse = (e as InputEventMouseMotion).position
+		_mouse_adentro = true
+	elif e is InputEventMouseButton and not e.pressed:
+		# se suelta aunque el mouse haya quedado sobre un botón de la interfaz
+		if e.button_index == MOUSE_BUTTON_MIDDLE:
+			_girando = false
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			_girando = false
+			_arrastrando = false
+
+
+## Está moviendo el mapa a mano: el cursor lo muestra.
+func moviendo() -> bool:
+	return (_arrastrando and arrastro) or empujando
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -119,26 +205,42 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif b.pressed and b.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			rueda = 1
 		if rueda != 0:
+			var paso := rueda * paso_de_rueda(b)
 			if b.alt_pressed:
-				giro_objetivo += rueda * 15.0
+				giro_objetivo += paso * 15.0
 			elif b.shift_pressed:
-				inclinacion_objetivo = clampf(inclinacion_objetivo - rueda * 4.0, INCL_MIN, INCL_MAX)
+				inclinacion_objetivo = clampf(inclinacion_objetivo - paso * 4.0, INCL_MIN, INCL_MAX)
 			else:
-				_zoom_hacia(b.position, tam_objetivo * (1.12 if rueda > 0 else 1.0 / 1.12))
+				_zoom_hacia(b.position, tam_objetivo * pow(1.12, paso))
 		elif b.button_index == MOUSE_BUTTON_MIDDLE:
-			var girar := b.ctrl_pressed or b.alt_pressed
-			_girando = b.pressed and girar
-			_arrastrando = b.pressed and not girar
+			_girando = b.pressed
+		elif b.button_index == MOUSE_BUTTON_RIGHT and b.pressed:
+			arrastro = false
+			_boton_desde = b.position
+			_girando = b.ctrl_pressed or b.alt_pressed
+			_arrastrando = not _girando
+			_agarre = punto_en_piso(b.position)
+	elif e is InputEventMagnifyGesture:
+		_zoom_hacia(e.position, tam_objetivo / maxf(e.factor, 0.2))
+	elif e is InputEventPanGesture:
+		_zoom_hacia(e.position, tam_objetivo * pow(1.12, clampf(e.delta.y, -1.5, 1.5)))
 	elif e is InputEventMouseMotion and _girando:
 		var m := e as InputEventMouseMotion
+		arrastro = true
 		giro_objetivo -= m.relative.x * 0.35
 		giro = giro_objetivo
 		inclinacion_objetivo = clampf(inclinacion_objetivo - m.relative.y * 0.25, INCL_MIN, INCL_MAX)
 	elif e is InputEventMouseMotion and _arrastrando:
 		var m := e as InputEventMouseMotion
-		var escala := tam / get_viewport().get_visible_rect().size.y
-		_desplazar(Vector2(-m.relative.x, -m.relative.y) * escala)
+		if not arrastro and m.position.distance_to(_boton_desde) < 7.0:
+			return
+		arrastro = true
 		seguir = null
+		_soltar_todo()
+		# el punto agarrado queda siempre debajo del mouse
+		var d := _agarre - punto_en_piso(m.position)
+		objetivo = _acotar(objetivo + d.limit_length(tam))
+		_aplicar()
 	elif e is InputEventKey and e.pressed:
 		var k := e as InputEventKey
 		match k.keycode:
@@ -181,13 +283,11 @@ func punto_en_piso(pos_pantalla: Vector2, altura := 0.0) -> Vector3:
 ## Acerca la cámara dejando quieto lo que está bajo el mouse.
 func _zoom_hacia(pos_pantalla: Vector2, nuevo: float) -> void:
 	nuevo = clampf(nuevo, TAM_MIN, TAM_MAX)
-	var p := punto_en_piso(pos_pantalla)
-	var centro := punto_en_piso(get_viewport().get_visible_rect().size * 0.5)
-	var f := nuevo / tam_objetivo
-	var desplazo := (p - centro) * (1.0 - f)
-	objetivo += Vector3(desplazo.x, 0, desplazo.z)
-	objetivo.x = clampf(objetivo.x, limites.position.x, limites.end.x)
-	objetivo.z = clampf(objetivo.z, limites.position.y, limites.end.y)
+	if seguir == null:
+		_yendo = false
+		if _ancla == Vector3.INF or pos_pantalla.distance_to(_ancla_pantalla) > 2.0:
+			_ancla_pantalla = pos_pantalla
+			_ancla = punto_en_piso(pos_pantalla)
 	tam_objetivo = nuevo
 
 
@@ -198,15 +298,25 @@ func _desplazar(pantalla: Vector2) -> void:
 	var derecha := global_transform.basis.x
 	derecha.y = 0
 	derecha = derecha.normalized()
-	objetivo += derecha * pantalla.x + adelante * (-pantalla.y) / sin(deg_to_rad(-inclinacion))
-	objetivo.x = clampf(objetivo.x, limites.position.x, limites.end.x)
-	objetivo.z = clampf(objetivo.z, limites.position.y, limites.end.y)
+	objetivo = _acotar(objetivo + derecha * pantalla.x + adelante * (-pantalla.y) / sin(deg_to_rad(-inclinacion)))
+
+
+## Empuje del mouse contra los bordes: más fuerte cuanto más afuera.
+func _empuje() -> Vector2:
+	if not con_borde or not _mouse_adentro or _arrastrando or _girando or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return Vector2.ZERO
+	var v := get_viewport().get_visible_rect().size
+	var q := Vector2(smoothstep(v.x - BORDE, v.x - 3.0, _mouse.x) - smoothstep(BORDE, 3.0, _mouse.x),
+			smoothstep(v.y - BORDE, v.y - 3.0, _mouse.y) - smoothstep(BORDE, 3.0, _mouse.y))
+	return q.limit_length(1.0)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_sacudida = maxf(0.0, _sacudida - delta * 1.6)
 	if bloqueada:
+		_soltar_todo()
+		empujando = false
 		if objetivo_libre:
 			objetivo = objetivo.lerp(_destino, clampf(delta * suavidad, 0.0, 1.0))
 		tam = lerpf(tam, tam_objetivo, clampf(delta * suavidad * 1.5, 0.0, 1.0))
@@ -225,20 +335,39 @@ func _process(delta: float) -> void:
 		mover.x -= 1
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		mover.x += 1
-	if mover != Vector2.ZERO and not Input.is_key_pressed(KEY_ALT):
-		_desplazar(mover.normalized() * tam * 0.9 * delta)
-		seguir = null
-	elif Input.is_key_pressed(KEY_ALT):
+	var alt := Input.is_key_pressed(KEY_ALT)
+	var quiere := Vector2.ZERO if alt else mover.normalized() * (1.8 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+	var borde := _empuje()
+	empujando = borde != Vector2.ZERO
+	if quiere == Vector2.ZERO:
+		quiere = borde * 0.6          # más despacio que con el teclado: es fácil pasarse
+	_vel = _vel.lerp(quiere, 1.0 - exp(-delta * (11.0 if quiere != Vector2.ZERO else 16.0)))
+	if _vel.length() > 0.01:
+		if quiere != Vector2.ZERO:
+			seguir = null
+			_yendo = false
+			_ancla = Vector3.INF
+		_desplazar(_vel * tam * 0.85 * delta)
+	if alt:
 		# Alt + flechas: girar e inclinar, como en Commandos 3
 		giro_objetivo += mover.x * 90.0 * delta
 		inclinacion_objetivo = clampf(inclinacion_objetivo + mover.y * 40.0 * delta, INCL_MIN, INCL_MAX)
 	if seguir and is_instance_valid(seguir):
 		var p := seguir.global_position
 		objetivo = objetivo.lerp(Vector3(p.x, 0, p.z), clampf(delta * 5.0, 0.0, 1.0))
+	if _yendo:
+		objetivo = objetivo.lerp(_ir, 1.0 - exp(-delta * _apuro))
+		_yendo = objetivo.distance_to(_ir) > 0.02
 	tam = lerpf(tam, tam_objetivo, clampf(delta * 8.0, 0.0, 1.0))
 	giro = lerpf(giro, giro_objetivo, clampf(delta * 7.0, 0.0, 1.0))
 	inclinacion = lerpf(inclinacion, inclinacion_objetivo, clampf(delta * 7.0, 0.0, 1.0))
 	_aplicar()
+	if _ancla != Vector3.INF:
+		var corrida := _ancla - punto_en_piso(_ancla_pantalla)
+		objetivo = _acotar(objetivo + corrida.limit_length(tam))
+		_aplicar()
+		if absf(tam - tam_objetivo) < 0.02:
+			_ancla = Vector3.INF
 
 
 ## Rayo desde la cámara por la posición del mouse.

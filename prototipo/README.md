@@ -86,9 +86,10 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · los dos: N al acecho · Shift+orden
   prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · L apagar farol (Benito) · M plano · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
-- Cámara como en Commandos 2/3: rueda acerca hacia el mouse · Q/E gira 90° · Alt+rueda gira suave ·
-  Shift+rueda o RePág/AvPág inclina · Ctrl+botón del medio: giro libre de 360° e inclinación ·
-  botón del medio arrastra · Inicio vuelve a la vista normal · F3 sigue al elegido · doble 1/2 centra.
+- Cámara: mouse contra el borde, WASD o flechas desplazan (Shift, más rápido) · arrastrar con el botón derecho agarra
+  el mapa · rueda o dos dedos acercan hacia el mouse · Q/E gira 90° · botón del medio (o Alt + derecho) gira libre e
+  inclina · clic en el mapita lleva ahí · doble 1/2 o doble clic en el retrato va al personaje · Inicio: vista normal
+  en el elegido · F3 lo sigue · el empuje del borde se apaga en el menú.
 - Visualización: los edificios se abren por nivel como una casa de muñecas y el que taparía la calle baja sus muros
   (se ve el ladrillo del corte); siluetas de soldados tapados (rojas), comandos (celestes) y sereno (ámbar).
 
@@ -120,6 +121,7 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_morr
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_vivo.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_camara.gd
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd

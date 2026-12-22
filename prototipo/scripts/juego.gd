@@ -149,7 +149,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.construir(self)
-	hud.seleccionar.connect(func(id): seleccionar(_comando(id)))
+	hud.seleccionar.connect(func(id): _elegir(_comando(id)))
 	hud.habilidad.connect(usar_habilidad)
 	hud.alternar_vista.connect(_siguiente_nivel)
 	hud.alternar_pausa.connect(alternar_pausa)
@@ -873,6 +873,8 @@ func _empezar() -> void:
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
 		sonido.voz("b_inicio", "bautista")
 		sonido.voz("n_inicio", "benito")
+	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
+		get_tree().create_timer(8.0).timeout.connect(func(): _consejo("mapa", "Para moverte por el mapa: llevá el mouse al borde, arrastrá con el botón derecho o hacé clic en el mapita. La rueda acerca.", 8.0))
 	_consejo("inicio", "Bautista baja por la trampilla al sótano y cava hacia la Ranchería: elegilo (1) y apretá F.", 7.0)
 
 
@@ -905,6 +907,25 @@ func _consejo(clave: String, texto: String, dur := 5.0) -> void:
 
 
 # ------------------------------------------------------------------ selección y vista
+## Elegir desde el retrato o el teclado: si quedó fuera de la vista, la cámara va; dos veces seguidas, lo centra igual.
+func _elegir(c: Comando, sumar := false) -> void:
+	if c == null:
+		return
+	var ahora := Time.get_ticks_msec()
+	var doble := _ultimo_elegido == c and ahora - _t_tecla < 450
+	_ultimo_elegido = c
+	_t_tecla = ahora
+	seleccionar(c, sumar)
+	if doble or not camara.se_ve(c.global_position):
+		camara.ir_a(c.global_position)
+
+
+func ir_al_elegido() -> void:
+	if seleccionado:
+		poner_nivel(seleccionado.capa())
+		camara.ir_a(seleccionado.global_position)
+
+
 func seleccionar(c: Comando, sumar := false) -> void:
 	if c == null:
 		return
@@ -1236,12 +1257,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		match k:
 			KEY_1, KEY_2:
 				var c: Comando = comandos[0 if k == KEY_1 else 1]
-				var ahora := Time.get_ticks_msec()
-				if _ultima_tecla == k and ahora - _t_tecla < 400:
-					camara.centrar_en(c.global_position)     # doble toque: la cámara va al comando
-				_ultima_tecla = k
-				_t_tecla = ahora
-				seleccionar(c, Input.is_key_pressed(KEY_CTRL))
+				_elegir(c, Input.is_key_pressed(KEY_CTRL))
+			KEY_HOME:
+				ir_al_elegido()
 			KEY_F3:
 				camara.seguir = null if camara.seguir else seleccionado
 				hud.aviso("La cámara sigue a %s." % seleccionado.nombre if camara.seguir else "Cámara libre.", 1.5)
@@ -1301,7 +1319,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					_seleccion_por_caja(Rect2(_arrastre_desde, b.position - _arrastre_desde).abs())
 				else:
 					_clic(b.position)
-		elif b.button_index == MOUSE_BUTTON_RIGHT and b.pressed:
+		elif b.button_index == MOUSE_BUTTON_RIGHT and not b.pressed and not camara.arrastro:      # arrastrar con el derecho mueve el mapa
 			if modo.is_empty():
 				for c in grupo:
 					c.cancelar_accion()
@@ -1375,6 +1393,10 @@ func accion_sobre(g: Guardia) -> String:
 ## Qué dibuja el cursor: lo mismo que haría el clic.
 func _cursor_segun() -> String:
 	if not empezado or terminado or hud.menu.visible or hud.plano_caja or get_viewport().gui_get_hovered_control() is BaseButton:
+		return "normal"
+	if camara.moviendo():
+		return "mover"
+	if get_viewport().gui_get_hovered_control() is MiniMapa:
 		return "normal"
 	if modo in ["golpear", "atar", "cargar", "revisar"]:
 		return modo if guardia_hover else "no"
@@ -1943,7 +1965,7 @@ func perder(motivo: String) -> void:
 
 
 var cursor_activo := true       # el video de demostración lo apaga (no hay mouse)
-var _ultima_tecla := 0
+var _ultimo_elegido: Comando
 var _t_tecla := 0
 var _cajas_edificio := {}
 var _alt_corte := 100.0
