@@ -31,23 +31,16 @@ lights_and_shadows/directional_shadow/size=4096
 
 [shader_globals]
 
+tex_ladrillo_muro={
+"type": "sampler2D",
+"value": "res://assets/texturas/muro_ladrillo_color.webp"
+}
+
 lluvia={
 "type": "float",
 "value": 1.0
 }
 
-corte_a={
-"type": "vec4",
-"value": Vector4(0, -100, 0, 0)
-}
-corte_b={
-"type": "vec4",
-"value": Vector4(0, -100, 0, 0)
-}
-corte_c={
-"type": "vec4",
-"value": Vector4(0, -100, 0, 0)
-}
 corte_caja={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
@@ -55,6 +48,22 @@ corte_caja={
 corte_altura={
 "type": "float",
 "value": 100.0
+}
+corte_ed_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+corte_ed_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+corte_ed_alt={
+"type": "vec4",
+"value": Vector4(100, 100, 100, 100)
+}
+vista_azotea={
+"type": "float",
+"value": 0.0
 }
 vista_subsuelo={
 "type": "float",

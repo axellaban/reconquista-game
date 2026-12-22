@@ -5,7 +5,6 @@ extends Node3D
 
 const RUTA_MISION := "res://misiones/las_minas.txt"
 const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
-const RADIO_OJO := 1.5           # ojo de buey para ver a los comandos tapados por muros
 const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
 const LUZ_FAROL := 2.6
 const DUR_CAMPANAS := 8.0
@@ -38,6 +37,13 @@ var seleccionado: Comando
 var modo := ""
 var fase := "titulo"                 # titulo, intro, briefing, juego, final
 var vista_sub := false
+var nivel_vista := Mision.Capa.SUPERFICIE as int
+var _capa_elegido := 0
+var _edificios: Array = []
+var _azotea := 0.0
+var _humos: Array[Node3D] = []
+var _ocultos := {}
+var _t_ocultos := 0.0
 var llego_objetivo := false
 var carga_lista := false
 var terminado := false
@@ -105,10 +111,12 @@ func _ready() -> void:
 	var nivel: Node3D = (load(RUTA_NIVEL) as PackedScene).instantiate()
 	Estilo.aplicar(nivel, true)
 	add_child(nivel)
+	_piezas_del_nivel()
 	_resplandores(nivel)
 	subsuelo = Subsuelo.new()
 	subsuelo.preparar(mision)
 	subsuelo.visible = false
+	_preparar_edificios()
 	add_child(subsuelo)
 	efectos = Efectos.new()
 	efectos.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -134,7 +142,7 @@ func _ready() -> void:
 	hud.construir(self)
 	hud.seleccionar.connect(func(id): seleccionar(_comando(id)))
 	hud.habilidad.connect(usar_habilidad)
-	hud.alternar_vista.connect(func(): poner_vista(not vista_sub))
+	hud.alternar_vista.connect(_siguiente_nivel)
 	hud.alternar_pausa.connect(alternar_pausa)
 	hud.empezar.connect(_empezar)
 	hud.reintentar.connect(reiniciar)
@@ -153,23 +161,57 @@ func _ready() -> void:
 		_modo_titulo()
 
 
+## Piezas escaneadas (barriles, muebles, cañón, macetas): una MultiMesh por pieza y por sector.
+func _piezas_del_nivel() -> void:
+	var datos: Array = JSON.parse_string(FileAccess.get_file_as_string(RUTA_NIVEL.get_basename() + "_piezas.json"))
+	var grupos := {}
+	for d: Dictionary in datos:
+		var p: Array = d.p
+		var clave := "%s|%d|%d" % [d.n, floori(p[0] / 18.0), floori(p[2] / 18.0)]
+		if not grupos.has(clave):
+			grupos[clave] = []
+		var b := Basis(Vector3.UP, d.r).scaled_local(Vector3(d.e[0], d.e[1], d.e[0]))
+		(grupos[clave] as Array).append(Transform3D(b, Vector3(p[0], p[1], p[2])))
+	var mallas := {}
+	for clave: String in grupos:
+		var nombre := clave.get_slice("|", 0)
+		if not mallas.has(nombre):
+			var escena: Node = (load("res://assets/piezas/%s.glb" % nombre) as PackedScene).instantiate()
+			var origen := escena.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+			var malla := origen.mesh.duplicate() as Mesh
+			for i in malla.get_surface_count():
+				malla.surface_set_material(i, Estilo.material_foto(malla.surface_get_material(i)))
+			mallas[nombre] = malla
+			escena.free()
+		var ts: Array = grupos[clave]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mallas[nombre]
+		mm.instance_count = ts.size()
+		for i in ts.size():
+			mm.set_instance_transform(i, ts[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		add_child(mi)
+
+
 func _entorno() -> void:
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
-	_env.background_color = Color(0.07, 0.08, 0.14)
+	_env.background_color = Color(0.045, 0.055, 0.080)
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.30, 0.42, 0.86)
-	_env.ambient_light_energy = 0.21
+	_env.ambient_light_color = Color(0.50, 0.60, 0.80)
+	_env.ambient_light_energy = 0.50
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_env.tonemap_white = 1.6
+	_env.tonemap_white = 3.5
 	_env.glow_enabled = true
-	_env.glow_intensity = 0.65
+	_env.glow_intensity = 0.5
 	_env.glow_strength = 1.0
 	_env.glow_bloom = 0.0
 	_env.glow_hdr_threshold = 0.95
 	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.24, 0.25, 0.36)
+	_env.fog_light_color = Color(0.16, 0.19, 0.25)
 	_env.fog_density = 0.003
 	# bruma rasante sobre el río, no sobre la calle: el agua y los barcos quedan nítidos
 	_env.fog_height = -6.5
@@ -179,8 +221,8 @@ func _entorno() -> void:
 	we.environment = _env
 	add_child(we)
 	_luna = DirectionalLight3D.new()
-	_luna.light_color = Color(0.60, 0.74, 1.0)
-	_luna.light_energy = 0.27
+	_luna.light_color = Color(0.70, 0.81, 1.0)
+	_luna.light_energy = 0.80
 	_luna.shadow_enabled = true
 	_luna.shadow_opacity = 0.9
 	_luna.directional_shadow_max_distance = 80.0
@@ -196,7 +238,7 @@ func _entorno() -> void:
 func _crear_farol(f: Vector2i) -> void:
 	var base := Vector3(f.x + 0.5, 3.0, f.y + 0.5)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.64, 0.30)
+	l.light_color = Color(1.0, 0.70, 0.40)
 	l.light_energy = LUZ_FAROL
 	l.omni_range = 9.0
 	l.omni_attenuation = 1.3
@@ -287,18 +329,11 @@ func _antorchas_porton() -> void:
 		palo.material_override = Estilo.material_acuarela(Color(0.3, 0.2, 0.12), true)
 		add_child(palo)
 		var llama := MeshInstance3D.new()
-		var esf := SphereMesh.new()
-		esf.radius = 0.11
-		esf.height = 0.34
-		llama.mesh = esf
-		llama.position = pos + Vector3(0, 0.12, 0.05)
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(1.0, 0.62, 0.22)
-		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.5, 0.15)
-		mat.emission_energy_multiplier = 3.0
-		llama.material_override = mat
+		var lam := QuadMesh.new()
+		lam.size = Vector2(0.34, 0.62)
+		llama.mesh = lam
+		llama.position = pos + Vector3(0, 0.2, 0.05)
+		llama.material_override = _mat_llama()
 		llama.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(llama)
 		var l := OmniLight3D.new()
@@ -313,6 +348,14 @@ func _antorchas_porton() -> void:
 
 
 var _antorchas: Array = []
+var _llama: ShaderMaterial
+
+
+func _mat_llama() -> ShaderMaterial:
+	if _llama == null:
+		_llama = ShaderMaterial.new()
+		_llama.shader = preload("res://shaders/llama.gdshader")
+	return _llama
 
 
 ## Una vela o un candil por casa: los interiores tibios se ven al abrir el corte.
@@ -418,7 +461,7 @@ func _vecindario() -> void:
 		add_child(perro)
 		perro.preparar(self, p)
 	for c in mision.chimeneas:
-		efectos.humo(Vector3(c.x + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA] + 1.25, c.y + 0.5))
+		_humos.append(efectos.humo(Vector3(c.x + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA] + 1.25, c.y + 0.5)))
 	for b in mision.banderas:
 		_bandera(Vector3(b.x + 0.5, 0, b.y + 0.5))
 	_bandera(Vector3(38.7, 5.9, -22.2))     # la del Fuerte, izada el 27 de junio
@@ -647,15 +690,134 @@ func seleccionar(c: Comando, sumar := false) -> void:
 	for x in comandos:
 		x.get_node("Seleccion").visible = x in grupo
 	hud.refrescar_habilidades(c)
-	poner_vista(c.capa() == Mision.Capa.SUBSUELO)
+	_capa_elegido = c.capa()
+	poner_nivel(_capa_elegido)
 	if c.perfil == "aguatero" and empezado:
 		_consejo("benito", "Benito pasa por aguatero en la calle si camina tranquilo. Acercate a un soldado y apretá H para ofrecerle agua.", 6.0)
 
 
 func poner_vista(sub: bool) -> void:
-	vista_sub = sub
-	subsuelo.visible = sub
-	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if sub else 0.0)
+	if sub:
+		poner_nivel(Mision.Capa.SUBSUELO)
+	else:
+		poner_nivel(maxi(seleccionado.capa(), Mision.Capa.SUPERFICIE) if seleccionado else Mision.Capa.SUPERFICIE)
+
+
+## Qué nivel se mira: azoteas, calle (sin techos) o subsuelo. Sigue al comando elegido y se cambia con Tab.
+func poner_nivel(n: int) -> void:
+	if n != nivel_vista and empezado and hud:
+		hud.marcas.anunciar(n)
+	nivel_vista = n
+	vista_sub = n == Mision.Capa.SUBSUELO
+	subsuelo.visible = vista_sub
+	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if vista_sub else 0.0)
+	# bajo tierra no llueve ni humean las chimeneas
+	if garua:
+		garua.visible = not vista_sub
+
+
+func _siguiente_nivel() -> void:
+	poner_nivel(Mision.Capa.AZOTEA if nivel_vista == Mision.Capa.SUBSUELO else nivel_vista - 1)
+
+
+## Los edificios jugables, en dos cajas: el shader los abre según el nivel y la cámara.
+func _preparar_edificios() -> void:
+	var visto := {}
+	for y in mision.alto:
+		for x in mision.ancho:
+			var a := Vector2i(x, y)
+			if visto.has(a) or not mision.techada(x, y):
+				continue
+			var pila: Array[Vector2i] = [a]
+			visto[a] = true
+			var r := Rect2i(a, Vector2i.ONE)
+			while not pila.is_empty():
+				var c: Vector2i = pila.pop_back()
+				r = r.merge(Rect2i(c, Vector2i.ONE))
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var b: Vector2i = c + d
+					if not visto.has(b) and mision.techada(b.x, b.y):
+						visto[b] = true
+						pila.append(b)
+			_edificios.append({"caja": Rect2(r), "muro": 6.0, "techo": 6.0})
+	_edificios.sort_custom(func(a, b): return a.caja.get_area() > b.caja.get_area())
+	_edificios.resize(mini(_edificios.size(), 2))
+	for i in _edificios.size():
+		var c: Rect2 = _edificios[i].caja
+		RenderingServer.global_shader_parameter_set("corte_ed_a" if i == 0 else "corte_ed_b", Vector4(c.position.x, c.position.y, c.end.x, c.end.y))
+
+
+func _actualizar_edificios(delta: float) -> void:
+	var abrir := fase == "juego" and empezado and nivel_vista == Mision.Capa.SUPERFICIE
+	var d := camara.rayo(get_viewport().get_visible_rect().size * 0.5)[1] as Vector3
+	var hacia := -Vector2(d.x, d.z).normalized()
+	var centro := Vector2(mision.ancho, mision.alto) * 0.5
+	var v := Vector4(100, 100, 100, 100)
+	for h in _humos:
+		h.visible = nivel_vista == Mision.Capa.AZOTEA or fase != "juego"
+	for i in _edificios.size():
+		var e: Dictionary = _edificios[i]
+		var cerca: float = ((e.caja as Rect2).get_center() - centro).normalized().dot(hacia)
+		# el de enfrente muestra la fachada; el que quedaría tapando la calle se baja entero
+		e.muro = move_toward(e.muro, ALTURA_CORTE if abrir and (cerca > -0.3 or mostrar_todo) else 6.0, delta * 11.0)
+		e.techo = move_toward(e.techo, 3.12 if abrir else 6.0, delta * 7.0)
+		v[i] = e.muro if e.muro < 5.9 else 100.0
+		v[i + 2] = e.techo if e.techo < 5.9 else 100.0
+	RenderingServer.global_shader_parameter_set("corte_ed_alt", v)
+	_azotea = move_toward(_azotea, 1.0 if nivel_vista == Mision.Capa.AZOTEA and fase == "juego" and empezado else 0.0, delta * 4.0)
+	RenderingServer.global_shader_parameter_set("vista_azotea", _azotea)
+
+
+## Hasta qué altura tapa hoy esta celda (los cortes por nivel bajan los muros).
+func _tapa_hasta(cx: int, cz: int) -> float:
+	for e in _edificios:
+		if (e.caja as Rect2).has_point(Vector2(cx + 0.5, cz + 0.5)):
+			return minf(e.muro, 4.6)
+	return 4.6
+
+
+func _actualizar_ocultos(delta: float) -> void:
+	_t_ocultos -= delta
+	var medir := _t_ocultos <= 0.0
+	if medir:
+		_t_ocultos = 0.15
+	var unidades: Array[Node3D] = []
+	unidades.append_array(comandos)
+	unidades.append_array(guardias)
+	if sereno:
+		unidades.append(sereno)
+	for u in unidades:
+		var capa := Mision.mundo_a_celda(u.global_position).z
+		var antes: bool = _ocultos.get(u, false)
+		var o := false
+		if fase == "juego" and empezado:
+			if capa > nivel_vista:
+				o = true
+			elif capa < nivel_vista:
+				o = capa == Mision.Capa.SUBSUELO or (_tapado(u.global_position) if medir else antes)
+		if o != antes:
+			_ocultos[u] = o
+			_mostrar_unidad(u, not o)
+
+
+## Se apaga por capa de dibujo: no toca la visibilidad propia (escondido en un barril, etc.).
+func _mostrar_unidad(u: Node3D, si: bool) -> void:
+	for m in u.find_children("*", "GeometryInstance3D", true, false):
+		if not m is ConoVision:
+			(m as GeometryInstance3D).layers = 1 if si else 0
+
+
+func esta_oculto(u: Node3D) -> bool:
+	return _ocultos.get(u, false)
+
+
+## Para los carteles: quiénes están en otro nivel (los escondidos en un barril no se delatan).
+func ocultos_por_nivel() -> Array:
+	var r: Array = []
+	for u in _ocultos:
+		if _ocultos[u] and is_instance_valid(u) and (not u is Guardia or u.escondido_en.x < 0):
+			r.append(u)
+	return r
 
 
 ## Benito, en la calle y caminando tranquilo, es un aguatero más. Al oficial no lo engaña,
@@ -826,7 +988,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				camara.seguir = null if camara.seguir else seleccionado
 				hud.aviso("La cámara sigue a %s." % seleccionado.nombre if camara.seguir else "Cámara libre.", 1.5)
 			KEY_TAB:
-				poner_vista(not vista_sub)
+				_siguiente_nivel()
 			KEY_SPACE:
 				alternar_pausa()
 			KEY_C:
@@ -910,7 +1072,10 @@ func _seleccion_por_caja(r: Rect2) -> void:
 
 func _comando_en(pos: Vector2) -> Comando:
 	for c in comandos:
-		if c.capa() == Mision.Capa.SUBSUELO and not vista_sub:
+		if esta_oculto(c):       # está en otro nivel: se elige por su cartel
+			var piso := camara.a_pantalla(Vector3(c.global_position.x, Mision.ALTURA[nivel_vista], c.global_position.z))
+			if (piso + Vector2(0, -47)).distance_to(pos) < 24.0:
+				return c
 			continue
 		if camara.a_pantalla(c.global_position + Vector3(0, 0.9, 0)).distance_to(pos) < 38.0:
 			return c
@@ -921,7 +1086,7 @@ func _guardia_en(pos: Vector2) -> Guardia:
 	var mejor: Guardia = null
 	var dist := 40.0
 	for g in guardias:
-		if g.escondido_en.x >= 0 or vista_sub:
+		if g.escondido_en.x >= 0 or vista_sub or esta_oculto(g):
 			continue
 		var alto := 0.4 if g.neutralizado() else 1.0
 		var d := camara.a_pantalla(g.global_position + Vector3(0, alto, 0)).distance_to(pos)
@@ -956,6 +1121,8 @@ func _cursor_segun() -> String:
 		var a := accion_sobre(guardia_hover)
 		return a if not a.is_empty() else "normal"
 	var pos := get_viewport().get_mouse_position()
+	if not hud.marcas.enlace_en(pos).is_empty():
+		return "subir"
 	if seleccionado and seleccionado.perfil == "aguatero":
 		var i := _farol_en(pos)
 		if i >= 0 and faroles[i].encendido:
@@ -969,11 +1136,24 @@ func _cursor_segun() -> String:
 			return "esconder"
 		if mision.sup(cel.x, cel.y) == "T":
 			return "subir"
-	return "normal"
+	return "normal" if nav.transitable_para(seleccionado.perfil, cel) else "no"
 
 
 func _clic(pos: Vector2) -> void:
 	var planear := Input.is_key_pressed(KEY_SHIFT)
+	var enlace: Dictionary = hud.marcas.enlace_en(pos) if modo.is_empty() else {}
+	if not enlace.is_empty() and seleccionado:
+		# clic en el cartel de una escalera: ir hasta el otro lado
+		var err_n := _ordenar(seleccionado, "ir", [enlace.hasta, false], planear)
+		if err_n.is_empty():
+			confirmar(seleccionado)
+		else:
+			var quien := "aguatero" if Mision.Capa.AZOTEA in [enlace.desde.z, enlace.hasta.z] else "pocero"
+			if seleccionado.perfil != quien:
+				hud.aviso("A las azoteas trepa Benito (2)." if quien == "aguatero" else "Al sótano baja Bautista (1).", 2.5)
+			else:
+				hud.aviso("%s no puede llegar ahí." % seleccionado.nombre, 2.0)
+		return
 	if modo.is_empty():
 		var c := _comando_en(pos)
 		if c:
@@ -1071,7 +1251,13 @@ func celda_en(pos: Vector2) -> Variant:
 	if absf(d.y) < 0.001:
 		return null
 	if vista_sub:
+		# la tierra sin cavar se toca arriba; en lo cavado, el piso del túnel
+		var tierra: Variant = _plano(o, d, Subsuelo.Y_PISO + Subsuelo.ALTO_BLOQUE, Mision.Capa.SUBSUELO)
+		if tierra != null and not mision.sub(tierra.x, tierra.y) in "o_":
+			return tierra
 		return _plano(o, d, Mision.ALTURA[Mision.Capa.SUBSUELO], Mision.Capa.SUBSUELO)
+	if nivel_vista == Mision.Capa.SUPERFICIE:
+		return _plano(o, d, 0.0, Mision.Capa.SUPERFICIE)
 	var arriba: Variant = _plano(o, d, Mision.ALTURA[Mision.Capa.AZOTEA], Mision.Capa.AZOTEA)
 	if arriba != null and mision.az(arriba.x, arriba.y) in "=R":
 		return arriba
@@ -1419,20 +1605,8 @@ func perder(motivo: String) -> void:
 
 
 var cursor_activo := true       # el video de demostración lo apaga (no hay mouse)
-var mouse_prueba := Vector2(-1, -1)   # las sondas visuales simulan el cursor acá
 var _ultima_tecla := 0
 var _t_tecla := 0
-## La lente bajo el mouse ocupa una porción fija de la pantalla (como en Commandos: Origins,
-## Project Zomboid o Xenonauts): con la cámara alejada abre más metros, con zoom abre menos.
-const LENTE_PANTALLA := 0.19      # radio de la lente, en fracción del alto visible
-const LENTE_MIN := 3.0
-const LENTE_MAX := 8.5
-
-
-func radio_lente() -> float:
-	return clampf(camara.tam * LENTE_PANTALLA, LENTE_MIN, LENTE_MAX)
-var _caja_hover := Rect2()
-var _t_hover := 0.0
 var _cajas_edificio := {}
 var _alt_corte := 100.0
 var _caja_actual := Rect2()
@@ -1469,7 +1643,6 @@ func caja_edificio(c: Vector3i) -> Rect2:
 	return r
 
 
-var _ojo := [0.0, 0.0]
 
 
 ## ¿Hay un muro o un techo entre la cámara y este personaje? Recorre el rayo sobre la grilla.
@@ -1486,54 +1659,25 @@ func _tapado(p: Vector3) -> bool:
 			var cx := floori(q.x)
 			var cz := floori(q.z)
 			if mision.dentro(cx, cz):
-				if y < 4.6 and mision.sup(cx, cz) in "#W" and p.y < 3.0:
+				if y < _tapa_hasta(cx, cz) and mision.sup(cx, cz) in "#W" and p.y < 3.0:
 					return true
-				if y > 3.7 and y < 4.2 and mision.techada(cx, cz) and p.y < 3.0:
+				if y > 3.7 and y < 4.2 and nivel_vista != Mision.Capa.SUPERFICIE and mision.techada(cx, cz) and p.y < 3.0:
 					return true
 			h += 0.15
 	return false
 
 
-## Ojo de buey sobre cada comando y corte del edificio del seleccionado (Commandos 2/3).
+## Con un comando adentro, se le bajan los muros a ese edificio (el de enfrente conserva la fachada
+## hasta que alguien entra). Lo que tapa un muro se ve como silueta: nada se abre con el mouse.
 func _actualizar_cortes(delta: float) -> void:
-	var en_juego := fase == "juego" and not terminado
-	for i in 2:
-		var v := Vector4(0, -100, 0, 0)
-		if en_juego and i < comandos.size():
-			var c: Comando = comandos[i]
-			if not c.escondido() and c.heridas > 0 and c.capa() != Mision.Capa.SUBSUELO:
-				var p := c.global_position
-				# solo se abre si de verdad algo lo tapa; entra y sale con un fundido corto
-				_ojo[i] = move_toward(_ojo[i], 1.0 if _tapado(p) else 0.0, delta * 4.0)
-				if _ojo[i] > 0.01:
-					v = Vector4(p.x, p.y, p.z, maxf(RADIO_OJO, camara.tam * 0.075) * (0.75 if c.tendido else 1.0) * smoothstep(0.0, 1.0, _ojo[i]))
-		RenderingServer.global_shader_parameter_set("corte_a" if i == 0 else "corte_b", v)
-	# bajo el cursor: ojo de buey en el piso y, si apunta a un edificio, se le bajan los muros
-	var cur := Vector4(0, -100, 0, 0)
-	var hover := Rect2()
-	if en_juego and not vista_sub and cursor_activo:
-		var mp := get_viewport().get_mouse_position() if mouse_prueba.x < 0.0 else mouse_prueba
-		if get_viewport().get_visible_rect().has_point(mp) and mp.y < get_viewport().get_visible_rect().size.y - 130:
-			var p := camara.punto_en_piso(mp)
-			cur = Vector4(p.x, 0.0, p.z, radio_lente())
-			hover = caja_edificio(Vector3i(floori(p.x), floori(p.z), Mision.Capa.SUPERFICIE))
-	RenderingServer.global_shader_parameter_set("corte_c", cur)
-	if hover != _caja_hover:
-		_caja_hover = hover
-		_t_hover = 0.0
-	_t_hover += delta
 	var caja := Rect2()
-	if _caja_hover.size != Vector2.ZERO and _t_hover > 0.12:
-		caja = _caja_hover
-	elif en_juego:
-		var quien: Comando = seleccionado
-		if quien == null or caja_edificio(quien.celda()).size == Vector2.ZERO:
-			for c in comandos:
-				if caja_edificio(c.celda()).size != Vector2.ZERO:
-					quien = c
+	if fase == "juego" and not terminado and nivel_vista == Mision.Capa.SUPERFICIE:
+		for c in [seleccionado] + comandos:
+			if c:
+				var r := caja_edificio(c.celda())
+				if r.size != Vector2.ZERO and _tapa_hasta(floori(r.get_center().x), floori(r.get_center().y)) > 4.0:
+					caja = r
 					break
-		if quien:
-			caja = caja_edificio(quien.celda())
 	if caja.size != Vector2.ZERO:
 		if caja != _caja_actual:
 			_caja_actual = caja
@@ -1585,6 +1729,11 @@ func _rendimiento(delta: float) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_rendimiento(delta)
+	if seleccionado and seleccionado.capa() != _capa_elegido:
+		_capa_elegido = seleccionado.capa()      # subió o bajó: la vista lo acompaña
+		poner_nivel(_capa_elegido)
+	_actualizar_edificios(delta)
+	_actualizar_ocultos(delta)
 	_mecer_barcos(_t)
 	for i in _faroles.size():
 		if fase == "final":

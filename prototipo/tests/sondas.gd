@@ -31,8 +31,8 @@ func _armar(e: String) -> void:
 	var n: Comando = juego.comandos[1]
 	var cam = juego.camara
 	juego.cursor_activo = false
-	juego.mouse_prueba = Vector2(-1, -1)
-	juego.poner_vista(false)
+	juego.seleccionar(b)
+	juego.poner_nivel(0)
 	juego.hud.visible = OS.get_environment("SIN_HUD") != "1"
 	b.agachado = false
 	b.tendido = false
@@ -86,7 +86,10 @@ func _armar(e: String) -> void:
 			_poner(b, 20.5, 0, 8.5)
 			cam.plano(Vector3(20, 0, 8.5), 14.0, 45.0, 0.0)
 		"techos":
-			cam.plano(Vector3(20, 0, 6), 22.0, 225.0, 0.0)
+			_poner(b, 14.5, Mision.ALTURA[Mision.Capa.AZOTEA], 17.5)
+			cam.plano(Vector3(16, 0, 14), 20.0, 45.0, 0.0)
+		"norte":
+			cam.plano(Vector3(18, 0, 13), 22.0, 225.0, 0.0)
 		"rio":
 			cam.plano(Vector3(60, 0, 8), 34.0, 225.0, 0.0)
 		"barco":
@@ -97,13 +100,8 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(12, 0, 22.5), 11.0, 225.0, 0.0)
 		"porton":
 			cam.plano(Vector3(18, 0, 11), 9.0, 45.0, 0.0)
-		"lente":
-			juego.cursor_activo = true
-			juego.mouse_prueba = root.get_visible_rect().size * Vector2(0.5, 0.45)
-			cam.plano(Vector3(18, 0, 9), 26.0, 45.0, 0.0)
 		"pulperia":
 			juego.cursor_activo = true
-			juego.mouse_prueba = root.get_visible_rect().size * Vector2(0.5, 0.45)
 			cam.plano(Vector3(30, 0, 17.5), 13.0, 45.0, 0.0)
 		"subsuelo":
 			for y in range(9, 16):
@@ -138,5 +136,5 @@ func _process(_d: float) -> bool:
 	if i >= lista.size():
 		return true
 	_armar(lista[i])
-	espera = 9 if lista[i] in ["interior", "rancheria", "pulperia"] else 5
+	espera = 14
 	return false

@@ -8,6 +8,7 @@ lógica del juego, así que el arte y la jugabilidad no pueden desincronizarse.
 Convención: la celda (x, y) ocupa en Blender X=[x, x+1], Y=[-y-1, -y]. Al exportar a
 glTF (Y arriba) queda en Godot como X=[x, x+1], Z=[y, y+1].
 """
+import json
 import math
 import os
 import sys
@@ -68,7 +69,8 @@ class Nivel:
         self.rng = comun.azar(1806)
         self.c = comun.Constructor()
         self.f = comun.Follaje(comun.azar(807))
-        self.luces = []          # ventanas encendidas: el juego les pone el resplandor en la calle
+        self.luces = []
+        self.piezas = []          # ventanas encendidas: el juego les pone el resplandor en la calle
 
     def s(self, x, y):
         if 0 <= y < self.alto and 0 <= x < self.ancho:
@@ -472,10 +474,8 @@ class Nivel:
                     self.c.caja("madera", (cx, cy, 2.1), (0.95, 0.1, 0.1))
                     self.c.cilindro("madera_clara", (cx, cy, 1.55), 0.12, 0.18, lados=8)
                 elif ch == "b":
-                    for i, (dx, dy) in enumerate(((-0.2, -0.18), (0.22, 0.16))):
-                        self.c.cilindro("madera_clara", (cx + dx, cy + dy, 0.42), 0.3, 0.84, lados=12)
-                        for dz in (0.15, 0.69):
-                            self.c.cilindro("hierro", (cx + dx, cy + dy, dz), 0.31, 0.05, lados=12)
+                    self.pieza("barril", cx - 0.22, cy - 0.2, 0, self.rng.uniform(0, 6.28), 0.82)
+                    self.pieza("barril", cx + 0.25, cy + 0.2, 0, self.rng.uniform(0, 6.28), 0.80)
                 elif ch == "c":
                     self.c.caja("madera_clara", (cx, cy, 0.75), (1.6, 0.9, 0.12))
                     for dy in (-0.42, 0.42):
@@ -531,15 +531,7 @@ class Nivel:
 
     def canon(self, x, y):
         cx, cy, _ = self.centro(x, y)
-        for dy in (-0.42, 0.42):
-            self.c.cilindro("madera", (cx, cy + dy, 0.45), 0.45, 0.08, lados=14, eje="y")
-        self.c.caja("madera", (cx - 0.3, cy, 0.5), (1.3, 0.55, 0.22))
-        rot = comun.Matrix.Rotation(math.radians(90 - 8), 4, "Y")
-        self.c.cilindro("bronce", (cx + 0.25, cy, 0.78), 0.16, 1.7, lados=12, rot=rot)
-        for dx in (1.05, 1.18):
-            self.c.cilindro("bronce", (cx + dx, cy, 0.8), 0.19, 0.06, lados=12, eje="x")
-        for i, (dx, dy) in enumerate(((-0.9, 0.5), (-0.75, 0.68), (-0.9, 0.86))):
-            self.c.cilindro("hierro", (cx + dx, cy + dy, 0.1), 0.1, 0.2, lados=8)
+        self.pieza("canon", cx, cy, 0, 0.0)
 
     def pabellon(self, x, y):
         """Tres fusiles apoyados formando una pirámide, como en los cuarteles."""
@@ -598,12 +590,16 @@ class Nivel:
             x += ancho + self.rng.uniform(0.15, 0.4)
 
     def maceta(self, cx, cy):
-        r = self.rng.uniform(0.14, 0.22)
-        self.c.cono("terracota", (cx, cy, 0.15), r * 0.8, r, 0.3, lados=9)
-        self.f.copa("hojas_malvon", (cx, cy, 0.42), (r * 1.5, r * 1.5, 0.24), 14, 0.26, 0.2)
+        r = self.rng.random()
+        if r < 0.55:
+            self.pieza("planta_1" if r < 0.3 else "planta_2", cx, cy, 0, self.rng.uniform(0, 6.28), self.rng.uniform(0.75, 1.0))
+            return
+        e = self.rng.uniform(0.8, 1.05)
+        self.pieza("maceta", cx, cy, 0, self.rng.uniform(0, 6.28), e)
+        self.f.copa("hojas_malvon", (cx, cy, 0.45 * e), (0.24, 0.24, 0.22), 16, 0.30, 0.2)
         for _ in range(5):
             a = self.rng.uniform(0, 6.28)
-            self.c.cono("flor", (cx + math.cos(a) * r, cy + math.sin(a) * r, 0.6 + self.rng.uniform(-0.05, 0.08)), 0.045, 0.02, 0.05, lados=6)
+            self.c.cono("flor", (cx + math.cos(a) * 0.17, cy + math.sin(a) * 0.17, 0.6 + self.rng.uniform(-0.05, 0.08)), 0.035, 0.015, 0.04, lados=6)
 
     def tinaja(self, cx, cy):
         for z0, z1, r0, r1 in ((0.0, 0.22, 0.17, 0.29), (0.22, 0.52, 0.29, 0.36), (0.52, 0.76, 0.36, 0.27), (0.76, 0.88, 0.27, 0.17), (0.88, 0.97, 0.18, 0.23)):
@@ -716,40 +712,22 @@ class Nivel:
                  "l": self.litera, "r": self.armero, "o": self.mostrador}[ch](cx, cy, a_lo_x, largo, pared)
 
     def cama(self, cx, cy, a_lo_x, largo, pared):
-        L, A = (1.9, 0.95) if a_lo_x else (0.95, 1.9)
-        self.c.caja("madera", (cx, cy, 0.25), (L, A, 0.12))
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                self.c.caja("madera", (cx + sx * (L / 2 - 0.05), cy + sy * (A / 2 - 0.05), 0.25), (0.08, 0.08, 0.5))
-        self.c.caja("tela_1", (cx, cy, 0.38), (L - 0.08, A - 0.08, 0.16))
-        manta = (L * 0.6, A - 0.02, 0.06) if a_lo_x else (L - 0.02, A * 0.6, 0.06)
-        ox, oy = (L * 0.18, 0) if a_lo_x else (0, -A * 0.18)
-        self.c.caja(self.rng.choice(["tela_3", "poncho", "tela_2"]), (cx + ox, cy + oy, 0.48), manta)
-        px, py = (-L / 2 + 0.25, 0) if a_lo_x else (0, A / 2 - 0.25)
-        self.c.caja("blanco", (cx + px, cy + py, 0.5), (0.3 if a_lo_x else 0.6, 0.6 if a_lo_x else 0.3, 0.1))
-        hx, hy = (-L / 2, 0) if a_lo_x else (0, A / 2)
-        self.c.caja("madera", (cx + hx, cy + hy, 0.55), (0.06 if a_lo_x else A, A if a_lo_x else 0.06, 1.1))
+        self.pieza("cama", cx, cy, 0, math.pi / 2 if a_lo_x else 0.0, 0.80, 0.62)
 
     def silla(self, x, y, ang):
-        self.c.caja("madera", (x, y, 0.45), (0.42, 0.42, 0.05), rot_z=ang)
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                self.c.caja("madera", (x + sx * 0.17, y + sy * 0.17, 0.22), (0.04, 0.04, 0.45))
-        # respaldo del lado opuesto a la mesa
-        bx, by = math.cos(ang) * 0.2, math.sin(ang) * 0.2
-        self.c.caja("madera", (x + bx, y + by, 0.75), (0.04, 0.42, 0.6), rot_z=ang)
+        # el respaldo queda del lado opuesto a la mesa
+        if self.rng.random() < 0.6:
+            self.pieza("sillon", x, y, 0, ang + math.pi / 2 + self.rng.uniform(-0.12, 0.12), 0.92)
+        else:
+            self.pieza("banquito", x, y, 0, self.rng.uniform(0, 6.28), 0.95)
 
     def vela(self, x, y, z):
-        self.c.cilindro("bronce", (x, y, z + 0.03), 0.06, 0.06, lados=8)
-        self.c.cilindro("blanco", (x, y, z + 0.14), 0.025, 0.18, lados=6)
-        self.c.cono("luz", (x, y, z + 0.27), 0.03, 0.0, 0.08, lados=5)
+        self.pieza("candelero", x, y, z, self.rng.uniform(0, 6.28), 0.9)
+        self.c.cono("luz", (x, y, z + 0.335), 0.018, 0.0, 0.06, lados=6)
 
     def mesa(self, cx, cy, a_lo_x, largo, pared):
         L, A = (1.5, 0.8) if a_lo_x else (0.8, 1.5)
-        self.c.caja("madera_clara", (cx, cy, 0.76), (L, A, 0.06))
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                self.c.caja("madera", (cx + sx * (L / 2 - 0.07), cy + sy * (A / 2 - 0.07), 0.37), (0.07, 0.07, 0.74))
+        self.pieza("mesa", cx, cy, 0, 0.0 if a_lo_x else math.pi / 2, 0.98, 1.56)
         if a_lo_x:
             for dx in (-0.4, 0.4):
                 self.silla(cx + dx, cy + 0.65, math.pi / 2)
@@ -759,27 +737,20 @@ class Nivel:
                 self.silla(cx + 0.65, cy + dy, 0.0)
             self.silla(cx, cy - A / 2 - 0.35, -math.pi / 2)
         self.vela(cx, cy, 0.79)
-        self.c.cilindro("terracota", (cx + 0.3, cy + 0.1, 0.9), 0.08, 0.22, lados=8)
-        self.c.cilindro("blanco", (cx - 0.3, cy - 0.1, 0.8), 0.13, 0.02, lados=10)
-        self.c.cilindro("hierro", (cx - 0.1, cy + 0.2, 0.84), 0.07, 0.1, lados=8)   # el mate de calabaza y bombilla
-        self.c.cilindro("bronce", (cx - 0.08, cy + 0.2, 0.93), 0.008, 0.12, lados=4)
+        self.pieza("olla", cx + 0.28, cy + 0.08, 0.77, 0.6, 0.85)
+        self.pieza("cuenco", cx - 0.3, cy - 0.08, 0.77, 1.0, 0.8)
+        self.c.cilindro("hierro", (cx - 0.1, cy + 0.2, 0.82), 0.05, 0.09, lados=10)   # el mate de calabaza y bombilla
+        self.c.cilindro("bronce", (cx - 0.08, cy + 0.2, 0.90), 0.006, 0.11, lados=4)
 
     def baul(self, cx, cy, a_lo_x, largo, pared):
-        self.c.caja("cuero", (cx, cy, 0.25), (0.85, 0.5, 0.5))
-        self.c.cilindro("cuero", (cx, cy, 0.5), 0.25, 0.85, lados=8, eje="x")
-        for dx in (-0.3, 0.3):
-            self.c.caja("hierro", (cx + dx, cy, 0.3), (0.05, 0.52, 0.52))
+        self.pieza("baul", cx, cy, 0, math.pi / 2 if pared[0] else 0.0)
 
     def aparador(self, cx, cy, a_lo_x, largo, pared):
         dx, dy = pared
         x, y = cx + dx * 0.25, cy - dy * 0.25
         horiz = dy != 0 or pared == (0, 0)
-        self.c.caja("madera", (x, y, 0.9), (1.0 if horiz else 0.45, 0.45 if horiz else 1.0, 1.8))
-        for k in range(3):
-            ox = -0.3 + k * 0.3
-            px, py = (x + ox, y - dy * 0.2) if horiz else (x - dx * 0.2, y + ox)
-            self.c.cilindro("blanco", (px, py, 1.55), 0.12, 0.25, lados=10, eje="y" if horiz else "x")
-        self.vela(x, y, 1.8)
+        self.pieza("aparador", x, y, 0, (0.0 if dy <= 0 else math.pi) if horiz else math.pi / 2 * dx, 0.72, 0.92)
+        self.pieza("olla", x, y, 1.79, 0.4, 0.9)
 
     def litera(self, cx, cy, a_lo_x, largo, pared):
         L, A = (1.9, 0.9) if a_lo_x else (0.9, 1.9)
@@ -1095,6 +1066,13 @@ class Nivel:
         # rampa del fuerte y el fuerte
         self.fuerte(33.5, -30.0, 44.0, -14.5)
 
+    # ------------------------------------------------------------------ piezas escaneadas
+    def pieza(self, nombre, x, y, z=0.0, ang=0.0, esc=1.0, esc_z=None):
+        """Anota una pieza de assets/piezas (coordenadas de Blender); el juego la instancia."""
+        if isinstance(self.c, Elevado):
+            z += self.c._z
+        self.piezas.append({"n": nombre, "p": [round(x, 3), round(z, 3), round(-y, 3)], "r": round(ang, 3), "e": [round(esc, 3), round(esc_z or esc, 3)]})
+
     def construir(self):
         self.suelo()
         self.muros()
@@ -1121,7 +1099,8 @@ def main():
     ruta_mision, ruta_salida = args[0], args[1]
     comun.escena_vacia()
     capas, entidades = leer_mision(ruta_mision)
-    objetos = Nivel(capas, entidades).construir()
+    nivel = Nivel(capas, entidades)
+    objetos = nivel.construir()
     for o in objetos:
         if o.name.startswith("verde"):
             continue
@@ -1129,6 +1108,9 @@ def main():
             poly.use_smooth = False
     os.makedirs(os.path.dirname(os.path.abspath(ruta_salida)), exist_ok=True)
     comun.exportar_glb(ruta_salida)
+    with open(os.path.splitext(ruta_salida)[0] + "_piezas.json", "w") as f:
+        json.dump(nivel.piezas, f)
+    print("PIEZAS", len(nivel.piezas))
     verts = sum(len(o.data.vertices) for o in objetos)
     print(f"NIVEL OK: {len(objetos)} objetos, {verts} vertices -> {ruta_salida}")
 

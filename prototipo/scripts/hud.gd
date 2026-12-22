@@ -40,7 +40,8 @@ var aviso_lbl: Label
 var estado_lbl: Label
 var campana_lbl: Label
 var pausa_lbl: Label
-var vista_btn: BotonIcono
+var marcas: MarcasNivel
+var niveles: SelectorNivel
 var capa_fin: Control
 var capa_titulo: Control
 var franja_sup: ColorRect
@@ -285,7 +286,16 @@ func _panel_inferior(r: Control) -> void:
 	extra.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	extra.add_theme_constant_override("separation", 5)
 	r.add_child(extra)
-	vista_btn = _boton_extra(extra, "subsuelo", "Subsuelo", "Tab", func(): alternar_vista.emit())
+	marcas = MarcasNivel.new()
+	r.add_child(marcas)
+	r.move_child(marcas, 0)
+	marcas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	marcas.preparar(juego, fuente)
+	niveles = SelectorNivel.new()
+	niveles.preparar(juego, fuente)
+	_anclar(niveles, Control.PRESET_BOTTOM_RIGHT, Rect2(-16 - niveles.size.x, -104 - niveles.size.y, niveles.size.x, niveles.size.y))
+	niveles.mouse_entered.connect(func(): cursor("normal"))
+	r.add_child(niveles)
 	_boton_extra(extra, "mapa", "Plano", "M", alternar_plano)
 	_boton_extra(extra, "pausa", "Pausa", "Esp", func(): alternar_pausa.emit())
 	_boton_extra(extra, "ayuda", "Ayuda", "F1", mostrar_ayuda)
@@ -408,12 +418,6 @@ func _process(delta: float) -> void:
 	_actualizar_plan()
 	alertas.queue_redraw()
 	velo_herida.color.a = maxf(0.0, velo_herida.color.a - delta * 0.6)
-	var que := "superficie" if juego.vista_sub else "subsuelo"
-	if vista_btn.clave != que:
-		vista_btn.clave = que
-		vista_btn.icono = BotonIcono.icono_de(que)
-		vista_btn.rotulo = "Calle" if juego.vista_sub else "Subsuelo"
-		vista_btn.queue_redraw()
 
 
 func _actualizar_objetivos() -> void:
@@ -928,6 +932,7 @@ func _extras(r: Control) -> void:
 	alertas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alertas.draw.connect(_dibujar_alertas)
 	r.add_child(alertas)
+	alertas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	velo_herida = ColorRect.new()
 	velo_herida.color = Color(0.6, 0.02, 0.0, 0.0)
 	velo_herida.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1031,7 +1036,7 @@ func mostrar_ayuda() -> void:
 		+ "Clic sobre un soldado: golpear, atar o cargar (según quién esté elegido) · Clic derecho: cancelar\n"
 		+ "Shift + cualquier orden: prepararla para la seña · pasar el ratón sobre un soldado: ver su ronda y su estado\n\n"
 		+ "[b]Teclado[/b]\n"
-		+ "1 / 2: Bautista / Benito · C: postura (agachado / cuerpo a tierra) · Tab: subsuelo · Espacio: pausa táctica\n"
+		+ "1 / 2: Bautista / Benito · C: postura (agachado / cuerpo a tierra) · Tab: cambiar de nivel (azoteas, calle, sótano) · Espacio: pausa táctica\n"
 		+ "[b]Bautista:[/b] F cavar · G pólvora · X golpear · V cargar/soltar · Z esconderse\n"
 		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · L apagar un farol · Z esconderse\n"
 		+ "M: plano y desafíos · T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
@@ -1040,7 +1045,7 @@ func mostrar_ayuda() -> void:
 		+ "F5: guardar · F9: cargar · Esc: menú\n"
 		+ "[b]Cámara:[/b] rueda: acercar hacia el mouse · Q / E: girar 90° · Alt + rueda: girar suave · Shift + rueda o RePág/AvPág: inclinar\n"
 		+ "Ctrl + botón del medio: giro libre de 360° · botón del medio: arrastrar · Inicio: vista normal · F3: seguir al elegido · 1 1: centrar\n"
-		+ "[i]Con el mouse sobre una casa se le bajan los muros y se ve adentro; a través de los techos se ve a los tuyos y la silueta de los soldados.[/i]\n\n"
+		+ "[i]El corte de la casa, abajo a la derecha, muestra el nivel que se mira y quién está en cada uno. Los carteles de las escaleras llevan de un nivel a otro.[/i]\n\n"
 		+ "[i]Un cuerpo escondido en un barril o una carreta no lo ve nadie. Un soldado noqueado despierta y da la alarma: atalo.[/i]", 20)
 	_boton(caja, "Cerrar  [Esc]", ocultar_ayuda)
 	raiz.move_child(ayuda, raiz.get_child_count() - 1)

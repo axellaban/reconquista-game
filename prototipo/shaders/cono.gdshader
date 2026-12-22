@@ -7,6 +7,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabl
 
 global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
 global uniform vec4 mapa_caja;
+global uniform float vista_azotea;
+global uniform float vista_subsuelo;
 uniform vec4 color : source_color = vec4(0.45, 0.75, 0.35, 1.0);
 uniform float cerca = 0.5;     // proporción del alcance que es zona cercana
 uniform float opacidad = 0.55;
@@ -19,6 +21,11 @@ void vertex() {
 }
 
 void fragment() {
+	// cada nivel muestra solo lo que se vigila en ese nivel
+	bool arriba = pos_mundo.y > 2.0;
+	if (vista_subsuelo > 0.5 || (arriba && vista_azotea < 0.5)) {
+		discard;
+	}
 	float d = UV.x;
 	float w = fwidth(d) + 0.0001;
 	float luz = texture(mapa_luz, (pos_mundo.xz - mapa_caja.xy) / (mapa_caja.zw - mapa_caja.xy)).r;
@@ -38,6 +45,7 @@ void fragment() {
 	borde = max(borde, 1.0 - smoothstep(0.0, 0.006 + w, lado));
 	a = max(a, borde * 0.62);
 	a *= smoothstep(0.0, 0.06, d);
+	a *= arriba ? 1.0 : mix(1.0, 0.35, vista_azotea);
 	vec3 c = color.rgb * mix(0.75, 1.1, luz);
 	// la sospecha avanza como una marea roja
 	float marea = smoothstep(alerta + 0.02, alerta - 0.02, d) * step(0.02, alerta);

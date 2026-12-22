@@ -75,7 +75,7 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   Shift+rueda o RePág/AvPág inclina · Ctrl+botón del medio: giro libre de 360° e inclinación ·
   botón del medio arrastra · Inicio vuelve a la vista normal · F3 sigue al elegido · doble 1/2 centra.
 - Visualización: con el mouse sobre una casa se le bajan los muros (corte con sección rayada);
-  "ojo de buey" que abre techos alrededor de los comandos y del cursor; siluetas de soldados
+  edificios que se abren por nivel como casa de muñecas; siluetas de soldados
   tapados (rojas), comandos (celestes) y sereno (ámbar) a través de los techos.
 
 ## Un solo archivo manda: `misiones/las_minas.txt`

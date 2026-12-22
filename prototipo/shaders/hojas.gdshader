@@ -26,12 +26,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 fv = (VIEW_MATRIX * vec4(pos_mundo, 1.0)).xyz;
-	float filo = min(min(ojo_de_buey(corte_a, fv, VIEW_MATRIX, pos_mundo), ojo_de_buey(corte_b, fv, VIEW_MATRIX, pos_mundo)),
-			ojo_de_buey(corte_c, fv, VIEW_MATRIX, pos_mundo));
 	bool cortado = pos_mundo.x > corte_caja.x && pos_mundo.x < corte_caja.z && pos_mundo.z > corte_caja.y && pos_mundo.z < corte_caja.w;
 	bool en_mapa = pos_mundo.x > mapa_caja.x && pos_mundo.x < mapa_caja.z && pos_mundo.z > mapa_caja.y && pos_mundo.z < mapa_caja.w;
-	if (filo < 0.0 || (cortado && pos_mundo.y > corte_altura) || (vista_subsuelo > 0.5 && en_mapa)) {
+	if ((cortado && pos_mundo.y > corte_altura) || (vista_subsuelo > 0.5 && en_mapa)
+			|| corte_nivel(pos_mundo, 2.3)) {
 		discard;
 	}
 	vec4 t = texture(tex, UV);
@@ -44,6 +42,7 @@ void fragment() {
 		NORMAL = -NORMAL;      // la normal es la de la copa, no la de la tarjeta
 	}
 	ALBEDO = color.rgb * t.rgb * 2.0 * mix(0.30, 1.25, tono);
+	ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.33))) * vec3(0.19, 0.22, 0.31), penumbra_nivel(pos_mundo) * 0.85);
 	ROUGHNESS = 0.75;
 }
 

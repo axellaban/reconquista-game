@@ -4,7 +4,7 @@ extends Node3D
 ## cimientos de piedra, puntales de madera y la zona objetivo marcada en rojo.
 
 const Y_PISO := -3.0
-const ALTO_BLOQUE := 2.6
+const ALTO_BLOQUE := 1.1      # el túnel se ve como zanja: la tierra no tapa a nadie
 
 var mision: Mision
 var _tierra := MultiMeshInstance3D.new()
@@ -22,8 +22,18 @@ func preparar(m: Mision) -> void:
 	plano.size = Vector2(m.ancho, m.alto)
 	piso.mesh = plano
 	piso.position = Vector3(m.ancho * 0.5, Y_PISO, m.alto * 0.5)
-	piso.material_override = Estilo.material_acuarela(Color(0.5, 0.38, 0.26), false)
+	piso.material_override = Estilo.material_acuarela(Color(0.62, 0.46, 0.31), false, false, 0.22, "tierra")
 	add_child(piso)
+	# el pozo: paredes de tierra desde la calle hasta donde se cortó
+	var borde := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.flip_faces = true
+	bb.size = Vector3(m.ancho, 1.96, m.alto)
+	borde.mesh = bb
+	borde.position = Vector3(m.ancho * 0.5, -1.0, m.alto * 0.5)
+	borde.material_override = Estilo.material_acuarela(Color(0.36, 0.26, 0.18), false, false, 0.25, "tierra")
+	borde.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(borde)
 	# bloques de tierra
 	var caja := BoxMesh.new()
 	caja.size = Vector3(1.0, ALTO_BLOQUE, 1.0)
@@ -45,7 +55,7 @@ func preparar(m: Mision) -> void:
 			if c in "o_":
 				t = t.scaled_local(Vector3.ZERO)
 			mm.set_instance_transform(i, t)
-			var k := _rng.randf_range(0.85, 1.05)
+			var k := _rng.randf_range(0.95, 1.02)
 			var col := Color(0.42 * k, 0.31 * k, 0.21 * k)
 			if c == "#":
 				col = Color(0.5 * k, 0.5 * k, 0.48 * k)
@@ -66,7 +76,7 @@ func preparar(m: Mision) -> void:
 
 
 func _material_tierra() -> ShaderMaterial:
-	var mat := Estilo.material_acuarela(Color.WHITE, false, true).duplicate()
+	var mat := Estilo.material_acuarela(Color(1.0, 0.92, 0.84), false, true, 0.42, "tierra").duplicate()
 	return mat
 
 
@@ -87,22 +97,24 @@ func _agregar_sotano() -> void:
 
 
 func _puntal(x: int, y: int) -> void:
-	var madera := Estilo.material_acuarela(Color(0.42, 0.28, 0.17), false)
+	var madera := Estilo.material_acuarela(Color(0.62, 0.42, 0.25), false, false, 0.2, "madera")
 	for dx in [-0.42, 0.42]:
 		var poste := MeshInstance3D.new()
 		var b := BoxMesh.new()
-		b.size = Vector3(0.1, 2.3, 0.1)
+		b.size = Vector3(0.1, ALTO_BLOQUE + 0.12, 0.1)
 		poste.mesh = b
 		poste.material_override = madera
-		poste.position = Vector3(x + 0.5 + dx, Y_PISO + 1.15, y + 0.5)
+		poste.position = Vector3(x + 0.5 + dx, Y_PISO + (ALTO_BLOQUE + 0.12) * 0.5, y + 0.5)
 		add_child(poste)
-	var viga := MeshInstance3D.new()
-	var bv := BoxMesh.new()
-	bv.size = Vector3(1.0, 0.12, 0.14)
-	viga.mesh = bv
-	viga.material_override = madera
-	viga.position = Vector3(x + 0.5, Y_PISO + 2.3, y + 0.5)
-	add_child(viga)
+	# tablones que sostienen la tierra a los costados
+	for dx in [-0.47, 0.47]:
+		var tabla := MeshInstance3D.new()
+		var bt := BoxMesh.new()
+		bt.size = Vector3(0.05, 0.2, 0.96)
+		tabla.mesh = bt
+		tabla.material_override = madera
+		tabla.position = Vector3(x + 0.5 + dx, Y_PISO + ALTO_BLOQUE - 0.14, y + 0.5)
+		add_child(tabla)
 
 
 func cavada(c: Vector2i) -> void:

@@ -78,7 +78,7 @@ func polvo(pos: Vector3, piedra := false) -> void:
 
 
 ## Humo lento de una chimenea (queda encendido).
-func humo(pos: Vector3) -> void:
+func humo(pos: Vector3) -> Node3D:
 	var p := _particulas(18, 0.9, Color(0.62, 0.64, 0.72, 0.42))
 	p.lifetime = 6.0
 	p.direction = Vector3(0.3, 1, 0.1)
@@ -89,6 +89,7 @@ func humo(pos: Vector3) -> void:
 	p.position = pos
 	p.preprocess = 6.0
 	add_child(p)
+	return p
 
 
 ## Una pitada: una bocanada de humo gris que sube y se deshace.

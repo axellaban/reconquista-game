@@ -309,22 +309,56 @@ func _correr() -> void:
 	var caja_p: Rect2 = juego.caja_edificio(Vector3i(29, 18, 0))
 	comprobar(caja_p.size != Vector2.ZERO and caja_p.has_point(Vector2(29.5, 18.5)), "la pulpería es un edificio que se puede abrir")
 	comprobar(juego.caja_edificio(Vector3i(18, 13, 0)).size == Vector2.ZERO, "la calle no")
-	cam.tam = 26.0
-	var lente_lejos: float = juego.radio_lente()
-	cam.tam = 8.0
-	var lente_cerca: float = juego.radio_lente()
-	comprobar(lente_lejos > 4.5 and lente_cerca < lente_lejos and lente_cerca >= juego.LENTE_MIN,
-			"la lente del cursor acompaña al zoom (%.1f m lejos, %.1f m cerca)" % [lente_lejos, lente_cerca])
-	cam.plano(Vector3(30, 0, 17.5), 13.0, 45.0, 0.0)
+	print("== Niveles")
+	var b2: Comando = juego.comandos[0]
+	juego.seleccionar(b2)
+	cam.plano(Vector3(18, 0, 13), 26.0, 45.0, 0.0)
+	await _esperar(1.2)
+	var casas: Dictionary = juego._edificios[0]
+	var cuartel: Dictionary = juego._edificios[1]
+	if casas.caja.position.y < 10.0:
+		var tmp := casas
+		casas = cuartel
+		cuartel = tmp
+	comprobar(juego.nivel_vista == Mision.Capa.SUPERFICIE, "con el comando en la casa se mira la calle")
+	comprobar(casas.muro < 2.0 and cuartel.muro > 4.5 and cuartel.techo < 3.5,
+			"las casas del lado de la cámara se bajan; el cuartel conserva la fachada y pierde el techo")
+	cam.plano(Vector3(18, 0, 13), 26.0, 225.0, 0.0)
+	await _esperar(1.2)
+	comprobar(cuartel.muro < 2.0 and casas.muro > 4.5, "al girar la cámara se invierte")
+	cam.plano(Vector3(18, 0, 13), 26.0, 45.0, 0.0)
+	var de_techo: Guardia = null
+	for g_techo in juego.guardias:
+		if g_techo.capa_guardia == Mision.Capa.AZOTEA:
+			de_techo = g_techo
+	comprobar(juego.esta_oculto(de_techo) and de_techo in juego.ocultos_por_nivel(), "el centinela del techo se ve como cartel, no en el aire")
+	juego._siguiente_nivel()
+	comprobar(juego.nivel_vista == Mision.Capa.SUBSUELO, "Tab baja un nivel")
+	juego._siguiente_nivel()
 	await _esperar(0.3)
-	juego.cursor_activo = true
-	juego.mouse_prueba = cam.camara.unproject_position(Vector3(29.5, 0.0, 18.5))
-	await _hasta(func(): return juego._caja_hover.has_point(Vector2(29.5, 18.5)) and juego._t_hover > 0.2, 2.0)
-	comprobar(juego._caja_hover.has_point(Vector2(29.5, 18.5)), "con el mouse encima, la pulpería se elige para abrir")
-	await _esperar(1.0)
-	comprobar(juego._caja_actual == juego._caja_hover and juego._alt_corte < 2.0, "y se le bajan los muros")
-	juego.mouse_prueba = Vector2(-1, -1)
-	juego.cursor_activo = false
+	comprobar(juego.nivel_vista == Mision.Capa.AZOTEA and not juego.esta_oculto(de_techo), "y da la vuelta a las azoteas")
+	var pos_techo: Vector2 = juego.camara.a_pantalla(Vector3(12.5, 4.02, 17.5))
+	comprobar((juego.celda_en(pos_techo) as Vector3i).z == Mision.Capa.AZOTEA, "en azoteas el clic va al techo")
+	juego.poner_nivel(Mision.Capa.SUPERFICIE)
+	var pos_piso: Vector2 = juego.camara.a_pantalla(Vector3(12.5, 0.0, 17.5))
+	comprobar(juego.celda_en(pos_piso) == Vector3i(12, 17, 0), "en la calle el clic va al piso de la casa")
+	var subida: Dictionary = {}
+	for enl in juego.hud.marcas.enlaces:
+		if enl.hasta.z == Mision.Capa.AZOTEA and enl.desde.x == 16:
+			subida = enl
+	# a las azoteas trepa solo Benito: Bautista es el del túnel
+	b2 = juego.comandos[1]
+	juego.seleccionar(b2)
+	b2.global_position = Mision.celda_a_mundo(Vector3i(12, 17, 0))
+	var ok_s: bool = b2.ordenar_ir(subida.hasta, false)
+	comprobar(ok_s, "el cartel de la escalera lleva a la azotea")
+	await _hasta(func(): return b2.capa() == Mision.Capa.AZOTEA, 25.0)
+	await _esperar(0.2)
+	comprobar(b2.capa() == Mision.Capa.AZOTEA and juego.nivel_vista == Mision.Capa.AZOTEA, "al subir, la vista lo acompaña")
+	b2.detener()
+	b2.global_position = Mision.celda_a_mundo(Vector3i(11, 17, 0))
+	await _esperar(0.3)
+	comprobar(juego.nivel_vista == Mision.Capa.SUPERFICIE, "y al bajar también")
 
 	print("== Captura")
 	var antes_fin: bool = juego.terminado

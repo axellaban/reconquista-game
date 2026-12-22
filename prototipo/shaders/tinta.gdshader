@@ -7,7 +7,7 @@ render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_dis
 stencil_mode read, compare_not_equal, 3;   // el follaje queda sin rayar por dentro
 
 uniform sampler2D prof : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float tinta = 0.8;
+uniform float tinta = 0.0;         // sin contorno dibujado: el volumen lo da la luz
 uniform float oclusion = 1.0;
 uniform float radio = 0.55;        // metros
 uniform float alto_vista = 26.0;   // metros que entran en el alto de la pantalla
@@ -54,10 +54,10 @@ void fragment() {
 	float r_px = clamp(radio / mpp, 3.0, 70.0);
 	float giro = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) * TAU_;
 	float oc = 0.0;
-	const int N = 14;
+	const int N = 18;
 	for (int i = 0; i < N; i++) {
 		float t = (float(i) + 0.5) / float(N);
-		float a = giro + t * TAU_ * 3.0;
+		float a = giro * 0.36 + t * TAU_ * 3.0;
 		vec2 q = vec2(cos(a), sin(a)) * t * r_px;
 		float dz = d0 - metros_hasta(SCREEN_UV + q * px, INV_PROJECTION_MATRIX);  // >0: algo más cerca de la cámara
 		vec2 qm = q * mpp;
@@ -66,7 +66,7 @@ void fragment() {
 		float l = length(vec2(length(qm), dz)) + 0.03;
 		oc += clamp(h / l - 0.1, 0.0, 1.0) * smoothstep(radio * 3.0, radio, abs(dz));
 	}
-	oc = clamp(oc / float(N) * 1.9 * oclusion, 0.0, 0.8);
+	oc = clamp(oc / float(N) * 1.7 * oclusion, 0.0, 0.8);
 	float cielo = step(190.0, d0);
 	trazo *= 1.0 - cielo;
 	oc *= 1.0 - cielo;

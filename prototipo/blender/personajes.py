@@ -16,6 +16,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 import openvdb  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import comun  # noqa: E402
 
@@ -202,6 +203,47 @@ class Muneco:
             bpy.data.objects.remove(o)
             self.partes.append((mat, vs, fs, {hueso: np.ones(len(vs))}, False))
 
+    def pintar(self, m, mats):
+        """Hornea en los vértices la sombra de los pliegues y la mugre, y da UV en metros para la trama de la tela."""
+        n = len(m.vertices)
+        co = np.empty(n * 3); m.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+        no = np.empty(n * 3); m.vertices.foreach_get("normal", no); no = no.reshape(-1, 3)
+        arbol = BVHTree.FromPolygons(co.tolist(), [tuple(p.vertices) for p in m.polygons])
+        rng = np.random.default_rng(7)
+        dirs = rng.normal(size=(40, 3)); dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+        ao = np.empty(n)
+        for i in range(n):
+            a = Vector(co[i] + no[i] * 0.004)
+            d = dirs + no[i] * 1.02
+            d /= np.linalg.norm(d, axis=1, keepdims=True)
+            tapado = 0.0
+            for r in d:
+                dist = arbol.ray_cast(a, Vector(r), 0.30)[3]
+                if dist is not None:
+                    tapado += 1.0 - (dist / 0.30) ** 0.7
+            ao[i] = 1.0 - tapado / len(d)
+        ao = np.clip(ao, 0, 1) ** 1.5
+        z = co[:, 2]
+        ao = np.where(z > 1.56, 0.45 + 0.55 * ao, ao)      # la cara no se ensucia de sombra
+        # manchas suaves: ropa usada, no recién teñida
+        f = np.sin(co @ V([13.0, 9.0, 17.0]) + 1.3) * np.sin(co @ V([-7.0, 21.0, 11.0])) * np.sin(co @ V([23.0, -5.0, 6.0]) + 0.6)
+        uso = 1.0 + 0.10 * f
+        barro = np.clip(1 - (z - 0.03) / 0.42, 0, 1) ** 1.6 * (0.75 + 0.25 * f)
+        col = np.ones((n, 4))
+        col[:, :3] = (0.22 + 0.78 * ao)[:, None] * uso[:, None]
+        col[:, :3] *= 1 - barro[:, None] * (1 - V([0.52, 0.42, 0.32])) * 0.85
+        at = m.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        at.data.foreach_set("color", col.astype(np.float32).ravel())
+        m.color_attributes.active_color = at
+        # UV por la cara dominante, en metros: la trama no se estira
+        uv = m.uv_layers.new(name="UVMap")
+        for p in m.polygons:
+            e = int(np.argmax(np.abs(p.normal)))
+            u, w = ((1, 2), (0, 2), (0, 1))[e]
+            for li in p.loop_indices:
+                c = co[m.loops[li].vertex_index]
+                uv.data[li].uv = (c[u], c[w])
+
     def armar(self, nombre):
         mats = sorted({p[0] for p in self.partes})
         verts, caras, idx, suave, pesos, base = [], [], [], [], {}, 0
@@ -220,6 +262,7 @@ class Muneco:
         m.polygons.foreach_set("material_index", idx)
         m.polygons.foreach_set("use_smooth", suave)
         m.update()
+        self.pintar(m, mats)
         o = bpy.data.objects.new(nombre, m)
         bpy.context.scene.collection.objects.link(o)
         for h, l in pesos.items():

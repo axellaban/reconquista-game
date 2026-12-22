@@ -95,9 +95,6 @@ func _process(_d: float) -> bool:
 		juego._saltar = true
 	if cuadro == 45:
 		_preparar()
-	if cuadro == 60 and escena in ["cursor", "giro", "lente"]:
-		var vp := root.get_viewport().get_visible_rect().size
-		juego.mouse_prueba = vp * Vector2(0.5, 0.45)
 	if cuadro == 47 and escena in ["rio", "rio2", "general", "barco"]:
 		juego.camara.limites = Rect2(-100, -100, 400, 400)
 	if cuadro == 110:

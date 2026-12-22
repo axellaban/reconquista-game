@@ -10,17 +10,43 @@ const CON_COLOR_VERTICE := ["barro", "baldosa", "azotea"]
 const EMISIVOS := {"luz": 2.6}
 ## material -> [patrón del shader, textura, metros por azulejo, relieve]
 const TEXTURAS := {
-	"cal": [1, "revoque", 6.0, 1.0], "cal_sombra": [1, "revoque", 6.0, 1.0], "cal_ocre": [1, "revoque", 6.0, 1.0],
-	"cal_rosa": [1, "revoque", 6.0, 1.0], "cal_celeste": [1, "revoque", 6.0, 1.0], "zocalo": [2, "revoque", 6.0, 1.0],
-	"cornisa": [2, "revoque", 6.0, 1.0],
-	"ladrillo": [2, "ladrillo", 3.0, 1.0], "vereda": [2, "azotea", 4.0, 1.2], "baldosa": [2, "baldosa", 3.2, 1.0],
-	"azotea": [2, "azotea", 4.0, 1.0], "barro": [4, "barro", 8.0, 1.0],
-	"piedra": [2, "piedra", 4.0, 1.0], "tosca": [2, "tosca", 8.0, 1.0],
-	"madera": [2, "madera", 1.8, 1.0], "madera_clara": [2, "madera", 1.8, 1.0], "verde_puerta": [2, "madera", 1.8, 0.8],
+	"cal": [1, "revoque", 2.6, 1.0], "cal_sombra": [1, "revoque", 2.6, 1.0], "cal_ocre": [1, "revoque", 2.6, 1.0],
+	"cal_rosa": [1, "revoque", 2.6, 1.0], "cal_celeste": [1, "revoque", 2.6, 1.0], "zocalo": [2, "revoque", 2.2, 1.2],
+	"cornisa": [2, "revoque", 2.2, 0.8],
+	"ladrillo": [2, "ladrillo", 2.4, 1.0], "vereda": [2, "vereda", 2.2, 1.0], "baldosa": [2, "baldosa", 1.9, 1.0],
+	"azotea": [2, "azotea", 2.1, 1.0], "barro": [4, "barro", 2.4, 1.0], "tierra": [2, "tierra", 2.4, 1.0],
+	"piedra": [2, "piedra", 2.6, 1.0], "tosca": [2, "tosca", 4.0, 1.2],
+	"madera": [2, "madera", 1.5, 1.0], "madera_clara": [2, "mueble", 0.9, 1.0], "verde_puerta": [2, "madera", 1.5, 0.8],
 	"cubierta": [2, "madera", 1.8, 0.8], "casco": [2, "madera", 1.8, 0.8], "ocre": [2, "madera", 1.8, 0.8],
-	"teja": [8, "teja", 1.92, 1.0], "pasto": [2, "pasto", 4.0, 0.8], "paja": [2, "paja", 2.0, 1.0],
-	"tela_1": [2, "tela", 1.2, 1.0], "tela_2": [2, "tela", 1.2, 1.0], "tela_3": [2, "tela", 1.2, 1.0],
-	"blanco": [2, "tela", 1.2, 0.6], "vela": [2, "tela", 2.4, 1.0], "poncho": [2, "tela", 1.2, 0.8],
+	"teja": [8, "teja", 2.3, 1.2], "pasto": [2, "pasto", 2.5, 1.0], "paja": [2, "paja", 0.9, 1.0],
+	"terracota": [2, "tierra", 1.2, 0.5], "hierro": [2, "cuero", 0.6, 0.6], "cuero": [2, "cuero", 0.5, 1.0],
+	"tela_1": [2, "tela", 0.5, 1.0], "tela_2": [2, "tela", 0.5, 1.0], "tela_3": [2, "tela", 0.5, 1.0],
+	"blanco": [2, "tela", 0.5, 0.8], "vela": [2, "tela", 1.4, 1.0], "poncho": [2, "lana", 0.4, 1.0],
+}
+## Ropa y equipo de los personajes: van con las UV de la malla (en metros).
+const TEXTURAS_ROPA := {
+	"casaca": ["lana", 0.22, 1.0], "poncho": ["lana", 0.26, 1.2], "capote": ["lana", 0.26, 1.2], "esclavina": ["lana", 0.26, 1.2],
+	"manta": ["lana", 0.24, 1.2], "chaleco": ["lana", 0.22, 1.0], "vivos": ["lana", 0.22, 0.8], "faja": ["tela", 0.16, 1.0],
+	"camisa": ["tela", 0.2, 1.0], "camisa_ocre": ["tela", 0.2, 1.0], "blanco": ["tela", 0.2, 0.8], "calzon": ["tela", 0.22, 1.2],
+	"azul": ["tela", 0.2, 1.0], "gris": ["tela", 0.2, 1.0], "negro": ["cuero", 0.3, 0.8], "cuero": ["cuero", 0.3, 1.0],
+	"paja": ["paja", 0.5, 1.0], "madera": ["mueble", 0.5, 0.6],
+}
+## Colores medidos para que se lean como material y no como pintura: reemplazan a los de Blender.
+const COLOR_REAL := {
+	"cal": Color(0.74, 0.70, 0.62), "cal_sombra": Color(0.68, 0.64, 0.57), "cal_ocre": Color(0.76, 0.62, 0.42),
+	"cal_rosa": Color(0.72, 0.55, 0.47), "cal_celeste": Color(0.64, 0.68, 0.68), "zocalo": Color(0.44, 0.39, 0.33),
+	"cornisa": Color(0.68, 0.64, 0.56), "ladrillo": Color(0.50, 0.38, 0.30), "vereda": Color(0.47, 0.36, 0.30),
+	"baldosa": Color(0.55, 0.40, 0.29), "azotea": Color(0.60, 0.38, 0.28), "barro": Color(0.36, 0.29, 0.22),
+	"piedra": Color(0.52, 0.48, 0.42), "tosca": Color(0.44, 0.39, 0.33), "madera": Color(0.36, 0.26, 0.18),
+	"madera_clara": Color(0.50, 0.36, 0.23), "verde_puerta": Color(0.18, 0.28, 0.23), "teja": Color(0.56, 0.32, 0.21),
+	"pasto": Color(0.30, 0.33, 0.19), "paja": Color(0.60, 0.50, 0.32), "terracota": Color(0.55, 0.33, 0.22),
+	"hojas": Color(0.56, 0.58, 0.50), "hojas_ombu": Color(0.52, 0.55, 0.47), "hojas_sauce": Color(0.62, 0.62, 0.50),
+	"hojas_parra": Color(0.55, 0.57, 0.46), "hojas_malvon": Color(0.55, 0.58, 0.50), "pastito": Color(0.58, 0.58, 0.48),
+	"casaca": Color(0.44, 0.10, 0.08), "blanco": Color(0.64, 0.60, 0.52), "vivos": Color(0.62, 0.51, 0.33),
+	"capote": Color(0.24, 0.26, 0.32), "esclavina": Color(0.29, 0.31, 0.37), "azul": Color(0.25, 0.32, 0.42), "chaleco": Color(0.24, 0.28, 0.27),
+	"camisa": Color(0.66, 0.61, 0.52), "camisa_ocre": Color(0.58, 0.46, 0.30), "calzon": Color(0.37, 0.30, 0.22), "faja": Color(0.46, 0.11, 0.12),
+	"manta": Color(0.40, 0.41, 0.42), "gris": Color(0.45, 0.45, 0.46), "negro": Color(0.13, 0.12, 0.115), "cuero": Color(0.32, 0.21, 0.13),
+	"bronce": Color(0.68, 0.52, 0.24), "piel": Color(0.66, 0.46, 0.35), "piel_oscura": Color(0.36, 0.23, 0.16),
 }
 
 const SHADER_SILUETA := preload("res://shaders/silueta.gdshader")
@@ -71,15 +97,40 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 	m.set_shader_parameter("emision", emision)
 	m.set_shader_parameter("sombra_pie", 1.0 if es_nivel else 0.0)
 	m.set_shader_parameter("doble_cara", doble)
-	if TEXTURAS.has(textura):
+	if not es_nivel and TEXTURAS_ROPA.has(textura) and color_vertice:
+		var r: Array = TEXTURAS_ROPA[textura]
+		m.set_shader_parameter("patron", 16)
+		m.set_shader_parameter("tex_color", _tex(r[0] + "_color"))
+		m.set_shader_parameter("tex_relieve", _tex(r[0] + "_relieve"))
+		m.set_shader_parameter("metros", r[1])
+		m.set_shader_parameter("relieve", r[2])
+	elif TEXTURAS.has(textura):
 		var t: Array = TEXTURAS[textura]
 		m.set_shader_parameter("patron", t[0])
 		m.set_shader_parameter("tex_color", _tex(t[1] + "_color"))
 		m.set_shader_parameter("tex_relieve", _tex(t[1] + "_relieve"))
 		m.set_shader_parameter("metros", t[2])
 		m.set_shader_parameter("relieve", t[3])
-		if t[0] == 1:
-			m.set_shader_parameter("tex_ladrillo", _tex("ladrillo_color"))
+	_cache[clave] = m
+	return m
+
+
+## Piezas escaneadas: conservan sus propias texturas (color, normal, rugosidad) y se cortan con el nivel.
+static func material_foto(original: BaseMaterial3D, tinte := Color.WHITE, es_nivel := true) -> ShaderMaterial:
+	var clave := "foto|%d|%s|%s" % [original.get_instance_id(), tinte.to_html(), es_nivel]
+	if _cache.has(clave):
+		return _cache[clave]
+	var m := ShaderMaterial.new()
+	m.shader = SHADER_ACUARELA if es_nivel else SHADER_PERSONAJE
+	m.set_shader_parameter("es_nivel", 1.0 if es_nivel else 0.0)
+	m.set_shader_parameter("doble_cara", true)
+	m.set_shader_parameter("patron", 17 if original.albedo_texture else 0)
+	m.set_shader_parameter("color", original.albedo_color * tinte)
+	m.set_shader_parameter("tex_color", original.albedo_texture)
+	m.set_shader_parameter("tex_relieve", original.normal_texture)
+	m.set_shader_parameter("tex_rugosidad", original.roughness_texture)
+	m.set_shader_parameter("relieve", 1.0 if original.normal_texture else 0.0)
+	m.set_shader_parameter("metros", 1.0)
 	_cache[clave] = m
 	return m
 
@@ -94,12 +145,13 @@ static func aplicar(raiz: Node, es_nivel: bool, doble := false) -> void:
 			var color := Color.WHITE
 			var nombre := ""
 			if original is BaseMaterial3D:
-				color = (original as BaseMaterial3D).albedo_color
 				nombre = original.resource_name
+				color = COLOR_REAL.get(nombre, (original as BaseMaterial3D).albedo_color)
 			if FOLLAJE.has(nombre):
 				mi.set_surface_override_material(i, material_hojas(nombre, color))
 				continue
-			var vertice := es_nivel and nombre in CON_COLOR_VERTICE
-			mi.set_surface_override_material(i, material_acuarela(color, es_nivel, vertice, EMISIVOS.get(nombre, 0.0), nombre if es_nivel else "", doble))
+			# los personajes traen en los vértices la sombra de los pliegues y la mugre de la ropa
+			var vertice: bool = nombre in CON_COLOR_VERTICE if es_nivel else bool(mi.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR)
+			mi.set_surface_override_material(i, material_acuarela(color, es_nivel, vertice, EMISIVOS.get(nombre, 0.0), nombre if es_nivel or vertice else "", doble))
 		# los yuyos no proyectan sombra (son cientos y no se nota)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if "pastito" in mi.name else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
