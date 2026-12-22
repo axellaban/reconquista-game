@@ -355,6 +355,7 @@ func _correr() -> void:
 	await _hasta(func(): return b2.capa() == Mision.Capa.AZOTEA, 25.0)
 	await _esperar(0.2)
 	comprobar(b2.capa() == Mision.Capa.AZOTEA and juego.nivel_vista == Mision.Capa.AZOTEA, "al subir, la vista lo acompaña")
+	await _hasta(func(): return not b2.trepando(), 8.0)
 	b2.detener()
 	b2.global_position = Mision.celda_a_mundo(Vector3i(11, 17, 0))
 	await _esperar(0.3)

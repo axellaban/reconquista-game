@@ -59,6 +59,9 @@ var farol_objetivo := -1
 var _t_repath := 0.0
 var _tic_ruido := 0.0
 var _vela: OmniLight3D
+## Mientras está en una escalera: {base, tope, d, sube, hasta, fase, t, h, trampa, desde}. Nada lo interrumpe a mitad de camino.
+var _trepa := {}
+var _tiro := Callable()               # lo que va a salir de la mano cuando complete el gesto
 var _t_paso := 0.0
 var _capa_antes := 0
 var _pala_antes := 0.0
@@ -68,6 +71,7 @@ var _dist_huella := 0.0
 var _pie := 0
 var _pos_antes := Vector3.ZERO
 var _dijo := {}
+var _senuelo := {}                    # el del piso que va a levantar
 var inventario := {}                  # objeto -> cantidad
 
 
@@ -87,7 +91,7 @@ func configurar(datos: Dictionary) -> void:
 	inventario = {"tabaco": 1} if perfil == "pocero" else {"ginebra": 1}
 	if perfil == "pocero":
 		_vela = OmniLight3D.new()
-		_vela.light_color = Color(1.0, 0.78, 0.52)
+		_vela.light_color = Color(1.0, 0.84, 0.64)
 		_vela.light_energy = 2.2
 		_vela.omni_range = 5.0
 		_vela.position = Vector3(0.3, 1.6, 0.2)
@@ -153,6 +157,7 @@ func ordenar_ir(destino: Vector3i, correr: bool) -> bool:
 
 
 func cancelar_accion() -> void:
+	_soltar_tiro()
 	accion = ""
 	_desde_acecho = false
 	cosa = null
@@ -375,11 +380,85 @@ func dejar_senuelo(objeto: String, destino: Vector3) -> String:
 		salir_del_escondite()
 	sumar(objeto, -1)
 	mirar_hacia(destino - global_position, 1.0, 100.0)
-	if d < 1.2:
-		juego.poner_senuelo(objeto, destino)
-	else:
-		juego.lanzar_senuelo(objeto, global_position + Vector3(0, 1.2, 0), destino)
+	_arrojar(juego.lanzar_senuelo.bind(objeto, global_position + Vector3(0, 1.3, 0), destino))
 	return ""
+
+
+## El gesto de tirar: lo que lleva en la mano sale cuando el brazo llega adelante.
+func _arrojar(que: Callable) -> void:
+	_tiro = que
+	accion = "tirar"
+	progreso = 0.0
+
+
+func _soltar_tiro() -> void:
+	if _tiro.is_valid():
+		var f := _tiro
+		_tiro = Callable()
+		f.call()
+
+
+func _procesar_tirar(delta: float) -> void:
+	animar("Tirar")
+	progreso += delta
+	if progreso >= 0.38 and _tiro.is_valid():
+		_soltar_tiro()
+	if progreso >= 0.75:
+		accion = ""
+
+
+## Vuelve a levantar del piso una botella o un paquete de tabaco que nadie se llevó.
+func ordenar_levantar(s: Dictionary) -> String:
+	if s.is_empty() or s.tomado:
+		return "Ya no hay nada ahí."
+	if cargando:
+		return "Primero tiene que soltar el cuerpo (V)."
+	if capa() != Mision.Capa.SUPERFICIE:
+		return "Eso quedó en la calle."
+	cancelar_accion()
+	if escondido():
+		salir_del_escondite()
+	var hasta: Vector3 = s.pos
+	var d := Vector2(hasta.x - global_position.x, hasta.z - global_position.z).length()
+	if d > 0.75:
+		var puntos: PackedVector3Array = juego.nav.camino(perfil_nav(), celda(), Mision.mundo_a_celda(hasta))
+		if puntos.is_empty() and d > 1.5:
+			return "%s no puede llegar hasta ahí." % nombre
+		# se para un paso antes: la mano llega sin pisarla
+		var previo: Vector3 = puntos[-2] if puntos.size() > 1 else global_position
+		var atras := previo - hasta
+		atras.y = 0.0
+		var cerca := Vector3(hasta.x, 0.0, hasta.z) + atras.normalized() * 0.48
+		if puntos.is_empty():
+			puntos.append(cerca)
+		else:
+			puntos[puntos.size() - 1] = cerca
+		ir_por(puntos)
+	cosa = s.nodo
+	_senuelo = s
+	_que_hara = "levantar"
+	accion = "ir_cosa"
+	return ""
+
+
+func _procesar_levantar(delta: float) -> void:
+	animar("Agarrar")
+	progreso += delta
+	if progreso >= 0.50 and not _senuelo.is_empty():
+		var s := _senuelo
+		_senuelo = {}
+		if s.tomado:
+			cancelar_accion()
+			juego.hud.aviso("Un soldado se %s llevó antes." % ("la" if s.tipo == "ginebra" else "lo"), 2.5)
+			return
+		juego.tomar_senuelo(s)
+		sumar(s.tipo)
+		juego.sonido.efecto("papel", global_position, -8.0, 0.1)
+		juego.hud.aviso("%s volvió a guardar %s en el morral." % [nombre, "la ginebra" if s.tipo == "ginebra" else "el tabaco"], 2.5)
+		juego.hud.refrescar_habilidades(self)
+	if progreso >= 1.1:
+		accion = ""
+		cosa = null
 
 
 ## Benito le ofrece agua al soldado más cercano: lo entretiene unos segundos.
@@ -422,7 +501,7 @@ func tirar_piedra(destino: Vector3) -> String:
 	cancelar_accion()
 	enfriamiento["piedra"] = 5.0
 	mirar_hacia(destino - global_position, 1.0, 100.0)
-	juego.lanzar_piedra(global_position + Vector3(0, 1.5, 0), destino)
+	_arrojar(juego.lanzar_piedra.bind(global_position + Vector3(0, 1.4, 0), destino))
 	return ""
 
 
@@ -561,6 +640,10 @@ func _procesar_ir_cosa(delta: float) -> bool:
 		var movio := mover(delta)
 		animacion_de_movimiento(movio)
 		return movio
+	if not is_instance_valid(cosa) or cosa.is_queued_for_deletion():
+		cancelar_accion()
+		juego.hud.aviso("Un soldado se lo llevó antes.", 2.5)
+		return false
 	mirar_hacia(cosa.global_position - global_position, 1.0, 100.0)
 	progreso = 0.0
 	match _que_hara:
@@ -947,13 +1030,19 @@ func _process(delta: float) -> void:
 	var cap := capa()
 	if _vela:
 		_vela.visible = cap == Mision.Capa.SUBSUELO
-		_vela.light_energy = 2.2 + sin(Time.get_ticks_msec() * 0.011) * 0.15
-	if cap != _capa_antes:
-		var subio_o_bajo := cap == Mision.Capa.SUBSUELO or _capa_antes == Mision.Capa.SUBSUELO
-		juego.sonido.efecto("trampilla" if subio_o_bajo else "escalera", global_position, -2.0)
-		_capa_antes = cap
+		_vela.light_energy = (2.2 + sin(Time.get_ticks_msec() * 0.011) * 0.15) * (1.0 if Entorno.moderno() else 0.5)
+	_capa_antes = cap
 	if heridas <= 0:
+		if not _trepa.is_empty():
+			global_position = _trepa.pie       # se suelta y cae al pie de la escalera
+			_ver_aro(true)
+			_trepa = {}
 		animar("Death01")
+		return
+	if not _trepa.is_empty():
+		_trepar(delta)
+		_llevar_cuerpo()
+		_pos_antes = global_position
 		return
 	var se_movio := false
 	var ocupado_anim := _anim_actual == "Hit_Chest" and anim.is_playing()
@@ -996,6 +1085,10 @@ func _process(delta: float) -> void:
 			_procesar_mecha(delta)
 		"canon":
 			_procesar_canon(delta)
+		"tirar":
+			_procesar_tirar(delta)
+		"levantar":
+			_procesar_levantar(delta)
 		_:
 			if escondido():
 				pass
@@ -1006,6 +1099,145 @@ func _process(delta: float) -> void:
 	_llevar_cuerpo()
 	_pasos(delta, se_movio)
 	_huellas(se_movio)
+
+
+# ------------------------------------------------------------------ escaleras de mano
+const PELDANO := 0.34                 # separación de peldaños: la misma de la animación y de las escaleras del nivel
+const PIE_ESC := 0.20                 # el cuerpo sube a esta distancia del centro de la celda
+const CAIDA_ESC := 0.059              # cuánto se recuesta la escalera por metro
+
+
+func moviendose() -> bool:
+	return not _trepa.is_empty() or super.moviendose()
+
+
+func trepando() -> bool:
+	return not _trepa.is_empty()
+
+
+## En la escalera ya cuenta como si estuviera del otro lado: las órdenes nuevas salen desde ahí.
+func celda() -> Vector3i:
+	return _trepa.hasta if not _trepa.is_empty() else super.celda()
+
+
+func capa() -> int:
+	return Mision.mundo_a_celda(global_position).z
+
+
+func mover(delta: float) -> bool:
+	if not _trepa.is_empty():
+		return _trepar(delta)
+	if not camino_actual.is_empty() and absf(camino_actual[0].y - global_position.y) > 0.5:
+		var hasta := Mision.mundo_a_celda(camino_actual[0])
+		var s: Array = juego.mision.subida_entre(Mision.mundo_a_celda(global_position), hasta)
+		if not s.is_empty():
+			camino_actual.remove_at(0)
+			_empezar_a_trepar(s, hasta)
+			return true
+	return super.mover(delta)
+
+
+func _empezar_a_trepar(s: Array, hasta: Vector3i) -> void:
+	var base := Mision.celda_a_mundo(s[0])
+	var tope := Mision.celda_a_mundo(s[1])
+	var d := Vector3(tope.x - base.x, 0, tope.z - base.z).normalized()
+	var trampa: Trampilla = juego.trampas.get(Vector2i(s[0].x, s[0].y)) if s[0].z == Mision.Capa.SUBSUELO else null
+	var alto := tope.y - base.y
+	var h1 := alto - (1.0 if trampa else 0.68)        # hasta acá por los peldaños; el resto es pasar el borde
+	var sube: bool = hasta == s[1]
+	tendido = false
+	_trepa = {"pie": base, "tope": tope, "d": d, "sube": sube, "hasta": hasta, "h1": h1, "h": 0.0 if sube else h1, "t": 0.0,
+			"fase": "llegar" if sube else ("abrir" if trampa else "pasar"), "trampa": trampa, "desde": global_position, "peldano": -1}
+
+
+func _en_escalera(h: float) -> Vector3:
+	return _trepa.pie + _trepa.d * (CAIDA_ESC * h - PIE_ESC) + Vector3(0, h, 0)
+
+
+func _trepar(delta: float) -> bool:
+	var e := _trepa
+	_ver_aro(false)          # colgado de la escalera, el aro del piso no va
+	e.t += delta
+	if e.trampa:
+		e.trampa.abrir()
+	var prisa := 1.35 if corriendo else 1.0
+	match e.fase:
+		"llegar":            # del centro de la celda al pie de la escalera
+			var k := clampf(e.t / 0.22 * prisa, 0.0, 1.0)
+			global_position = (e.desde as Vector3).lerp(_en_escalera(0.0), k)
+			mirar_hacia(e.d, delta, 18.0)
+			animar("Cargar_Loop" if cargando else "Walk_Loop", 0.8)
+			if k >= 1.0:
+				_fase_trepa("peldanos")
+		"abrir":             # se agacha y levanta la tapa
+			mirar_hacia(-e.d, delta, 14.0)
+			animar("Cargar_Quieto_Loop" if cargando else "Crouch_Idle_Loop")
+			if e.t > 0.42 / prisa:
+				_fase_trepa("pasar")
+		"peldanos":
+			var v := (0.85 if cargando else 1.25) * prisa * (0.8 if heridas == 1 and heridas_max > 1 else 1.0)
+			mirar_hacia(e.d, delta, 18.0)
+			e.h = clampf(e.h + v * delta * (1.0 if e.sube else -1.0), 0.0, e.h1)
+			global_position = _en_escalera(e.h)
+			var cual := "Trepar_Carga" if cargando else "Trepar"
+			if anim and anim.has_animation(cual):
+				var ciclo: float = anim.get_animation(cual).length
+				if _anim_actual != cual:
+					anim.play(cual, 0.16, 1.0 if e.sube else -1.0)
+					anim.seek(fposmod(e.h / (PELDANO * 2.0), 1.0) * ciclo)
+					_anim_actual = cual
+				anim.speed_scale = v / (PELDANO * 2.0) * ciclo
+			var p := int(e.h / PELDANO)
+			if p != e.peldano:
+				e.peldano = p
+				juego.sonido.efecto("paso_%d" % randi_range(1, 4), global_position, -13.0, 0.18)
+			if (e.sube and e.h >= e.h1) or (not e.sube and e.h <= 0.0):
+				_fase_trepa("pasar" if e.sube else "alejarse")
+		"pasar":             # el último envión sobre el borde (o el primero, de espaldas)
+			var dur := (0.72 if e.sube else 0.85) / prisa
+			var k := clampf(e.t / dur, 0.0, 1.0)
+			var q := k if e.sube else 1.0 - k
+			if not e.sube:
+				q = 1.0 - clampf((k - 0.28) / 0.72, 0.0, 1.0)      # primero se da vuelta
+			var a := _en_escalera(e.h1)
+			var b: Vector3 = e.tope if e.sube else e.desde
+			var p := a.lerp(b, smoothstep(0.22, 1.0, q))
+			p.y = lerpf(a.y, e.tope.y, smoothstep(0.0, 0.62, q))
+			global_position = p
+			mirar_hacia(e.d, delta, 16.0)
+			animar("Cargar_Loop" if cargando else "Crouch_Fwd_Loop", 1.1)
+			if k >= 1.0:
+				if e.sube:
+					_terminar_de_trepar(e.tope)
+					return true
+				_fase_trepa("peldanos")
+		"alejarse":
+			var k := clampf(e.t / 0.2 * prisa, 0.0, 1.0)
+			global_position = _en_escalera(0.0).lerp(e.pie, k)
+			animar("Cargar_Loop" if cargando else "Walk_Loop", 0.8)
+			if k >= 1.0:
+				_terminar_de_trepar(e.pie)
+	return true
+
+
+func _ver_aro(si: bool) -> void:
+	var aro := get_node_or_null("Seleccion") as MeshInstance3D
+	if aro:
+		aro.layers = 1 if si else 0
+
+
+func _fase_trepa(f: String) -> void:
+	_trepa.fase = f
+	_trepa.t = 0.0
+
+
+func _terminar_de_trepar(donde: Vector3) -> void:
+	global_position = donde
+	_trepa = {}
+	_ver_aro(true)
+	vel_real = 0.6
+	if camino_actual.is_empty():
+		llego.emit()
 
 
 func animacion_de_movimiento(se_movio: bool) -> void:
@@ -1172,15 +1404,19 @@ func texto_estado() -> String:
 		"acechar":
 			hace = "al acecho"
 		"ir_cosa":
-			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón"}.get(_que_hara, "")
+			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón", "levantar": "va a buscar lo que dejó"}.get(_que_hara, "")
 		"mecha":
 			hace = "prendiendo la mecha"
 		"canon":
 			hace = "cargando y apuntando el cañón"
+		"levantar":
+			hace = "levantando algo del piso"
 	if escondido():
 		return "al acecho, escondido" if accion == "acechar" else "escondido"
 	if carro:
 		hace = "tira del carro"
+	if trepando():
+		return "sube por la escalera" if _trepa.sube else "baja por la escalera"
 	var partes: Array[String] = []
 	if not hace.is_empty():
 		partes.append(hace)
@@ -1201,7 +1437,8 @@ func texto_estado() -> String:
 
 # ------------------------------------------------------------------ guardado
 func estado_guardado() -> Dictionary:
-	return {"id": id, "pos": [global_position.x, global_position.y, global_position.z], "agachado": agachado,
+	var aca := Mision.celda_a_mundo(celda()) if trepando() else global_position
+	return {"id": id, "pos": [aca.x, aca.y, aca.z], "agachado": agachado,
 			"tendido": tendido,
 			"heridas": heridas, "escondite": [escondite.x, escondite.y], "quemado": quemado,
 			"cargando": cargando.id if cargando else "", "enfriamiento": enfriamiento.duplicate(),
@@ -1209,6 +1446,8 @@ func estado_guardado() -> Dictionary:
 
 
 func restaurar(e: Dictionary) -> void:
+	_trepa = {}
+	_ver_aro(true)
 	cancelar_accion()
 	global_position = Vector3(e.pos[0], e.pos[1], e.pos[2])
 	_pos_antes = global_position

@@ -23,7 +23,7 @@ func _initialize() -> void:
 	comprobar(m.guardias.filter(func(g): return g.oficial).size() == 1, "un oficial")
 	comprobar(m.escondites().size() >= 4, "hay escondites (barriles y carretas)")
 	comprobar(m.objetivo.size() == 8, "ocho celdas objetivo bajo la cuadra")
-	comprobar(m.trampillas == [Vector2i(11, 18)], "una trampilla en la casa alquilada")
+	comprobar(m.trampillas == [Vector2i(10, 18)], "una trampilla en la casa alquilada")
 	comprobar(m.en_inicio(Vector3i(12, 17, Mision.Capa.SUPERFICIE)), "la casa alquilada es zona de inicio")
 	comprobar(m.en_inicio(Vector3i(11, 18, Mision.Capa.SUBSUELO)), "el sótano cuenta como la casa")
 

@@ -44,7 +44,9 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - **Mundo vivo**: una patrulla de dragones a caballo (no se la voltea de un golpe, pero una piedra a los pies del
   caballo o un estallido lo encabrita, tira al jinete y el animal dispara calle abajo; el dragón va a buscarlo y
   vuelve a montar), perro, gatos, ratas, gallinas que cacarean si las espantás y palomas que levantan vuelo.
-  Las puertas se abren y se cierran solas, y cerradas tapan la vista. Los soldados siguen con la mirada lo que
+  Las escaleras se trepan peldaño por peldaño (también la del sótano, con su tapa que se levanta), y lo que
+  tiraste o dejaste en el piso se vuelve a levantar con un clic.
+  Las puertas se abren solo ante quien las va a cruzar y se cierran solas, y cerradas tapan la vista. Los soldados siguen con la mirada lo que
   les llama la atención; los estallidos tiran cuerpos, tablas y cascotes con física.
 - **Clima**: garúa, aguacero, relámpagos, viento en los árboles, niebla baja, charcos y paredes mojadas.
   La lluvia fuerte tapa el ruido de los pasos y de la pala.
@@ -117,6 +119,7 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_sist
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_morral.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_vivo.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd

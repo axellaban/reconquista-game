@@ -6,6 +6,7 @@ const ALTO := 2.40
 const ANCHO := 0.96
 const GRUESO := 0.06
 const ABIERTA := deg_to_rad(96.0)
+const ALCANCE := 1.15             # a esta distancia estira la mano y empuja
 const ESPERA := 1.1               # segundos sin nadie cerca antes de cerrarse
 
 var juego: Node
@@ -86,6 +87,30 @@ static func _caja(st: SurfaceTool, c: Vector3, t: Vector3) -> void:
 				st.add_vertex(q[i])
 
 
+## ¿Va a pasar por acá? Solo cuenta quien está en el vano o tiene su camino por la puerta y ya la tiene a mano:
+## al que camina por la vereda no se le abre.
+func _la_cruza(u: Unidad) -> bool:
+	var p := to_local(u.global_position)
+	if absf(p.y) > 1.0 or absf(p.x) > 3.0 or absf(p.z) > 3.0:
+		return false
+	if absf(p.x) < 0.5 and absf(p.z) < 0.42:
+		return true
+	var falta := ALCANCE
+	for q in u.camino_actual:
+		var b := to_local(q)
+		if absf(b.y - p.y) > 1.0:
+			return false
+		if p.z * b.z <= 0.0 and absf(p.z - b.z) > 0.001:
+			var k := p.z / (p.z - b.z)
+			var x := lerpf(p.x, b.x, k)
+			return absf(x) < 0.5 and p.distance_to(p.lerp(b, k)) <= falta
+		falta -= p.distance_to(b)
+		if falta <= 0.0:
+			return false
+		p = b
+	return false
+
+
 func abierta() -> bool:
 	return absf(_ang) > 0.5
 
@@ -93,14 +118,10 @@ func abierta() -> bool:
 func _process(delta: float) -> void:
 	var quien: Unidad = null
 	for u: Unidad in juego.comandos + juego.guardias:
-		if absf(u.global_position.y) > 1.0:
-			continue
-		var p := to_local(u.global_position)
-		# parado en el vano también la sostiene
-		if absf(p.x) < 0.75 and absf(p.z) < (1.15 if u.moviendose() else 0.62):
+		if _la_cruza(u):
 			quien = u
 			if _meta == 0.0:
-				_meta = ABIERTA if p.z > 0.0 else -ABIERTA
+				_meta = ABIERTA if to_local(u.global_position).z > 0.0 else -ABIERTA
 				juego.sonido.efecto("puerta_abre", global_position + Vector3(0, 1.2, 0), -10.0, 0.10)
 			break
 	if quien:

@@ -370,6 +370,7 @@ func anillo(pos: Vector3, radio: float, color: Color) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER_ANILLO
 	mat.set_shader_parameter("color", color)
+	mat.set_shader_parameter("radio", radio)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos + Vector3(0, 0.09, 0)
@@ -377,7 +378,12 @@ func anillo(pos: Vector3, radio: float, color: Color) -> void:
 	_anillos.append([mi, mat, 0.0])
 
 
-func piedra(desde: Vector3, hasta: Vector3, al_caer: Callable) -> void:
+func piedra(desde: Vector3, hasta: Vector3, al_caer: Callable, nodo: Node3D = null) -> void:
+	if nodo:
+		nodo.position = desde
+		add_child(nodo)
+		_piedras.append({"nodo": nodo, "desde": desde, "hasta": hasta, "t": 0.0, "dur": clampf(desde.distance_to(hasta) / 9.0, 0.35, 0.8), "cb": al_caer, "gira": true})
+		return
 	var mi := MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = 0.08
@@ -402,8 +408,10 @@ func _process(delta: float) -> void:
 		p.t += delta
 		var k: float = clampf(p.t / p.dur, 0.0, 1.0)
 		var pos: Vector3 = p.desde.lerp(p.hasta, k)
-		pos.y += sin(k * PI) * 2.5
+		pos.y += sin(k * PI) * minf(2.5, (p.desde as Vector3).distance_to(p.hasta) * 0.35)
 		p.nodo.position = pos
+		if p.has("gira"):
+			p.nodo.rotation = Vector3(p.t * 9.0, p.t * 3.0, 0.0)
 		if k >= 1.0:
 			p.nodo.queue_free()
 			_piedras.erase(p)

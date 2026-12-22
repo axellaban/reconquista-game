@@ -372,6 +372,8 @@ class Nivel:
                 self.c.quad("azotea", esquinas, [(k, k, k, 1.0)] * 4)
                 # pretil en los bordes que dan al vacío
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if any(e[0] == "escalera" and list(map(int, e[1:5])) == [x + dx, y + dy, x, y] for e in self.entidades):
+                        continue        # por ahí se sube: el pretil queda abierto
                     if not self.techo(x + dx, y + dy):
                         px = cx + dx * 0.43
                         py = cy - dy * 0.43
@@ -485,9 +487,6 @@ class Nivel:
                             self.c.caja("hierro", (cx + sx, cy + sy, 3.05), (0.03, 0.03, 0.42))
                     self.c.cono("hierro", (cx, cy, 3.35), 0.3, 0.05, 0.2, lados=4)
                     self.c.cilindro("hierro", (cx, cy, 3.5), 0.03, 0.12, lados=6)
-                elif ch == "T":
-                    self.c.caja("madera", (cx, cy, 0.05), (0.9, 0.9, 0.06))
-                    self.c.caja("hierro", (cx + 0.25, cy, 0.09), (0.08, 0.3, 0.03))
 
     def escaleras(self):
         for e in self.entidades:
@@ -498,20 +497,22 @@ class Nivel:
             tope = self.centro(x2, y2)
             dx, dy = tope[0] - base[0], tope[1] - base[1]
             ang = math.atan2(dy, dx)
-            # la escalera se apoya contra el muro, entre el centro de la celda y la pared
-            bx, by = base[0] + dx * 0.05, base[1] + dy * 0.05
-            tx, ty = base[0] + dx * 0.48, base[1] + dy * 0.48
-            largo = math.dist((bx, by, 0), (tx, ty, ALTO + 0.4))
-            inclin = math.atan2(math.dist((bx, by), (tx, ty)), ALTO + 0.4)
+            # apoyada contra el muro; los largueros pasan el pretil y sirven de agarre.
+            # Pie, inclinación y separación de peldaños son los de la animación de trepar (animaciones.py y comando.gd)
+            alto = ALTO + 0.92
+            bx, by = base[0] + dx * 0.18, base[1] + dy * 0.18
+            tx, ty = bx + dx * 0.059 * alto, by + dy * 0.059 * alto
+            largo = math.dist((bx, by, 0), (tx, ty, alto))
+            inclin = math.atan2(math.dist((bx, by), (tx, ty)), alto)
             perp = (-math.sin(ang), math.cos(ang))
             for s in (-0.22, 0.22):
                 mx = (bx + tx) / 2 + perp[0] * s
                 my = (by + ty) / 2 + perp[1] * s
                 rot = comun.Matrix.Rotation(ang, 4, "Z") @ comun.Matrix.Rotation(inclin, 4, "Y")
-                self.c.cilindro("madera", (mx, my, (ALTO + 0.4) / 2), 0.035, largo, lados=6, rot=rot)
-            for i in range(1, 12):
-                t = i / 12
-                px, py, pz = bx + (tx - bx) * t, by + (ty - by) * t, (ALTO + 0.4) * t
+                self.c.cilindro("madera", (mx, my, alto / 2), 0.035, largo, lados=8, rot=rot)
+            for i in range(1, int(ALTO / 0.34) + 1):
+                t = i * 0.34 / alto
+                px, py, pz = bx + (tx - bx) * t, by + (ty - by) * t, i * 0.34
                 rot = comun.Matrix.Rotation(ang + math.pi / 2, 4, "Z")
                 self.c.cilindro("madera_clara", (px, py, pz), 0.025, 0.46, lados=5, eje="x", rot=rot)
 
@@ -705,9 +706,11 @@ class Nivel:
                 self.silla(cx + dx, cy + 0.65, math.pi / 2)
             self.silla(cx + L / 2 + 0.35, cy, 0.0)
         else:
+            lado = -1 if pared[0] > 0 else 1        # contra la pared no entran sillas
             for dy in (-0.4, 0.4):
-                self.silla(cx + 0.65, cy + dy, 0.0)
-            self.silla(cx, cy - A / 2 - 0.35, -math.pi / 2)
+                self.silla(cx + 0.65 * lado, cy + dy, 0.0 if lado > 0 else math.pi)
+            if lado > 0:
+                self.silla(cx, cy - A / 2 - 0.35, -math.pi / 2)
         self.vela(cx, cy, 0.79)
         self.pieza("olla", cx + 0.28, cy + 0.08, 0.77, 0.6, 0.85)
         self.pieza("cuenco", cx - 0.3, cy - 0.08, 0.77, 1.0, 0.8)

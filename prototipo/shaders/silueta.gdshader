@@ -19,6 +19,9 @@ void vertex() {
 }
 
 void fragment() {
+	if ((INV_VIEW_MATRIX * vec4(VERTEX - vec3(0.0, 0.0, margen), 1.0)).y < 0.0) {
+		discard;       // lo que ya bajó por la trampilla no se marca a través del piso
+	}
 	float borde = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);
 	ALBEDO = tinta.rgb * mix(0.55, 1.25, borde);
 	ALPHA = tinta.a * mix(0.42, 1.25, borde) * (1.0 - vista_subsuelo) * (1.0 - cine);     // en el túnel nada tapa

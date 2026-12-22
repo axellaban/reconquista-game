@@ -91,6 +91,7 @@ var canones: Array[Canon] = []
 var t_aturdidos := 0.0                # después de una explosión zumban los oídos: se oye la mitad
 var escondites := {}                   # Vector2i -> Node (o null si está libre)
 var huellas: Array = []                # [{id, pos, edad, hondas}]
+var trampas := {}                     # celda -> Trampilla
 var senuelos: Array = []               # [{tipo, pos, nodo, reservado, tomado}]
 var orden_leida := false               # la orden de guardia del oficial: se ven todas las rondas
 var plan := {}                         # Comando -> {tipo, arg, marca}
@@ -586,6 +587,13 @@ func _vecindario() -> void:
 				hoja.process_mode = Node.PROCESS_MODE_PAUSABLE
 				add_child(hoja)
 				hoja.preparar(self, Vector2i(x, y))
+	for su: Array in mision.subidas:
+		if su[0].z == Mision.Capa.SUBSUELO:
+			var tapa := Trampilla.new()
+			tapa.process_mode = Node.PROCESS_MODE_PAUSABLE
+			add_child(tapa)
+			tapa.preparar(self, su[0], Vector3(su[1].x - su[0].x, 0, su[1].y - su[0].y))
+			trampas[Vector2i(su[0].x, su[0].y)] = tapa
 	for b: Array in mision.bichos:
 		var bicho := Bicho.new()
 		bicho.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -932,11 +940,13 @@ func poner_nivel(n: int) -> void:
 	nivel_vista = n
 	vista_sub = n == Mision.Capa.SUBSUELO
 	subsuelo.visible = vista_sub
+	if bandada:
+		bandada.visible = not vista_sub
 	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if vista_sub else 0.0)
 	if _luna:
 		# bajo tierra no llega la luna: mandan las velas
 		_luna.visible = not vista_sub
-		_env.ambient_light_energy = 0.30 if vista_sub else 0.40
+		_env.ambient_light_energy = 0.55 if vista_sub else 0.40
 		camara.bajo_tierra(vista_sub)
 
 
@@ -1376,6 +1386,8 @@ func _cursor_segun() -> String:
 	var pos := get_viewport().get_mouse_position()
 	if not hud.marcas.enlace_en(pos).is_empty():
 		return "subir"
+	if seleccionado and not senuelo_en(pos).is_empty():
+		return String(senuelo_en(pos).tipo)
 	if seleccionado and seleccionado.perfil == "aguatero":
 		var i := _farol_en(pos)
 		if i >= 0 and faroles[i].encendido:
@@ -1428,6 +1440,15 @@ func _clic(pos: Vector2) -> void:
 		modo = ""
 		hud.aviso("Ahí no hay ningún soldado.", 2.0)
 		return
+	if modo.is_empty() and seleccionado:
+		var suelto := senuelo_en(pos)
+		if not suelto.is_empty():
+			var err_l := _ordenar(seleccionado, "levantar", suelto, planear)
+			if err_l.is_empty():
+				confirmar(seleccionado)
+			else:
+				hud.aviso(err_l)
+			return
 	if modo.is_empty() and seleccionado and seleccionado.perfil == "aguatero":
 		var fi := _farol_en(pos)
 		if fi >= 0 and faroles[fi].encendido:
@@ -1477,6 +1498,8 @@ func _clic(pos: Vector2) -> void:
 			var ahora := Time.get_ticks_msec() / 1000.0
 			var doble := ahora - _ultimo_clic < 0.32
 			_ultimo_clic = ahora
+			if cel.z == Mision.Capa.SUPERFICIE and mision.sup(cel.x, cel.y) == "T" and seleccionado.perfil == "pocero" and grupo.size() == 1:
+				cel.z = Mision.Capa.SUBSUELO          # clic en la trampilla: bajar
 			var destinos := _destinos_grupo(cel)
 			var alguno := false
 			for i in grupo.size():
@@ -1586,7 +1609,7 @@ func lanzar_piedra(desde: Vector3, hasta: Vector3) -> void:
 
 ## Un señuelo vuela en arco corto y cae casi sin ruido.
 func lanzar_senuelo(tipo: String, desde: Vector3, hasta: Vector3) -> void:
-	efectos.piedra(desde, hasta, _senuelo_cayo.bind(tipo, hasta))
+	efectos.piedra(desde, hasta, _senuelo_cayo.bind(tipo, hasta), _objeto_del_piso(tipo))
 
 
 func _senuelo_cayo(tipo: String, donde: Vector3) -> void:
@@ -1594,37 +1617,81 @@ func _senuelo_cayo(tipo: String, donde: Vector3) -> void:
 	poner_senuelo(tipo, donde)
 
 
-func poner_senuelo(tipo: String, donde: Vector3) -> Dictionary:
+## Botella cuadrada de ginebra holandesa (más ancha de hombros que de pie) o paquete de tabaco atado con hilo.
+func _objeto_del_piso(tipo: String) -> Node3D:
 	var nodo := Node3D.new()
-	nodo.position = Vector3(donde.x, donde.y + 0.02, donde.z)
-	var mi := MeshInstance3D.new()
+	var acostado := Node3D.new()
+	acostado.rotation_degrees = Vector3(0, 30, 0)
+	nodo.add_child(acostado)
+	var partes: Array = []
 	if tipo == "ginebra":
-		# botella cuadrada de ginebra holandesa, verde oscuro, tirada en el barro
-		var caja := BoxMesh.new()
-		caja.size = Vector3(0.1, 0.1, 0.26)
-		mi.mesh = caja
-		mi.position = Vector3(0, 0.05, 0)
-		mi.rotation_degrees.y = 30.0
-		mi.material_override = Estilo.material_acuarela(Color(0.16, 0.34, 0.2), false, false, 0.25)
+		var vidrio := Color(0.10, 0.23, 0.13)
+		acostado.position.y = 0.062
+		acostado.rotation_degrees = Vector3(90, 30, 45)
+		partes = [[0.082, 0.066, 0.22, 4, 0.0, vidrio, 0.35], [0.030, 0.080, 0.035, 4, 0.127, vidrio, 0.35], [0.024, 0.024, 0.06, 10, 0.17, vidrio, 0.35],
+				[0.031, 0.031, 0.014, 10, 0.20, vidrio, 0.4], [0.019, 0.019, 0.03, 8, 0.215, Color(0.55, 0.40, 0.25), 0.2]]
 	else:
-		# paquete de tabaco en papel atado con hilo
-		var caja := BoxMesh.new()
-		caja.size = Vector3(0.18, 0.06, 0.12)
-		mi.mesh = caja
-		mi.position = Vector3(0, 0.03, 0)
-		mi.material_override = Estilo.material_acuarela(Color(0.62, 0.47, 0.28), false, false, 0.25)
-	nodo.add_child(mi)
+		for b: Array in [[Vector3(0.19, 0.07, 0.13), Color(0.60, 0.46, 0.29)], [Vector3(0.194, 0.074, 0.012), Color(0.26, 0.18, 0.11)], [Vector3(0.012, 0.074, 0.134), Color(0.26, 0.18, 0.11)]]:
+			var mi := MeshInstance3D.new()
+			var caja := BoxMesh.new()
+			caja.size = b[0]
+			mi.mesh = caja
+			mi.position.y = 0.035
+			mi.material_override = Estilo.material_acuarela(b[1], false, false, 0.2)
+			acostado.add_child(mi)
+	for p: Array in partes:
+		var mi := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = p[0]
+		c.bottom_radius = p[1]
+		c.height = p[2]
+		c.radial_segments = p[3]
+		c.rings = 1
+		mi.mesh = c
+		mi.position.y = p[4]
+		mi.material_override = Estilo.material_acuarela(p[5], false, false, p[6])
+		acostado.add_child(mi)
+	return nodo
+
+
+## El nombre de lo que hay en el piso aparece al apuntarlo (o con Alt).
+func _carteles_del_piso() -> void:
+	var bajo := senuelo_en(get_viewport().get_mouse_position()) if cursor_activo and not senuelos.is_empty() else {}
+	for s: Dictionary in senuelos:
+		if is_instance_valid(s.nodo):
+			(s.nodo.get_node("Cartel") as Label3D).visible = mostrar_todo or (not bajo.is_empty() and s.nodo == bajo.nodo)
+
+
+## Lo que dejaste en el piso y nadie levantó, bajo el cursor (o vacío).
+func senuelo_en(pos: Vector2) -> Dictionary:
+	var mejor := {}
+	var dist := 30.0
+	if nivel_vista != Mision.Capa.SUPERFICIE:
+		return mejor
+	for s: Dictionary in senuelos:
+		var d := camara.a_pantalla(s.pos + Vector3(0, 0.15, 0)).distance_to(pos)
+		if d < dist:
+			dist = d
+			mejor = s
+	return mejor
+
+
+func poner_senuelo(tipo: String, donde: Vector3) -> Dictionary:
+	var nodo := _objeto_del_piso(tipo)
+	nodo.position = Vector3(donde.x, donde.y + 0.02, donde.z)
 	var l := Label3D.new()
 	l.text = tipo
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.0016
+	l.pixel_size = 0.00083
 	l.font_size = 24
 	l.outline_size = 8
 	l.modulate = Color(0.75, 0.9, 1.0, 0.85)
 	l.outline_modulate = Color(0.05, 0.06, 0.1)
 	l.position = Vector3(0, 0.55, 0)
+	l.name = "Cartel"
+	l.visible = false
 	nodo.add_child(l)
 	add_child(nodo)
 	var s := {"tipo": tipo, "pos": nodo.position, "nodo": nodo, "reservado": null, "tomado": false}
@@ -2029,6 +2096,7 @@ func _process(delta: float) -> void:
 		guardia_fijado = null
 	_actualizar_cortes(delta)
 	_dibujar_rutas()
+	_carteles_del_piso()
 	hud.cursor(_cursor_segun() if cursor_activo else "normal")
 	if get_tree().paused or terminado or not empezado:
 		return
@@ -2222,6 +2290,8 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			return c.ordenar_revisar(arg)
 		"senuelo":
 			return c.dejar_senuelo(arg[0], arg[1])
+		"levantar":
+			return c.ordenar_levantar(arg)
 	return ""
 
 
@@ -2259,6 +2329,8 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 			donde = arg
 		"senuelo", "canon":
 			donde = arg[1]
+		"levantar":
+			donde = arg.pos
 		"mecha":
 			if arg:
 				donde = (arg as Node3D).position
@@ -2270,12 +2342,12 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 	var l := Label3D.new()
 	var textos := {"ir": "ir", "cavar": "cavar", "piedra": "piedra", "silbar": "silbar", "agua": "agua",
 			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar", "apagar": "apagar",
-			"acechar": "al acecho", "carro": "carro", "mecha": "mecha", "canon": "cañonazo"}
+			"acechar": "al acecho", "carro": "carro", "mecha": "mecha", "canon": "cañonazo", "levantar": "levantar"}
 	l.text = "%d · %s" % [comandos.find(c) + 1, arg[0] if tipo == "senuelo" else textos.get(tipo, tipo)]
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.002
+	l.pixel_size = 0.00104
 	l.font_size = 32
 	l.outline_size = 12
 	l.modulate = Color(0.55, 0.85, 1.0)
@@ -2411,7 +2483,7 @@ func _marca(p: Vector3, texto: String, color: Color) -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.0019
+	l.pixel_size = 0.00099
 	l.font_size = 28
 	l.outline_size = 10
 	l.modulate = color
@@ -2444,7 +2516,7 @@ func _dibujar_rutas() -> void:
 		return
 	var lineas: Array = []
 	for c in grupo:
-		if c.moviendose():
+		if not c.camino_actual.is_empty():
 			var pts := PackedVector3Array([c.global_position])
 			pts.append_array(c.camino_actual)
 			lineas.append([pts, Color(1.0, 0.85, 0.35, 0.8)])

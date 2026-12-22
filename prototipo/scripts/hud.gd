@@ -1080,7 +1080,7 @@ func mostrar_ayuda() -> void:
 		+ "[b]Bautista:[/b] F cavar · G pólvora (en la calle: mecha o cañón) · X golpear · N al acecho · V cargar/soltar · Z esconderse\n"
 		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · L apagar un farol · N llevar o soltar el carro · Z esconderse\n"
 		+ "M: plano y desafíos · T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
-		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco\n"
+		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco · clic en lo que dejaste: lo vuelve a levantar\n"
 		+ "[i]El soldado que ve el tabaco va a buscarlo y se queda fumando sin mirar nada; con la ginebra queda borracho: ve y oye poco. El oficial no cae, pero lleva la orden de guardia: leerla muestra todas las rondas.[/i]\n"
 		+ "F5: guardar · F9: cargar · Esc: menú\n"
 		+ "[b]Cámara:[/b] rueda: acercar hacia el mouse · Q / E: girar 90° · Alt + rueda: girar suave · Shift + rueda o RePág/AvPág: inclinar\n"

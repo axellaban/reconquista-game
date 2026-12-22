@@ -22,6 +22,7 @@ uniform float metros = 4.0;          // cuánto mide un azulejo de textura
 uniform float relieve = 1.0;
 uniform float piel = 0.0;           // la luz se mete en la piel y sale rojiza
 uniform float pliegues = 0.0;        // ropa: cuánto se arruga la tela
+uniform bool bajo_tierra = false;    // piezas del sótano: no se esconden al mirar el subsuelo
 uniform bool doble_cara = false;     // barcos y utilería abierta: se ven las dos caras
 uniform vec4 surcos = vec4(12.1, 13.4, 10.8, 15.2);  // surcos de carreta: z1, z2, desde z, hasta z
 
@@ -37,42 +38,27 @@ void vertex() {
 	pos_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	uv_real = UV;
 	normal_mundo = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	if (es_nivel > 0.5 && vista_subsuelo > 0.5 && en_caja(mapa_caja, pos_mundo.xz, 0.05)) {
-		VERTEX.y -= 1.88;     // el plano de las casas se apoya sobre la tierra, así calza con el túnel
-	}
 }
 
 void fragment() {
 	bool caja_sel = es_nivel > 0.5 && pos_mundo.x > corte_caja.x && pos_mundo.x < corte_caja.z
 			&& pos_mundo.z > corte_caja.y && pos_mundo.z < corte_caja.w;
 	bool cortado = caja_sel;
-	bool plano = false;
 	if (es_nivel > 0.5) {
 		cortado = cortado || en_caja(corte_ed_a, pos_mundo.xz, 0.78) || en_caja(corte_ed_b, pos_mundo.xz, 0.78);
 		if ((caja_sel && pos_mundo.y > corte_altura) || corte_nivel(pos_mundo, 0.0)) {
 			discard;
 		}
-		if (vista_subsuelo > 0.5 && pos_mundo.y <= -0.5 && en_caja(mapa_caja, pos_mundo.xz, 0.05)) {
-			discard;        // el suelo de abajo de las casas no puede rellenar el túnel
+		if (vista_subsuelo > 0.5 && en_caja(mapa_caja, pos_mundo.xz, 0.05)) {
+			discard;        // bajo tierra no queda nada de la superficie: el plano de las casas lo dibuja tierra_corte
 		}
-		if (vista_subsuelo > 0.5 && pos_mundo.y > -0.5) {
-			// de la superficie queda el plano: muros a ras del piso, rayados a tinta
-			bool en_mapa = pos_mundo.x > mapa_caja.x && pos_mundo.x < mapa_caja.z && pos_mundo.z > mapa_caja.y && pos_mundo.z < mapa_caja.w;
-			if (en_mapa && (patron != 1 || pos_mundo.y > 0.05 || (FRONT_FACING && normal_mundo.y > 0.5))) {
-				discard;
-			}
-			plano = en_mapa;
-		} else if (!FRONT_FACING && !doble_cara && !cortado) {
+		if (!FRONT_FACING && !doble_cara && !cortado) {
 			discard;
 		}
-	} else if ((!FRONT_FACING && !doble_cara) || (vista_subsuelo > 0.5 && pos_mundo.y > -0.6 && en_caja(mapa_caja, pos_mundo.xz, 0.0))) {
+	} else if ((!FRONT_FACING && !doble_cara) || (vista_subsuelo > 0.5 && !bajo_tierra && NODE_POSITION_WORLD.y > -1.5 && en_caja(mapa_caja, pos_mundo.xz, 0.0))) {
 		discard;
 	}
-	if (plano) {
-		ALBEDO = vec3(0.0);
-		EMISSION = FRONT_FACING ? vec3(0.035, 0.032, 0.03) : vec3(0.15, 0.135, 0.115);
-		ROUGHNESS = 1.0;
-	} else if (!FRONT_FACING && !doble_cara) {
+	if (!FRONT_FACING && !doble_cara) {
 		// sección del muro: se ve el ladrillo y la argamasa del corte, no el hueco de la cáscara
 		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.78) ? corte_ed_alt.x : 100.0,
 				en_caja(corte_ed_b, pos_mundo.xz, 0.78) ? corte_ed_alt.y : 100.0));
@@ -83,7 +69,7 @@ void fragment() {
 		float gr = texture(macro, q.xz * 0.21).g;
 		// tapa oscura y lisa con la textura apenas insinuada: el corte se lee sin robar la vista
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr);
+		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(5.0, 1.0, moderno);
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

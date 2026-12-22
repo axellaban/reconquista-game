@@ -1017,6 +1017,89 @@ def montado_disparo(e, t):
     return _punteria_montada(Pose(e), retro=0.060 * q, sube=9.5 * k * (1 if s >= 0.02 else 0))
 
 
+# ---------------------------------------------------------------- escaleras de mano, tirar y levantar
+PELDANO, PLOMO, CAIDA_ESC = 0.34, 0.38, 0.059      # separación, distancia del eje del cuerpo a la escalera, inclinación (metros del juego)
+
+
+def trepar(e, t, escala=1.0, carga=False):
+    """Un ciclo sube dos peldaños: mano y pie contrario a la vez. En el juego la altura manda sobre el tiempo,
+    así cada mano y cada pie quedan clavados en su peldaño."""
+    r = PELDANO / escala
+    plano = lambda h: -(PLOMO / escala + CAIDA_ESC * h)
+
+    def paso(fase, alto):
+        """Altura de un apoyo (respecto del cuerpo) y cuánto se despega de la escalera."""
+        f = (t + fase) % 1.0
+        if f < 0.5:
+            return alto - r * f / 0.5, 0.0
+        k = (f - 0.5) / 0.5
+        return alto - r + r * suave(k), math.sin(math.pi * k)
+
+    p = Pose(e)
+    vai = onda(t, 1, 0.0)
+    p.cadera((0.022 * vai, 0.02, -0.05 + 0.012 * onda(t, 2)), x=0)
+    p.torso(x=9, y=2.5 * vai, z=-4 * vai)
+    for l, s, f in (("R", -1, 0.0), ("L", 1, 0.5)):
+        h, aire = paso(f, r)
+        p.pie(l, (s * 0.105, plano(h) + 0.135 + 0.07 * aire, h + 0.104 + 0.03 * aire), 10, punta=8 + 14 * aire, rodilla=(s * 0.42, -1, 0.1))
+    for l, s, f in (("L", 1, 0.0), ("R", -1, 0.5)):
+        if carga and l == "R":
+            p.mano("R", (-0.115, -0.30, 1.215), (0.1, -0.1, 1), (0.05, 1, 0), codo=(-1, -0.3, -0.5))
+            p.cerrar("R", 0.45)
+            continue
+        h, aire = paso(f, 5 * r if escala > 0.95 else 4 * r)
+        p.agarrar(l, (s * 0.15, plano(h) + 0.05 * aire, h), (-s, 0, 0), (0, -0.75, -0.65), codo=(s * 0.8, 0.35, -1), cierre=1.0 - 0.7 * aire)
+    p.mirar((0.10 * vai, -1, 0.42), 0.8)
+    return p
+
+
+def trepar_carga(e, t):
+    return trepar(e, t, 1.0, True)
+
+
+def trepar_benito(e, t):
+    return trepar(e, t, 0.86)
+
+
+def tirar(e, t):
+    """Toma impulso y suelta de abajo hacia arriba, como quien arroja una taba."""
+    p = Pose(e)
+    k = clave(t, (0.0, 0.0), (0.34, -1.0), (0.56, 1.0), (0.74, 0.85), (1.0, 0.0))
+    a = abs(k)
+    p.cadera((0.0, -0.05 * k, -0.04 - 0.05 * a), z=0)
+    p.pie("L", (0.11, -0.20 * min(1, t * 5) * (1 - suave((t - 0.8) / 0.2)) + 0.036, 0.104), 10)
+    p.pie("R", (-0.11, 0.12 + 0.036, 0.104 + 0.03 * max(0, k)), 26, punta=26 * max(0, k))
+    p.torso(x=10 * a, z=-22 * k)
+    atras, frente = v(-0.30, 0.34, 0.86), v(-0.10, -0.52, 1.42)
+    m = v(-0.25, -0.02, 0.88)
+    m = m.lerp(atras, -k) if k < 0 else m.lerp(frente, k)
+    p.mano("R", m, (0.3, -0.7, 0.6), (0.2, -0.6, 0.8) if k > 0 else (0.6, -0.8, 0), codo=(-0.7, 0.7, -0.8))
+    p.cerrar("R", 0.65 if t < 0.52 else 0.12)
+    p.mano("L", v(0.25, 0.0, 0.90).lerp(v(0.30, -0.26, 1.10), a), (0, -0.4, 1), (-1, 0, 0), codo=(1, 0.5, -0.5))
+    p.cerrar("L", 0.3)
+    p.mirar((0, -1, 0.05), 0.9)
+    return p
+
+
+def agarrar_piso(e, t):
+    """Se agacha con una pierna adelante, levanta algo del piso y se lo guarda."""
+    p = Pose(e)
+    b = clave(t, (0.0, 0.0), (0.36, 1.0), (0.50, 1.0), (0.86, 0.0))
+    g = clave(t, (0.50, 0.0), (0.80, 1.0), (1.0, 1.0))
+    p.cadera((0, 0.10 * b, -0.02 - 0.40 * b))
+    p.pie("L", (0.11, -0.16 + 0.036, 0.104), 10)
+    p.pie("R", (-0.12, 0.20 + 0.036, 0.104 + 0.055 * b), 18, punta=38 * b)
+    p.torso(x=52 * b)
+    m = v(-0.25, -0.02, 0.88).lerp(v(-0.04, -0.46, 0.13), b)
+    m = m.lerp(v(-0.17, -0.17, 1.02), g * (1 - b))
+    p.mano("R", m, (0.35, -0.8, 0.1), (0.1, -0.2, -1) if b > 0.4 else (0.9, 0.2, 0), codo=(-1, 0.5, 0.1))
+    p.cerrar("R", clave(t, (0.0, 0.25), (0.34, 0.10), (0.44, 0.75), (1.0, 0.75)))
+    p.mano("L", v(0.25, 0.0, 0.90).lerp(v(0.17, -0.22, 0.60), b), (0, -0.8, 0.3), (-0.3, 0, -1), codo=(1, 0.4, 0.2))
+    p.cerrar("L", 0.3)
+    p.mirar(v(0, -1, 0).lerp(v(0, -1, -1.0), b), 0.85)
+    return p
+
+
 SOLDADO = {
     "Firme_Loop": (firme, 6.0), "Charla_Loop": (charla, 3.4), "Beber_Loop": (beber, 4.0), "Marcha_Loop": (marcha, "Walk_Loop"),
     "Trote_Loop": (trote, "Jog_Fwd_Loop"), "Listo_Loop": (listo, 4.6), "Apuntar_Loop": (apuntar, 2.0), "Disparo": (disparo, 0.75),
@@ -1029,11 +1112,13 @@ OFICIAL = {
 }
 COMUNES = {
     "Atar_Loop": (atar, 1.3), "Revisar_Loop": (revisar, 2.0), "Arrastrar_Loop": (arrastrar, 1.1), "Arrastrar_Quieto_Loop": (arrastrar_quieto, 3.0),
-    "Silbar": (silbar, 1.1), "Alcanzar": (alcanzar, 1.4),
+    "Silbar": (silbar, 1.1), "Alcanzar": (alcanzar, 1.4), "Tirar": (tirar, 0.75), "Agarrar": (agarrar_piso, 1.15),
 }
 POCERO = {**COMUNES, "Palear_Loop": (palear, 0.9), "Palazo": (palazo, GOLPE_DUR), "Cargar_Loop": (cargar, "Walk_Loop"),
-          "Cargar_Quieto_Loop": (cargar_quieto, 3.0), "Alzar": (alzar, 1.1)}
-AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0)}
+          "Cargar_Quieto_Loop": (cargar_quieto, 3.0), "Alzar": (alzar, 1.1),
+          "Trepar_Loop": (trepar, 1.0), "Trepar_Carga_Loop": (trepar_carga, 1.0)}
+AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0),
+            "Trepar_Loop": (trepar_benito, 1.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
 DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
 DE = {"dragon": DRAGON, "soldado": SOLDADO, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}

@@ -42,12 +42,9 @@ func _construir(perfil: String) -> AStar3D:
 		for y in mision.alto:
 			for x in mision.ancho:
 				_conectar_vecinos(a, perfil, Vector3i(x, y, capa))
-	if Mision.Capa.AZOTEA in capas and Mision.Capa.SUPERFICIE in capas:
-		for e in mision.escaleras:
-			_unir(a, Vector3i(e[0].x, e[0].y, Mision.Capa.SUPERFICIE), Vector3i(e[1].x, e[1].y, Mision.Capa.AZOTEA))
-	if Mision.Capa.SUBSUELO in capas and Mision.Capa.SUPERFICIE in capas:
-		for t in mision.trampillas:
-			_unir(a, Vector3i(t.x, t.y, Mision.Capa.SUPERFICIE), Vector3i(t.x, t.y, Mision.Capa.SUBSUELO))
+	for s: Array in mision.subidas:
+		if s[0].z in capas and s[1].z in capas:
+			_unir(a, s[0], s[1])
 	return a
 
 

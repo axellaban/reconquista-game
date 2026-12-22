@@ -102,7 +102,7 @@ func configurar(d: Dictionary) -> void:
 	indicador = _etiqueta(2.55, 64, Color(1, 0.85, 0.2))
 	dialogo = _etiqueta(2.95, 30, Color(1, 0.97, 0.9))
 	dialogo.font_size = 30
-	dialogo.pixel_size = 0.0017
+	dialogo.pixel_size = 0.00088
 	dialogo.outline_size = 10
 
 
@@ -111,7 +111,7 @@ func _etiqueta(altura: float, tam: int, color: Color) -> Label3D:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.0012
+	l.pixel_size = 0.00062
 	l.font_size = tam
 	l.outline_size = 14
 	l.outline_modulate = Color(0.12, 0.08, 0.06)
@@ -184,6 +184,9 @@ func _agradecer() -> void:
 # ------------------------------------------------------------------ neutralizar
 ## Bautista lo noquea: queda tendido y, si nadie lo ata, se despierta.
 func noquear() -> void:
+	if _consumiendo and not _senuelo.is_empty():
+		bolsillo.append(_senuelo.tipo)         # lo que tenía en la mano se puede recuperar
+		revisado = false
 	estado = Estado.INCONSCIENTE
 	t_estado = 0.0
 	t_inconsciente = juego.dif("inconsciente")
@@ -718,6 +721,10 @@ func _procesar_senuelo(delta: float) -> bool:
 		_volver()
 		return false
 	if not _consumiendo:
+		if _senuelo.tomado:                    # se la sacaron de adelante de las narices
+			_mostrar("Eh? Where's it gone?", 2.4)
+			_volver()
+			return false
 		var d := Vector2(_senuelo.pos.x - global_position.x, _senuelo.pos.z - global_position.z).length()
 		if d > 0.9:
 			var movio := mover(delta)

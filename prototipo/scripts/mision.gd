@@ -23,6 +23,7 @@ var comandos: Array = []              # [{id, x, y, capa}]
 var guardias: Array = []              # [{id, capa, tipo, puntos|centro, ...}]
 var escaleras: Array = []             # [[Vector2i base, Vector2i tope]]
 var trampillas: Array = []            # [Vector2i]
+var subidas: Array = []               # [[Vector3i base, Vector3i tope]]: escaleras de mano, también la del sótano
 var faroles: Array = []               # [Vector2i]
 var zona_inicio := Rect2i()
 var objetivo: Array = []              # celdas del subsuelo marcadas con !
@@ -79,6 +80,15 @@ func _parsear(texto: String) -> void:
 				trampillas.append(Vector2i(x, y))
 			elif superficie[y][x] == "L":
 				faroles.append(Vector2i(x, y))
+	for e in escaleras:
+		subidas.append([Vector3i(e[0].x, e[0].y, Capa.SUPERFICIE), Vector3i(e[1].x, e[1].y, Capa.AZOTEA)])
+	for t: Vector2i in trampillas:
+		# la escalera se apoya en una pared del sótano y arriba se sale por ese mismo lado
+		for d: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var l := t + d
+			if not sub(l.x, l.y) in "o_" and sup(l.x, l.y) in SUP_TRANSITABLE:
+				subidas.append([Vector3i(t.x, t.y, Capa.SUBSUELO), Vector3i(l.x, l.y, Capa.SUPERFICIE)])
+				break
 
 
 func _entidad(p: PackedStringArray) -> void:
@@ -232,6 +242,14 @@ func en_inicio(c: Vector3i) -> bool:
 	if c.z == Capa.SUBSUELO:
 		return sub(c.x, c.y) == "o"
 	return c.z == Capa.SUPERFICIE and zona_inicio.has_point(xy)
+
+
+## La escalera que une esas dos celdas (en cualquier orden) o vacío.
+func subida_entre(a: Vector3i, b: Vector3i) -> Array:
+	for s: Array in subidas:
+		if (s[0] == a and s[1] == b) or (s[0] == b and s[1] == a):
+			return s
+	return []
 
 
 static func celda_a_mundo(c: Vector3i) -> Vector3:

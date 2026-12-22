@@ -21,7 +21,11 @@ var _tex_cerca: ImageTexture
 var _ruido := FastNoiseLite.new()
 var _mat_pared: ShaderMaterial
 var _mat_madera: ShaderMaterial
+var _mat_ladrillo: ShaderMaterial
+var _mat_baldosa: ShaderMaterial
+var _sotano := Rect2i()
 var _t := 0.0
+var _fuerza_vela := 1.0 if Entorno.moderno() else 0.8
 
 
 func preparar(m: Mision) -> void:
@@ -33,7 +37,19 @@ func preparar(m: Mision) -> void:
 	_mat_pared.set_shader_parameter("metros", 1.7)
 	_mat_pared.set_shader_parameter("relieve", 1.5)
 	_mat_pared.set_shader_parameter("doble_cara", true)
-	_mat_madera = Estilo.material_acuarela(Color(0.40, 0.27, 0.17), false, false, 0.0, "madera")
+	_mat_madera = Estilo.material_acuarela(Color(0.40, 0.27, 0.17), false, false, 0.0, "madera").duplicate()
+	_mat_madera.set_shader_parameter("bajo_tierra", true)
+	_mat_ladrillo = Estilo.material_acuarela(Color(1, 1, 1), false, true, 0.0, "ladrillo").duplicate()
+	_mat_ladrillo.set_shader_parameter("doble_cara", true)
+	_mat_baldosa = Estilo.material_acuarela(Color(1, 1, 1), false, true, 0.0, "baldosa").duplicate()
+	# las celdas tienen el origen en y = 0: sin esto se esconderían con lo de arriba
+	for mat: ShaderMaterial in [_mat_pared, _mat_ladrillo, _mat_baldosa]:
+		mat.set_shader_parameter("bajo_tierra", true)
+	for y in m.alto:
+		for x in m.ancho:
+			if m.sub(x, y) == "o":
+				var c := Rect2i(x, y, 1, 1)
+				_sotano = c if _sotano.size == Vector2i.ZERO else _sotano.merge(c)
 	_mapas()
 	_tapa()
 	for y in m.alto:
@@ -86,6 +102,15 @@ func _acercar(c: Vector2i) -> void:
 				_img_cerca.set_pixel(x, y, Color(v, v, v))
 
 
+func _plano_de_arriba() -> ImageTexture:
+	var img := Image.create(mision.ancho, mision.alto, false, Image.FORMAT_R8)
+	for y in mision.alto:
+		for x in mision.ancho:
+			if mision.sup(x, y) in "#WDG":
+				img.set_pixel(x, y, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
 func _tapa() -> void:
 	var mi := MeshInstance3D.new()
 	var q := PlaneMesh.new()
@@ -95,7 +120,9 @@ func _tapa() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/tierra_corte.gdshader")
 	m.set_shader_parameter("celdas", _tex_celdas)
-	m.set_shader_parameter("celdas_suave", _tex_celdas)
+	m.set_shader_parameter("plano", _plano_de_arriba())
+	m.set_shader_parameter("tex_ladrillo", Estilo._tex("ladrillo_color"))
+	m.set_shader_parameter("sotano", Vector4(_sotano.position.x, _sotano.position.y, _sotano.end.x, _sotano.end.y))
 	m.set_shader_parameter("cercania", _tex_cerca)
 	m.set_shader_parameter("tex_color", Estilo._tex("tierra_color"))
 	m.set_shader_parameter("tex_relieve", Estilo._tex("tierra_relieve"))
@@ -129,8 +156,8 @@ func _alto_piso(x: float, z: float) -> float:
 ## Las vetas: humus arriba, tierra colorada en el medio y tosca clara abajo.
 func _veta(p: Vector3) -> Color:
 	var h := (p.y - Y_PISO) / ALTO_BLOQUE + _ruido.get_noise_2d(p.x * 0.9 + 31.0, p.z * 0.9) * 0.16
-	var c := Color(0.36, 0.30, 0.225).lerp(Color(0.36, 0.215, 0.13), smoothstep(0.20, 0.34, h))
-	c = c.lerp(Color(0.20, 0.135, 0.09), smoothstep(0.72, 0.88, h))
+	var c := Color(0.50, 0.44, 0.35).lerp(Color(0.44, 0.315, 0.215), smoothstep(0.20, 0.34, h))
+	c = c.lerp(Color(0.25, 0.19, 0.145), smoothstep(0.72, 0.88, h))
 	return c * 1.15 * (0.55 + 0.45 * smoothstep(0.0, 0.30, (p.y - Y_PISO) / ALTO_BLOQUE))      # el rincón junta sombra
 
 
@@ -152,7 +179,7 @@ func _armar(c: Vector2i) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var base := 0
-	var piso_mat := mision.sub(c.x, c.y) == "o"
+	var de_ladrillo := mision.sub(c.x, c.y) == "o"
 	for b in N + 1:
 		for a in N + 1:
 			var x := c.x + float(a) / N
@@ -163,10 +190,15 @@ func _armar(c: Vector2i) -> void:
 				if not _hueco(c + d):
 					var dist := (1.0 - float(a) / N if d.x > 0 else float(a) / N) if d.x != 0 else (1.0 - float(b) / N if d.y > 0 else float(b) / N)
 					luz = minf(luz, 0.42 + 0.58 * smoothstep(0.05, 0.42, dist))
-			st.set_color((Color(0.56, 0.45, 0.34) if piso_mat else Color(0.55, 0.39, 0.265)) * luz)
+			st.set_color((Color(0.50, 0.42, 0.35) if de_ladrillo else Color(0.52, 0.415, 0.315)) * luz)
 			st.set_smooth_group(0)
-			st.add_vertex(Vector3(x, _alto_piso(x, z), z))
+			st.add_vertex(Vector3(x, Y_PISO + 0.03 if de_ladrillo else _alto_piso(x, z), z))
 	base = _grilla(st, base, N, N, false)
+	st.generate_normals()
+	var malla := st.commit()
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	base = 0
 	for d: Vector2i in VECINAS:
 		if _hueco(c + d):
 			continue
@@ -180,21 +212,30 @@ func _armar(c: Vector2i) -> void:
 				var f := float(a) / N
 				var p := Vector3(c.x + 0.5 + d.x * 0.5, 0.0, c.y + 0.5 + d.y * 0.5) + Vector3(lado.x, 0, lado.y) * (f - 0.5)
 				p.y = Y_PISO + ALTO_BLOQUE * minf(float(b) / N, 1.0)
-				var s := _saliente(p)
+				var s := 0.015 if de_ladrillo else _saliente(p)
 				if libre_a:
 					s *= smoothstep(0.0, 0.3, f)
 				if libre_b:
 					s *= smoothstep(0.0, 0.3, 1.0 - f)
 				if b == filas:
 					s = -0.02
-				st.set_color(_veta(p))
+				if de_ladrillo:
+					# encalado viejo sobre el ladrillo: más limpio arriba, húmedo abajo
+					var hh := (p.y - Y_PISO) / ALTO_BLOQUE
+					st.set_color(Color(0.56, 0.47, 0.39) * (0.50 + 0.50 * smoothstep(0.0, 0.55, hh + _ruido.get_noise_2d(p.x * 2.0 + p.z * 2.0, 7.0) * 0.25)))
+				else:
+					st.set_color(_veta(p))
 				st.set_smooth_group(b if b == filas else 1)
 				st.add_vertex(p - Vector3(d.x, 0, d.y) * s)
 		base = _grilla(st, base, N, filas, d.x > 0 or d.y < 0)
-	st.generate_normals()
+	if base > 0:
+		st.generate_normals()
+		malla = st.commit(malla)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _mat_pared
+	mi.mesh = malla
+	mi.set_surface_override_material(0, _mat_baldosa if de_ladrillo else _mat_pared)
+	if base > 0:
+		mi.set_surface_override_material(1, _mat_ladrillo if de_ladrillo else _mat_pared)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_celdas[c] = mi
@@ -329,10 +370,10 @@ func _vela(padre: Node3D, pos: Vector3, c: Vector2i) -> void:
 	halo.position = llama.position
 	padre.add_child(halo)
 	var luz := OmniLight3D.new()
-	luz.light_color = Color(1.0, 0.74, 0.48)
+	luz.light_color = Color(1.0, 0.82, 0.62)
 	luz.omni_range = 5.0
 	luz.omni_attenuation = 1.3
-	luz.light_energy = 1.7
+	luz.light_energy = _fuerza_vela
 	luz.position = Vector3(pos.x * 0.35, 1.25, pos.z) if c.x >= 0 else pos + Vector3(0, 0.75, 0)      # algo más alta: baña las dos paredes
 	padre.add_child(luz)
 	_velas.append([luz, llama, c])
@@ -394,33 +435,34 @@ func _pieza(nombre: String, pos: Vector3, giro: float, escala := 1.0) -> void:
 
 
 func _amueblar_sotano() -> void:
-	var piso: Array[Vector2i] = []
-	for y in mision.alto:
-		for x in mision.ancho:
-			if mision.sub(x, y) == "o":
-				piso.append(Vector2i(x, y))
-	if piso.is_empty():
+	if _sotano.size == Vector2i.ZERO:
 		return
-	var a := piso[0]
-	var b := piso[0]
-	for c in piso:
-		a = Vector2i(mini(a.x, c.x), mini(a.y, c.y))
-		b = Vector2i(maxi(b.x, c.x), maxi(b.y, c.y))
-	b += Vector2i.ONE
+	var a := _sotano.position
+	var b := _sotano.end
 	# todo contra las paredes: el paso queda libre
-	var y := Y_PISO + 0.05
-	_pieza("barril", Vector3(a.x + 0.40, y, a.y + 0.42), 0.4, 0.8)
-	_pieza("barril", Vector3(a.x + 1.05, y, a.y + 0.38), 1.9, 0.8)
-	_pieza("cajon", Vector3(a.x + 0.42, y, a.y + 1.15), 0.15, 0.8)
-	_pieza("balde", Vector3(b.x - 0.32, y, a.y + 0.42), 0.0, 0.9)
-	_pieza("canasta", Vector3(b.x - 0.42, y, b.y - 0.42), 0.7, 0.8)
+	var y := Y_PISO + 0.03
+	_pieza("barril", Vector3(a.x + 0.36, y, a.y + 0.36), 0.4, 0.74)
+	_pieza("barril", Vector3(a.x + 1.02, y, a.y + 0.34), 1.9, 0.70)
+	_pieza("cajon", Vector3(a.x + 0.40, y, b.y - 0.36), 0.12, 0.72)
+	_pieza("balde", Vector3(b.x - 0.28, y, a.y + 0.34), 0.0, 0.85)
+	_pieza("cajon", Vector3(b.x - 0.36, y, b.y - 0.36), 0.5, 0.55)
 	var n := Node3D.new()
 	add_child(n)
-	# postes de esquina con su viga: el techo del sótano se sostiene
-	for e in [Vector3(a.x + 0.12, Y_PISO, a.y + 0.12), Vector3(b.x - 0.12, Y_PISO, a.y + 0.12), Vector3(a.x + 0.12, Y_PISO, b.y - 0.12), Vector3(b.x - 0.12, Y_PISO, b.y - 0.12)]:
-		_palo(n, e, e + Vector3(0, ALTO_BLOQUE + 0.12, 0), 0.085)
-	_vela(n, Vector3(a.x + 0.20, Y_PISO + 0.80, b.y - 0.25), Vector2i(-1, -1))
-	_vela(n, Vector3(b.x - 0.25, Y_PISO + 0.80, a.y + 0.20), Vector2i(-2, -1))
+	_vela(n, Vector3(b.x - 0.10, Y_PISO + 0.72, b.y - 1.25), Vector2i(-1, -1))
+	_vela(n, Vector3(a.x + 1.55, Y_PISO + 0.72, b.y - 0.10), Vector2i(-2, -1))
+	for s: Array in mision.subidas:
+		if s[0].z == Mision.Capa.SUBSUELO:
+			_escalera(n, Mision.celda_a_mundo(s[0]), Vector3(s[1].x - s[0].x, 0, s[1].y - s[0].y))
+
+
+## La escalera de mano que cuelga de la trampilla (mismas medidas que las de los patios).
+func _escalera(n: Node3D, pie: Vector3, d: Vector3) -> void:
+	var lado := Vector3(-d.z, 0, d.x)
+	var en := func(h: float, s: float) -> Vector3: return pie + d * (0.18 + 0.059 * h) + lado * s + Vector3(0, h, 0)
+	for s: float in [-0.23, 0.23]:
+		_palo(n, en.call(0.02, s), en.call(2.93, s), 0.036)
+	for i in range(1, 9):
+		_palo(n, en.call(i * 0.34, -0.25), en.call(i * 0.34, 0.25), 0.024)
 
 
 func _process(delta: float) -> void:
@@ -429,5 +471,5 @@ func _process(delta: float) -> void:
 	_t += delta
 	for i in _velas.size():
 		var f := sin(_t * 11.0 + i * 2.3) * 0.10 + sin(_t * 27.0 + i * 0.9) * 0.07
-		(_velas[i][0] as OmniLight3D).light_energy = 1.7 + f * 1.6
+		(_velas[i][0] as OmniLight3D).light_energy = _fuerza_vela * (1.0 + f * 0.9)
 		(_velas[i][1] as Node3D).scale = Vector3(1.0, 1.0 + f, 1.0)

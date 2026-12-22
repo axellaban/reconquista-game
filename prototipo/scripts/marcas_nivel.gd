@@ -31,7 +31,11 @@ func preparar(j: Node, f: Font) -> void:
 		var a := Vector3i(t.x, t.y, S)
 		var b := Vector3i(t.x, t.y, Mision.Capa.SUBSUELO)
 		enlaces.append({"desde": a, "hasta": b, "texto": "Al sótano"})
-		enlaces.append({"desde": b, "hasta": a, "texto": "A la casa"})
+		var salida := a
+		for s: Array in j.mision.subidas:
+			if s[0] == b:
+				salida = s[1]
+		enlaces.append({"desde": b, "hasta": salida, "texto": "A la casa"})
 
 
 func anunciar(n: int) -> void:

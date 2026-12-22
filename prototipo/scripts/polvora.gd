@@ -65,7 +65,7 @@ func encender() -> void:
 	_cuenta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_cuenta.no_depth_test = true
 	_cuenta.fixed_size = true
-	_cuenta.pixel_size = 0.0022
+	_cuenta.pixel_size = 0.00114
 	_cuenta.font = juego.hud.fuente
 	_cuenta.font_size = 40
 	_cuenta.outline_size = 12

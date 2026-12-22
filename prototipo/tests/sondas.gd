@@ -38,9 +38,14 @@ func _armar(e: String) -> void:
 	juego.clima.automatico = false
 	juego.clima.fuerza = 0.0
 	juego.clima._meta = 0.0
+	for t in juego.trampas.values():
+		t.process_mode = Node.PROCESS_MODE_INHERIT
 	b.tendido = false
 	b.detener()
 	n.detener()
+	for u: Comando in [b, n]:
+		u.process_mode = Node.PROCESS_MODE_INHERIT
+		u._trepa = {}
 	_poner(b, 11.5, 0, 17.5)
 	_poner(n, 13.5, 0, 18.5)
 	cam.limites = Rect2(-100, -100, 400, 400)
@@ -216,6 +221,46 @@ func _armar(e: String) -> void:
 			_poner(b, 11.5, Mision.ALTURA[Mision.Capa.SUBSUELO], 18.5)
 			juego.poner_vista(true)
 			cam.plano(Vector3(11.8, 0, 16.5), 8.5, 45.0, 0.0, -58.0)
+		"bajando", "asomando", "bajando_vista", "trepando", "borde", "levantar", "vereda":
+			var quien := n if e in ["trepando", "borde"] else b
+			juego.seleccionar(quien)
+			var dur := 1.55
+			if e == "vereda":
+				# un soldado pasa pegado a la puerta sin entrar, y la puerta ni se mueve
+				_poner(b, 5.5, 0, 17.5)
+				_poner(juego.guardias[0], 3.2, 0, 14.5, 0.0)
+				cam.plano(Vector3(4.5, 0, 14.5), 6.0, 45.0, 0.0, -40.0)
+				return
+			if quien == n:
+				_poner(n, 16.5, 0, 22.5)
+				n.ordenar_ir(Vector3i(17, 23, 1), false)
+				dur = 3.0 if e == "trepando" else 4.7
+				cam.plano(Vector3(17.6, 0, 22.8) if e == "trepando" else Vector3(19.0, 0, 22.6), 6.0, -70.0, 0.0, -36.0)
+				if e == "borde":
+					juego.poner_nivel(1)
+			elif e == "levantar":
+				juego.poner_senuelo("ginebra", Vector3(12.5, 0, 13.5))
+				juego.poner_senuelo("tabaco", Vector3(13.5, 0, 13.0))
+				_poner(b, 11.6, 0, 13.5)
+				b.ordenar_levantar(juego.senuelos[-2])
+				dur = 0.75
+				cam.plano(Vector3(12.5, 0, 13.3), 3.4, 45.0, 0.0, -40.0)
+			else:
+				_poner(b, 9.5, 0, 17.5)
+				b.ordenar_ir(Vector3i(11, 18, -1), false)
+				dur = {"bajando": 2.05, "asomando": 1.35, "bajando_vista": 2.9}[e]
+				cam.plano(Vector3(10.3, 0, 18.2), 4.2, 45.0, 0.0, -45.0)
+			for k in int(dur / 0.02):
+				quien._process(0.02)
+				quien.anim.advance(0.02)
+				for t in juego.trampas.values():
+					t._process(0.02)
+			quien.process_mode = Node.PROCESS_MODE_DISABLED
+			for t in juego.trampas.values():
+				t.process_mode = Node.PROCESS_MODE_DISABLED
+			if e == "bajando_vista":
+				juego.poner_vista(true)
+				cam.plano(Vector3(11.0, 0, 17.6), 5.0, 45.0, 0.0, -56.0)
 		"rasante":
 			cam.plano(Vector3(14, 0, 12.5), 13.0, 100.0, 0.0, -26.0)
 		"jinete", "caida", "gallinas", "perro":

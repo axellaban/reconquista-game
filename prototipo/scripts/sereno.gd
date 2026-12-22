@@ -40,7 +40,7 @@ func configurar(recorrido: Array[Vector3i]) -> void:
 	dialogo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	dialogo.no_depth_test = true
 	dialogo.fixed_size = true
-	dialogo.pixel_size = 0.0012
+	dialogo.pixel_size = 0.00062
 	dialogo.font_size = 28
 	dialogo.outline_size = 10
 	dialogo.outline_modulate = Color(0.12, 0.08, 0.06)

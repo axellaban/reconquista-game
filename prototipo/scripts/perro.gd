@@ -27,7 +27,7 @@ func preparar(j: Node, celda: Vector2i) -> void:
 	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	etiqueta.no_depth_test = true
 	etiqueta.fixed_size = true
-	etiqueta.pixel_size = 0.0012
+	etiqueta.pixel_size = 0.00062
 	etiqueta.font_size = 30
 	etiqueta.outline_size = 10
 	etiqueta.outline_modulate = Color(0.12, 0.08, 0.06)
