@@ -33,8 +33,13 @@ func _init(m: Mision) -> void:
 	for s: Array in mision.subidas:
 		_puntas[s[0]] = true
 		_puntas[s[1]] = true
+	for s: Array in mision.sogas:
+		_puntas[s[0]] = true
+		_puntas[s[1]] = true
 	for perfil in PERFILES:
 		grafos[perfil] = _construir(perfil)
+	for i in mision.sogas.size():
+		unir_soga("pocero", i)          # la soga la lleva Bautista: si va para allá, la tira
 
 
 func id_de(c: Vector3i) -> int:
@@ -66,6 +71,10 @@ func _construir(perfil: String) -> AStar3D:
 		if s[0].z in capas and s[1].z in capas:
 			_unir(a, s[0], s[1])
 	return a
+
+
+func unir_soga(perfil: String, i: int) -> void:
+	_unir(grafos[perfil], mision.sogas[i][0], mision.sogas[i][1])
 
 
 func _poner_punto(a: AStar3D, perfil: String, c: Vector3i) -> void:
@@ -404,7 +413,7 @@ func camino(perfil: String, desde: Vector3i, hasta: Vector3i) -> PackedVector3Ar
 	var i := 0
 	while i < puntos.size() - 1:
 		var j := i
-		while j + 1 < puntos.size() and absf(puntos[j + 1].y - puntos[i].y) < 0.05:
+		while j + 1 < puntos.size() and absf(puntos[j + 1].y - puntos[i].y) < 0.05 and not _por_soga(puntos[j], puntos[j + 1]):
 			j += 1
 		if j > i:
 			var fino := PackedVector3Array()
@@ -418,3 +427,7 @@ func camino(perfil: String, desde: Vector3i, hasta: Vector3i) -> PackedVector3Ar
 			r.append(puntos[i + 1])
 			i += 1
 	return r
+
+
+func _por_soga(a: Vector3, b: Vector3) -> bool:
+	return a.y > 1.0 and mision.soga_entre(Mision.mundo_a_celda(a), Mision.mundo_a_celda(b)) >= 0

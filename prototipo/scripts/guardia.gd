@@ -53,6 +53,9 @@ var t_inconsciente := 0.0
 var cargado_por: Comando = null
 var escondido_en := Vector2i(-1, -1)
 var descubierto := false
+var t_ausente := 0.0                # hace cuánto que nadie lo ve en su puesto
+var extrañado := false
+var _revisa: Variant = null         # el escondite que va a abrir
 ## alarma
 var t_apuntar := 0.0
 var t_recarga := 0.0
@@ -189,6 +192,8 @@ func noquear() -> void:
 		revisado = false
 	estado = Estado.INCONSCIENTE
 	t_estado = 0.0
+	t_ausente = 0.0
+	extrañado = false
 	t_inconsciente = juego.dif("inconsciente")
 	alerta = 0.0
 	visto = null
@@ -522,6 +527,7 @@ func _empezar_busqueda(p: Vector3) -> void:
 	foco = p
 	busquedas = 0
 	visto = null
+	_revisa = null
 	_ir_a(p)
 
 
@@ -529,10 +535,13 @@ func _empezar_busqueda(p: Vector3) -> void:
 func _buscar(delta: float) -> bool:
 	if moviendose():
 		return mover(delta)
+	if _revisa != null:
+		return _abrir_escondite(delta)
 	mirada += sin(t_total * 1.8 + _semilla) * delta * 2.0
-	if t_estado < 3.0:
+	if t_estado < 2.2:
 		return false
-	if not (juego.alarma_activa or juego.t_aturdidos > 0.0) or busquedas >= 4:
+	juego.cuadrilla.revisado(self)
+	if not (juego.alarma_activa or juego.t_aturdidos > 0.0) or busquedas >= 5:
 		if not juego.alarma_activa:
 			decir("calma")
 		_volver()
@@ -541,13 +550,38 @@ func _buscar(delta: float) -> bool:
 	t_estado = 0.0
 	if busquedas == 1 and randf() < 0.6:
 		decir("buscar")
-	# un punto transitable cerca del foco
-	var base := Mision.mundo_a_celda(foco)
-	for intento in 8:
-		var c := Vector3i(base.x + randi_range(-5, 5), base.y + randi_range(-4, 4), capa_guardia)
-		if juego.nav.transitable_para(perfil, c):
-			_ir_a(Mision.celda_a_mundo(c))
-			break
+	var s: Dictionary = juego.cuadrilla.siguiente(self, foco)
+	if not s.is_empty():
+		_revisa = s.escondite
+		_ir_a(s.p)
+		if _revisa != null:
+			_mostrar("Check in there!", 1.8)
+			for c: Comando in juego.comandos:
+				if c.escondido() and c.escondite == _revisa:
+					juego.hud.aviso("¡Van a revisar el escondite de %s! Que salga ya." % c.nombre, 3.5)
+	return false
+
+
+## Mete la mano en el escondite: si hay alguien, lo saca.
+func _abrir_escondite(delta: float) -> bool:
+	var e: Vector2i = _revisa
+	var centro := Vector3(e.x + 0.5, 0, e.y + 0.5)
+	_girar_hacia(centro, delta, 6.0)
+	if t_estado < 1.3:
+		return false
+	_revisa = null
+	t_estado = 0.0
+	if global_position.distance_to(centro) > 2.0:
+		return false
+	juego.sonido.efecto("puerta_abre", centro, -8.0, 0.2)
+	var quien: Variant = juego.escondites.get(e)
+	if quien is Comando:
+		(quien as Comando).salir_del_escondite()
+		_mostrar("Got you!", 2.0)
+		juego.avistado(quien)
+		entrar_en_alarma(quien, quien.global_position)
+	elif quien is Guardia and (quien as Guardia).neutralizado():
+		(quien as Guardia).reanimar()
 	return false
 
 
@@ -612,6 +646,7 @@ func oir(pos: Vector3, tipo: String) -> void:
 	if nuevo:
 		juego.registrar_oido(self, tipo)
 		_investigar(pos, estado != Estado.INVESTIGAR)
+		juego.cuadrilla.oyo(self, pos)
 	else:
 		t_estado = minf(t_estado, 0.7)
 
@@ -668,7 +703,7 @@ func _percibir(delta: float) -> void:
 	if mejor:
 		visto = mejor
 		foco = mejor.global_position
-		var ganancia: float = 0.8 * juego.dif("vision") * (1.6 if juego.alarma_activa else 1.0) * (0.5 if borracho > 0.0 else 1.0)
+		var ganancia: float = 0.8 * juego.dif("vision") * (1.6 if juego.alarma_activa else (1.3 if juego.cuadrilla.recelo > 0.0 else 1.0)) * (0.5 if borracho > 0.0 else 1.0)
 		alerta += delta * mejor_f * ganancia
 		if mejor.perfil == "aguatero" and oficial and juego.disfrazado_para_soldados(mejor) and alerta > 0.25 and _t_dialogo < -3.0:
 			decir("aguatero")
@@ -894,7 +929,7 @@ func factor_vision(c: Comando) -> float:
 	var cc := c.celda()
 	if cc.z == Mision.Capa.SUBSUELO or c.escondido():
 		return 0.0
-	if capa_guardia == Mision.Capa.SUPERFICIE and cc.z == Mision.Capa.AZOTEA:
+	if capa_guardia == Mision.Capa.SUPERFICIE and cc.z == Mision.Capa.AZOTEA and not c.colgado():
 		return 0.0
 	if juego.disfrazado(c, self) and c.accion != "apagar":
 		return 0.0
@@ -904,6 +939,8 @@ func factor_vision(c: Comando) -> float:
 	var limite := CERCA if c.agachado else ALCANCE
 	if c.tendido:
 		limite = CERCA * 0.55   # cuerpo a tierra solo lo descubren casi encima
+	if c.colgado() and capa_guardia == Mision.Capa.SUPERFICIE:
+		limite = CERCA          # nadie mira para arriba, salvo que lo tenga casi encima
 	# la luz manda: en la oscuridad ven menos lejos y dudan más
 	var luz: float = juego.luz_en(c.global_position)
 	limite *= Luces.alcance(luz) * juego.clima.tapa_vista()
@@ -1049,7 +1086,8 @@ func estado_guardado() -> Dictionary:
 	return {"id": id, "pos": [global_position.x, global_position.y, global_position.z], "estado": estado,
 			"mirada": mirada, "punto": punto, "alerta": alerta, "t_inc": t_inconsciente,
 			"escondido": [escondido_en.x, escondido_en.y], "foco": [foco.x, foco.y, foco.z],
-			"bolsillo": bolsillo.duplicate(), "revisado": revisado, "borracho": borracho}
+			"bolsillo": bolsillo.duplicate(), "revisado": revisado, "borracho": borracho,
+			"ausente": t_ausente, "extrañado": extrañado}
 
 
 func restaurar(e: Dictionary) -> void:
@@ -1079,3 +1117,5 @@ func restaurar(e: Dictionary) -> void:
 			estado = Estado.RUTINA
 	if escondido_en.x >= 0:
 		visible = false
+	t_ausente = e.get("ausente", 0.0)
+	extrañado = e.get("extrañado", false)

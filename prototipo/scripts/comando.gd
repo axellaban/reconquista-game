@@ -19,6 +19,11 @@ const GRACIA_HERIDA := 3.0
 const ALCANCE_PIEDRA := 11.0
 const ALCANCE_MANO := 1.25
 const TIEMPO_PLANTAR := 4.0
+const TIEMPO_CARGAR_CARRO := 2.6
+const TIEMPO_SOGA := 2.3           # revolea el gancho y tensa
+const ALTO_SOGA := 2.13            # de los pies a la soga, colgado (los mismos números de animaciones.py)
+const AVANCE_SOGA := 0.80
+const VEL_SOGA := 0.62
 const TIEMPO_ATAR := 2.2
 const TIEMPO_ALZAR := 1.1
 const ALZAR_TOMA := 0.5           # cuándo se lo echa al hombro
@@ -61,6 +66,11 @@ var _tic_ruido := 0.0
 var _vela: OmniLight3D
 ## Mientras está en una escalera: {base, tope, d, sube, hasta, fase, t, h, trampa, desde}. Nada lo interrumpe a mitad de camino.
 var _trepa := {}
+const ESPERA_APOYO := 9.0          # segundos quieto antes de recostarse
+const ESPALDA := 0.30               # del centro del cuerpo a la espalda, recostado
+var _t_quieto := 0.0
+var _apoyo := {}
+var trae_agua := false                # entró al cuartel con el carro: hasta que salga, es el aguatero que trae el agua
 var _tiro := Callable()               # lo que va a salir de la mano cuando complete el gesto
 var _t_paso := 0.0
 var _capa_antes := 0
@@ -243,7 +253,12 @@ func ordenar_plantar() -> String:
 		return ordenar_mecha(juego.polvora_cerca(global_position))
 	if juego.carga_lista:
 		return "La pólvora ya está colocada."
-	if c.z != Mision.Capa.SUBSUELO or not juego.mision.es_objetivo(c.x, c.y):
+	if juego.carro_con_polvora():
+		return "La pólvora ya va en el carro de Benito."
+	if c.z == Mision.Capa.AZOTEA:
+		if not juego.mision.claraboya.grow(1).has_point(Vector2i(c.x, c.y)):
+			return "Desde los techos, la pólvora se baja por la claraboya de la cuadra (está marcada)."
+	elif not juego.mision.es_objetivo(c.x, c.y):
 		return "La pólvora va justo debajo de la cuadra de los soldados (zona roja del subsuelo)."
 	cancelar_accion()
 	accion = "plantar"
@@ -597,10 +612,38 @@ func soltar_carro() -> String:
 		return ""
 	if not carro.apoyar():
 		return "Ahí no se puede dejar el carro."
+	if juego.mision.cuartel.has_point(carro.celda) and juego.nav.camino(perfil, celda(), juego.salida_del_cuartel()).is_empty():
+		carro.tomar(self)
+		return "Acá el carro te tapa la salida: dejalo donde haya más lugar."
+	if carro.polvora and juego.mision.en_cuadra(carro.celda) and not juego.carga_lista:
+		juego.plantar_carga(carro.position, "carro")
 	carro = null
 	detener()
 	juego.hud.refrescar_habilidades(self)
 	return ""
+
+
+## Bautista esconde el barril en el carro: por la puerta entra solo.
+func ordenar_cargar_carro(c: Carro) -> String:
+	if perfil != "pocero":
+		return "De la pólvora se ocupa Bautista."
+	if cargando:
+		return "Primero tiene que soltar el cuerpo (V)."
+	if c.pasajero() != null:
+		return "El carro va ocupado: que salga primero quien está adentro."
+	return _ir_a_cosa(c, c.celda, "polvora_carro")
+
+
+func _procesar_cargar_carro(delta: float) -> void:
+	animar("PickUp_Table", 0.9)
+	if progreso == 0.0:
+		juego.sonido.efecto("polvora", global_position, -3.0, 0.0)
+	progreso += delta
+	if progreso >= TIEMPO_CARGAR_CARRO:
+		var c := cosa as Carro
+		cancelar_accion()
+		c.cargar_polvora()
+		juego.hud.aviso("La pólvora va tapada en el carro. Ahora Benito: que lo tome (N), entre por el portón y lo suelte en la cuadra.", 6.0)
 
 
 # ------------------------------------------------------------------ pólvora y cañón de la calle
@@ -1064,6 +1107,10 @@ func _process(delta: float) -> void:
 		_vela.visible = cap == Mision.Capa.SUBSUELO
 		_vela.light_energy = (2.2 + sin(Time.get_ticks_msec() * 0.011) * 0.15) * (1.0 if Entorno.moderno() else 0.5)
 	_capa_antes = cap
+	if juego.mision.cuartel.has_point(Vector2i(floori(global_position.x), floori(global_position.z))) and cap == Mision.Capa.SUPERFICIE:
+		trae_agua = trae_agua or carro != null
+	else:
+		trae_agua = false
 	if heridas <= 0:
 		if not _trepa.is_empty():
 			global_position = _trepa.pie       # se suelta y cae al pie de la escalera
@@ -1071,6 +1118,8 @@ func _process(delta: float) -> void:
 			_trepa = {}
 		animar("Death01")
 		return
+	if accion != "" or not _trepa.is_empty():
+		_dejar_la_pared()
 	if not _trepa.is_empty():
 		_trepar(delta)
 		_llevar_cuerpo()
@@ -1115,6 +1164,8 @@ func _process(delta: float) -> void:
 			se_movio = _procesar_ir_cosa(delta)
 		"mecha":
 			_procesar_mecha(delta)
+		"polvora_carro":
+			_procesar_cargar_carro(delta)
 		"canon":
 			_procesar_canon(delta)
 		"tirar":
@@ -1159,6 +1210,18 @@ func capa() -> int:
 func mover(delta: float) -> bool:
 	if not _trepa.is_empty():
 		return _trepar(delta)
+	if not camino_actual.is_empty() and global_position.y > 1.0 and not juego.mision.sogas.is_empty():
+		var otra := Mision.mundo_a_celda(camino_actual[0])
+		var i: int = juego.mision.soga_entre(Mision.mundo_a_celda(global_position), otra)
+		if i >= 0:
+			if cargando or not juego.puede_colgarse(self, i):
+				if cargando:
+					juego.hud.aviso("Con un cuerpo a cuestas no se cruza la soga: soltalo (V).", 3.0)
+				detener()
+				return false
+			camino_actual.remove_at(0)
+			_empezar_a_cruzar(i, otra)
+			return true
 	if not camino_actual.is_empty() and absf(camino_actual[0].y - global_position.y) > 0.5:
 		var hasta := Mision.mundo_a_celda(camino_actual[0])
 		var s: Array = juego.mision.subida_entre(Mision.mundo_a_celda(global_position), hasta)
@@ -1191,7 +1254,86 @@ func _en_escalera(h: float) -> Vector3:
 	return _trepa.pie + _trepa.d * (CAIDA_ESC * h - PIE_ESC + _trepa.corrida) + Vector3(0, h, 0)
 
 
+## La soga de techo a techo: la primera vez Bautista tira el gancho; después se cruza colgado, mano sobre mano.
+func _empezar_a_cruzar(i: int, hasta: Vector3i) -> void:
+	var a := Vector3(floorf(global_position.x) + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA], floorf(global_position.z) + 0.5)
+	var b := Mision.celda_a_mundo(hasta)
+	var d := (b - a).normalized()
+	tendido = false
+	agachado = false
+	_trepa = {"soga": i, "pie": Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5), "tope": b, "d": d, "sube": true, "hasta": hasta, "a": a, "b": b,
+			"largo": a.distance_to(b), "h": 0.82, "t": 0.0, "fase": "colgarse" if juego.sogas[i].tendida else "tirar", "trampa": null, "desde": global_position, "solto": false}
+
+
+func colgado() -> bool:
+	return not _trepa.is_empty() and _trepa.has("soga") and _trepa.fase in ["colgarse", "cruzar", "subir"]
+
+
+## Los pies de quien cuelga, a `h` metros del punto de partida.
+func _en_soga(h: float) -> Vector3:
+	var p: Vector3 = _trepa.a + _trepa.d * h
+	p.y = juego.alto_de_soga(h / _trepa.largo, true) - ALTO_SOGA * escala_cuerpo()
+	return p
+
+
+func escala_cuerpo() -> float:
+	return modelo.scale.y if modelo else 1.0
+
+
+func _cruzar(delta: float) -> bool:
+	var e := _trepa
+	e.t += delta
+	var prisa := 1.3 if corriendo else 1.0
+	mirar_hacia(e.d, delta, 14.0)
+	match e.fase:
+		"tirar":
+			global_position = global_position.move_toward(e.a, delta * 1.5)
+			if e.t < TIEMPO_SOGA - 0.95:
+				animar("Fixing_Kneeling", 1.5)
+			elif not e.solto:
+				e.solto = true
+				reproducir("Tirar", 0.15)
+				_anim_actual = "Tirar"
+				juego.sonido.efecto("soga", global_position, 0.0, 0.05)
+			if e.t >= TIEMPO_SOGA:
+				juego.tender_soga(e.soga)
+				e.desde = global_position
+				_fase_trepa("colgarse")
+		"colgarse", "subir":
+			var k := clampf(e.t / 0.85 * prisa, 0.0, 1.0)
+			var baja: bool = e.fase == "colgarse"
+			var borde := _en_soga(e.h)
+			var firme: Vector3 = e.desde if baja else e.b
+			var q := k if baja else 1.0 - k
+			var p := firme.lerp(borde, smoothstep(0.0, 0.7, q))
+			p.y = lerpf(firme.y, borde.y, smoothstep(0.35, 1.0, q))
+			global_position = p
+			animar("Crouch_Fwd_Loop" if q < 0.45 else "Soga_Loop", 0.9)
+			if k >= 1.0:
+				if not baja:
+					_terminar_de_trepar(e.b)
+					return true
+				_fase_trepa("cruzar")
+		"cruzar":
+			var antes: float = e.h
+			e.h = minf(e.h + VEL_SOGA * prisa * (0.8 if heridas == 1 and heridas_max > 1 else 1.0) * delta, e.largo - 0.82)
+			global_position = _en_soga(e.h)
+			if anim and anim.has_animation("Soga"):
+				if _anim_actual != "Soga":
+					anim.play("Soga", 0.16)
+					_anim_actual = "Soga"
+				anim.speed_scale = (e.h - antes) / maxf(delta, 0.0001) / AVANCE_SOGA * anim.get_animation("Soga").length
+			if int(antes / 0.4) != int(e.h / 0.4):
+				juego.sonido.efecto("soga", global_position + Vector3(0, 2, 0), -16.0, 0.2)
+			if e.h >= e.largo - 0.83:
+				_fase_trepa("subir")
+	return true
+
+
 func _trepar(delta: float) -> bool:
+	if _trepa.has("soga"):
+		_ver_aro(false)
+		return _cruzar(delta)
 	var e := _trepa
 	_ver_aro(false)          # colgado de la escalera, el aro del piso no va
 	e.t += delta
@@ -1284,7 +1426,50 @@ func animacion_de_movimiento(se_movio: bool) -> void:
 	if carro:
 		animar("Carro_Loop" if se_movio else "Carro_Quieto_Loop", ritmo("Walk") if se_movio else 1.0)
 		return
+	if se_movio or accion != "" or agachado or tendido or juego.alarma_activa or capa() != Mision.Capa.SUPERFICIE:
+		_t_quieto = 0.0
+	else:
+		_t_quieto += get_process_delta_time()
+	if _t_quieto > ESPERA_APOYO and _apoyo.is_empty():
+		_apoyo = _pared_cerca()
+		if _apoyo.is_empty():
+			_t_quieto = -20.0
+	elif _t_quieto <= 0.0:
+		_dejar_la_pared()
+	if not _apoyo.is_empty():
+		# de espaldas a la pared, un pie contra el muro y los brazos cruzados
+		var k := clampf(get_process_delta_time() * 3.5, 0.0, 1.0)
+		modelo.position = modelo.position.lerp(_apoyo.corre, k)
+		modelo.rotation.y = lerp_angle(modelo.rotation.y, _apoyo.giro, k)
+		animar("Apoyado_Loop")
+		return
 	super.animacion_de_movimiento(se_movio)
+
+
+func _dejar_la_pared() -> void:
+	if not _apoyo.is_empty():
+		_apoyo = {}
+		create_tween().tween_property(modelo, "position", Vector3.ZERO, 0.22)
+
+
+## Un muro liso a espaldas de quien espera: {giro, corre} o vacío.
+func _pared_cerca() -> Dictionary:
+	var p := Vector2(global_position.x, global_position.z)
+	var cc := celda()
+	var mejor := {}
+	var cerca := 1.05
+	for d: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+		var m := Vector2i(cc.x, cc.y) + d
+		if juego.mision.sup(m.x, m.y) != "#":
+			continue
+		for r: Rect2 in juego.mision.partes_de_muro(m.x, m.y):
+			var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+			var hacia := q - p
+			if absf(hacia.x * d.y) + absf(hacia.y * d.x) > 0.05 or hacia.length() > cerca:
+				continue
+			cerca = hacia.length()
+			mejor = {"giro": atan2(-float(d.x), -float(d.y)), "corre": Vector3(d.x, 0, d.y) * (cerca - ESPALDA)}
+	return mejor
 
 
 func _pasos(delta: float, se_movio: bool) -> void:
@@ -1392,11 +1577,14 @@ func _procesar_plantar(delta: float) -> void:
 	if _tic_ruido <= 0.0:
 		_tic_ruido = 0.45
 		var p := global_position
-		juego.emitir_ruido(Vector3(p.x, 0.0, p.z), RUIDO_PLANTAR, "plantar", true)
+		if capa() == Mision.Capa.AZOTEA:
+			juego.emitir_ruido(p, RUIDO_PLANTAR * 0.5, "plantar", false)
+		else:
+			juego.emitir_ruido(Vector3(p.x, 0.0, p.z), RUIDO_PLANTAR, "plantar", true)
 	if progreso >= TIEMPO_PLANTAR:
 		accion = ""
 		progreso = 0.0
-		juego.plantar_carga(global_position)
+		juego.plantar_carga(global_position, "techo" if capa() == Mision.Capa.AZOTEA else "mina")
 
 
 func progreso_accion() -> float:
@@ -1404,6 +1592,8 @@ func progreso_accion() -> float:
 		return progreso / juego.mision.tiempo_cavar(celda_cavando.x, celda_cavando.y)
 	if accion == "plantar":
 		return progreso / TIEMPO_PLANTAR
+	if accion == "polvora_carro":
+		return progreso / TIEMPO_CARGAR_CARRO
 	if accion == "atar":
 		return progreso / TIEMPO_ATAR
 	if accion == "mecha":
@@ -1423,7 +1613,9 @@ func texto_estado() -> String:
 		"cavar":
 			hace = "cavando"
 		"plantar":
-			hace = "colocando pólvora"
+			hace = "bajando la pólvora por la claraboya" if capa() == Mision.Capa.AZOTEA else "colocando pólvora"
+		"polvora_carro":
+			hace = "escondiendo la pólvora en el carro"
 		"agua":
 			hace = "convidando agua"
 		"atar":
@@ -1441,7 +1633,7 @@ func texto_estado() -> String:
 		"acechar":
 			hace = "al acecho"
 		"ir_cosa":
-			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón", "levantar": "va a buscar lo que dejó"}.get(_que_hara, "")
+			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón", "levantar": "va a buscar lo que dejó", "polvora_carro": "va al carro con la pólvora"}.get(_que_hara, "")
 		"mecha":
 			hace = "prendiendo la mecha"
 		"canon":
@@ -1452,6 +1644,8 @@ func texto_estado() -> String:
 		return "al acecho, escondido" if accion == "acechar" else "escondido"
 	if carro:
 		hace = "tira del carro"
+	if colgado():
+		return "colgado de la soga"
 	if trepando():
 		return "sube por la escalera" if _trepa.sube else "baja por la escalera"
 	var partes: Array[String] = []

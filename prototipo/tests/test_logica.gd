@@ -38,7 +38,8 @@ func _initialize() -> void:
 	comprobar(subio, "el camino de Benito pasa por una escalera")
 	var b_techo := nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(20, 17, 1))
 	comprobar(not b_techo.is_empty() and b_techo[-1].y > 3.0, "Bautista también sube por la escalera")
-	comprobar(not nav.transitable_para("pocero", Vector3i(20, 8, 1)) and not nav.transitable_para("aguatero", Vector3i(20, 8, 1)), "al techo del cuartel, ninguno")
+	comprobar(nav.camino("aguatero", Vector3i(13, 18, 0), Vector3i(20, 8, 1)).is_empty(), "al techo del cuartel Benito no llega sin la soga")
+	comprobar(not nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(20, 8, 1)).is_empty(), "Bautista sí: la lleva encima")
 	var al_sotano := nav.camino("pocero", Vector3i(11, 17, 0), Vector3i(11, 18, -1))
 	comprobar(not al_sotano.is_empty() and al_sotano[-1].y < -2.0, "Bautista baja al sótano por la trampilla")
 	for g in m.guardias:

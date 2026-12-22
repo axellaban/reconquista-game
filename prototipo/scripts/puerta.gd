@@ -123,6 +123,8 @@ func _process(delta: float) -> void:
 			if _meta == 0.0:
 				_meta = ABIERTA if to_local(u.global_position).z > 0.0 else -ABIERTA
 				juego.sonido.efecto("puerta_abre", global_position + Vector3(0, 1.2, 0), -10.0, 0.10)
+				juego.cuadrilla.puerta(self, u)
+				u.empujar_puerta()
 			break
 	if quien:
 		_t_sin = 0.0

@@ -11,6 +11,9 @@ const PATA := 0.13             # inclinación cuando descansa sobre las varas
 var juego: Node
 var celda := Vector2i.ZERO
 var lleva: Comando = null
+var _rastro: Array[Vector3] = []
+var polvora := false          # el barril de Bautista viaja tapado con una lona
+var piso := "."               # lo que había en la celda antes de apoyarlo
 var _modelo: Node3D
 var _ruedas: Array[Node3D] = []
 var _audio: AudioStreamPlayer3D
@@ -54,9 +57,22 @@ func pasajero() -> Node:
 func tomar(c: Comando) -> void:
 	lleva = c
 	_ocupar(false)
-	juego.cambiar_celda_calle(celda, ".")
+	juego.cambiar_celda_calle(celda, piso)
 	if _audio.stream:
 		_audio.play()
+
+
+## Bautista deja el barril adentro: ya no entra nadie más.
+func cargar_polvora() -> void:
+	polvora = true
+	var barril := (load("res://assets/piezas/barril.glb") as PackedScene).instantiate() as Node3D
+	for n in barril.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(i, Estilo.material_foto(mi.mesh.surface_get_material(i)))
+	barril.scale = Vector3.ONE * 0.5
+	barril.position = Vector3(0.0, 0.62, -0.62)
+	_modelo.add_child(barril)
 
 
 ## Lo apoya donde está. Devuelve false si ahí estorba (una puerta, otro carro, alguien parado).
@@ -65,8 +81,10 @@ func apoyar() -> bool:
 	if c == null:
 		return false
 	_mudar(c)
+	piso = juego.mision.sup(celda.x, celda.y)
 	juego.cambiar_celda_calle(celda, "c")
 	lleva = null
+	_rastro.clear()
 	position = Mision.celda_a_mundo(Vector3i(c.x, c.y, Mision.Capa.SUPERFICIE))
 	_ocupar(true)
 	return true
@@ -76,7 +94,8 @@ func _lugar() -> Variant:
 	var aqui := Vector2i(floori(position.x), floori(position.z))
 	for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var c: Vector2i = aqui + d
-		if juego.mision.sup(c.x, c.y) != "." or (c != celda and juego.escondites.has(c)):
+		var es: String = juego.mision.sup(c.x, c.y)
+		if not (es == "." or (es in "_P" and juego.mision.cuartel.has_point(c))) or (c != celda and juego.escondites.has(c)):
 			continue
 		var libre := true
 		for u in juego.comandos:
@@ -135,10 +154,24 @@ func _seguir(delta: float) -> void:
 	var d := tiro - position
 	if d.length() < 0.05:
 		d = global_basis.z
-	var meta := tiro - d.normalized() * LARGO
-	var nueva := position.move_toward(meta, delta * 3.2)
-	if juego.nav.libre("carro", Mision.Capa.SUPERFICIE, Vector2(nueva.x, nueva.z)) or d.length() > LARGO + 0.35:
-		position = nueva
+	# va por donde pasó quien tira: así dobla en el portón sin cortar camino por la pared
+	if _rastro.is_empty() or _rastro[-1].distance_to(tiro) > 0.08:
+		_rastro.append(tiro)
+	while _rastro.size() > 1 and _rastro[1].distance_to(tiro) >= LARGO:
+		_rastro.remove_at(0)
+	if d.length() > LARGO:
+		var meta := tiro - d.normalized() * LARGO
+		if _rastro[0].distance_to(tiro) >= LARGO and _rastro.size() > 1:
+			var u := _rastro[0]
+			var v := _rastro[1]
+			for i in 6:             # el punto del tramo que queda justo a un largo de varas
+				var m := (u + v) * 0.5
+				if m.distance_to(tiro) >= LARGO:
+					u = m
+				else:
+					v = m
+			meta = u
+		position = position.move_toward(meta, delta * 3.2)
 	rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), clampf(delta * 9.0, 0.0, 1.0))
 	var c := Vector2i(floori(position.x), floori(position.z))
 	if juego.mision.dentro(c.x, c.y):
@@ -146,13 +179,16 @@ func _seguir(delta: float) -> void:
 
 
 func estado_guardado() -> Dictionary:
-	return {"celda": [celda.x, celda.y], "rot": rotation.y, "pos": [position.x, position.z], "lleva": lleva.id if lleva else ""}
+	return {"celda": [celda.x, celda.y], "rot": rotation.y, "pos": [position.x, position.z], "lleva": lleva.id if lleva else "", "polvora": polvora}
 
 
 func restaurar(e: Dictionary) -> void:
 	var c := Vector2i(int(e.celda[0]), int(e.celda[1]))
-	juego.cambiar_celda_calle(celda, ".")
+	juego.cambiar_celda_calle(celda, piso)
 	_mudar(c)
+	piso = juego.mision.sup(c.x, c.y)
+	if e.get("polvora", false):
+		cargar_polvora()
 	juego.cambiar_celda_calle(celda, "c")
 	position = Vector3(e.pos[0], 0.0, e.pos[1])
 	rotation.y = e.rot

@@ -13,6 +13,7 @@ const ACELERACION := 6.5         # m/s²: arrancar no es instantáneo
 const FRENADO := 7.5             # m/s²: frena antes de llegar
 var _desviado := false
 var _t_ocupado := 0.0
+var _abre_hasta := 0             # estira la mano y empuja la puerta mientras camina
 var _t_esquiva := 0.0            # cuánto hace que se estorba con alguien
 const SEPARACION := 0.5          # de centro a centro, dos personas que se cruzan
 const RADIO_CUERPO := 0.22       # para no rozar paredes al cortar camino
@@ -20,7 +21,7 @@ const RADIO_CUERPO := 0.22       # para no rozar paredes al cortar camino
 ## el ritmo de la animación sigue a la velocidad real para que los pies no patinen.
 const REF_ANIM := {"Walk": 0.98, "Jog_Fwd": 3.2, "Crouch_Fwd": 0.58, "Marcha": 0.98, "Trote": 3.2, "Arrastrar": 0.49}
 const DESFASADAS := ["Firme", "Listo", "Charla", "Atado"]
-const UNA_VEZ := ["Death01", "Hit_Chest", "Caida", "Disparo", "Recargar", "Palazo", "Alzar", "Silbar", "Alcanzar", "Ofrecer"]
+const UNA_VEZ := ["Death01", "Hit_Chest", "Caida", "Disparo", "Recargar", "Palazo", "Alzar", "Silbar", "Alcanzar", "Ofrecer", "Abrir"]
 
 var juego: Node
 var modelo: Node3D
@@ -94,6 +95,10 @@ func reproducir(nombre: String, mezcla := 0.1, velocidad := 1.0) -> void:
 	anim.speed_scale = escala_anim
 	anim.play(nombre, mezcla, velocidad)
 	_anim_actual = nombre
+
+
+func empujar_puerta() -> void:
+	_abre_hasta = Time.get_ticks_msec() + 800
 
 
 func ir_por(puntos: PackedVector3Array) -> void:
@@ -303,6 +308,8 @@ func animacion_de_movimiento(se_movio: bool) -> void:
 			animar("Crouch_Fwd_Loop", ritmo("Crouch_Fwd"))
 		elif corriendo:
 			animar("Jog_Fwd_Loop", ritmo("Jog_Fwd"))
+		elif Time.get_ticks_msec() < _abre_hasta and anim and anim.has_animation("Abrir"):
+			animar("Abrir", ritmo("Walk"))
 		else:
 			animar("Walk_Loop", ritmo("Walk"))
 	elif tendido:

@@ -1100,6 +1100,109 @@ def agarrar_piso(e, t):
     return p
 
 
+# ---------------------------------------------------------------- manos que tocan el mundo
+ALTO_SOGA = 2.13         # de los pies a la soga, colgado (comando.gd lo repite)
+AVANCE_SOGA = 0.80       # lo que se adelanta en un ciclo
+
+
+def soga(e, t, escala=1.0):
+    """Colgado de la soga, mano sobre mano. El juego manda la fase con lo avanzado: la mano que agarra no resbala."""
+    alto, av = ALTO_SOGA, AVANCE_SOGA / escala
+    p = Pose(e)
+    vai = onda(t)
+    p.cadera((0.035 * vai, 0.03, 0.03 + 0.02 * onda(t, 2)), x=4, y=5 * vai, z=9 * vai)
+    p.torso(x=-4, y=-4 * vai, z=-10 * vai)
+    for l, s, f in (("L", 1, 0.0), ("R", -1, 0.5)):
+        q = (t + f) % 1.0
+        if q < 0.6:
+            y, sube = -0.24 * av / 0.8 + av * q, 0.0
+        else:
+            k = (q - 0.6) / 0.4
+            y = 0.24 * av / 0.8 - 0.48 * av / 0.8 * suave(k)
+            sube = math.sin(math.pi * k)
+        p.agarrar(l, (s * 0.035, y - 0.02, alto - 0.10 * sube), (0, 1, 0), (-s * 0.35, 0, -1), codo=(s * 1.0, -0.25, -0.35), cierre=1.0 - 0.6 * sube)
+    c = p.m("DEF-hips").translation
+    for l, s, f in (("L", 1, 0.55), ("R", -1, 0.05)):
+        w = onda(t, 1, f)
+        p.pie(l, (s * 0.10 + 0.05 * vai, c.y + 0.16 + 0.17 * w, c.z - 0.76 + 0.05 * max(w, 0)), 8, 34 + 10 * w, rodilla=(s * 0.35, -1, 0.1))
+    p.mirar((0.12 * vai, -1, 0.12), 0.85)
+    return p
+
+
+def soga_benito(e, t):
+    return soga(e, t, 0.86)
+
+
+def abrir(e, t):
+    """Estira la mano, apoya la palma en la hoja y empuja con el hombro."""
+    p = Pose(e, "Walk_Loop", t)
+    k = clave(t, (0.0, 0.0), (0.30, 1.0), (0.66, 1.0), (1.0, 0.0))
+    emp = clave(t, (0.25, 0.0), (0.62, 1.0), (1.0, 0.4))
+    p.enderezar(0.5)
+    p.torso(x=7 * k, z=16 * k)
+    q = p.m("DEF-hand.R").translation.copy()
+    p.mano("R", q.lerp(v(-0.13, -0.40 - 0.14 * emp, 1.24), k), v(-0.1, -1, 0.1).lerp(v(0.55, 0, 1), k), v(1, 0, 0).lerp(v(0.1, -1, 0), k), codo=(-1, 0.3, -0.7))
+    p.cerrar("R", 0.30 - 0.22 * k)
+    p.mirar((0, -1, -0.03), 0.8)
+    return p
+
+
+def apoyado(e, t):
+    """La espalda contra la pared, una suela en el muro y los brazos cruzados; de reojo, la calle."""
+    p = Pose(e)
+    p.cadera((0.0, 0.10, -0.05 + 0.003 * onda(t, 2)), x=-7)
+    p.torso(x=5 + 1.0 * onda(t, 2), y=2)
+    p.pie("L", (0.10, -0.16, 0.104), 14)
+    p.pie("R", (-0.10, 0.12, 0.42), 6, 26, rodilla=(-0.22, -1, 0.35))
+    p.mano("L", p.pecho((0.015, -0.165, 1.175)), (0.0, -0.2, 1), (0.15, 1, 0), codo=(1, -0.15, -0.75))
+    p.mano("R", p.pecho((-0.015, -0.205, 1.135)), (0.0, -0.2, 1), (-0.15, 1, 0), codo=(-1, -0.15, -0.75))
+    p.cerrar("L", 0.6)
+    p.cerrar("R", 0.6)
+    p.cabeza(z=clave(t, (0, 0), (0.14, 0), (0.26, 42), (0.44, 42), (0.58, -40), (0.80, -40), (0.94, 0), (1, 0)), x=4)
+    return p
+
+
+# ---------------------------------------------------------------- en el bote
+BANCO = 0.36             # alto del asiento
+
+
+def _sentado(p, x=0.0, adelante=0.0):
+    c = p.m("DEF-hips").translation
+    p.cadera((0, adelante, BANCO + 0.10 - c.z), x=x)
+    for l, s in (("L", 1), ("R", -1)):
+        p.pie(l, (s * 0.15, -0.58, 0.115), 8, -14, rodilla=(s * 0.35, -0.5, 1))
+    return p
+
+
+def remar(e, t, quieto=False):
+    """Sentado de espaldas a la proa: estira los brazos, clava las palas y tira con la espalda."""
+    p = Pose(e)
+    k = 0.35 if quieto else clave(t, (0.0, 0.0), (0.45, 1.0), (0.55, 1.0), (1.0, 0.0))
+    sale = 0.0 if quieto else (0.0 if t < 0.5 else math.sin((t - 0.5) * 2 * math.pi))
+    _sentado(p, x=18 - 32 * k)
+    p.torso(x=16 - 20 * k + (1.0 * onda(t, 1) if quieto else 0))
+    for l, s in (("L", 1), ("R", -1)):
+        p.agarrar(l, (s * 0.21, -0.68 + 0.42 * k, 0.80 - 0.07 * sale), (-s, 0, 0), (0, 0.15, -1), codo=(s * 0.7, 0.8, -0.6))
+    p.mirar((0.35 * onda(t) if quieto else 0.0, -1, 0.05), 0.85)
+    return p
+
+
+def remar_quieto(e, t):
+    return remar(e, t, True)
+
+
+def popa(e, t):
+    """Sentado a popa, una mano en la caña del timón."""
+    p = Pose(e)
+    _sentado(p, x=3)
+    p.torso(x=5 + 1.2 * onda(t, 2), y=1.5 * onda(t))
+    p.agarrar("R", (-0.30, 0.02, 0.62 / 0.86), (0, -1, 0), (0, 0, -1), codo=(-1, 0.7, 0.0))
+    p.mano("L", (0.17, -0.34, 0.60), (-0.2, -1, 0.1), (0, 0, -1), codo=(1, 0.4, -0.2))
+    p.cerrar("L", 0.25)
+    p.cabeza(z=clave(t, (0, 0), (0.15, 0), (0.3, 30), (0.45, 30), (0.6, -30), (0.8, -30), (1, 0)))
+    return p
+
+
 SOLDADO = {
     "Firme_Loop": (firme, 6.0), "Charla_Loop": (charla, 3.4), "Beber_Loop": (beber, 4.0), "Marcha_Loop": (marcha, "Walk_Loop"),
     "Trote_Loop": (trote, "Jog_Fwd_Loop"), "Listo_Loop": (listo, 4.6), "Apuntar_Loop": (apuntar, 2.0), "Disparo": (disparo, 0.75),
@@ -1113,12 +1216,13 @@ OFICIAL = {
 COMUNES = {
     "Atar_Loop": (atar, 1.3), "Revisar_Loop": (revisar, 2.0), "Arrastrar_Loop": (arrastrar, 1.1), "Arrastrar_Quieto_Loop": (arrastrar_quieto, 3.0),
     "Silbar": (silbar, 1.1), "Alcanzar": (alcanzar, 1.4), "Tirar": (tirar, 0.75), "Agarrar": (agarrar_piso, 1.15),
+    "Abrir": (abrir, 0.9), "Apoyado_Loop": (apoyado, 7.0), "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0), "Popa_Loop": (popa, 5.0),
 }
 POCERO = {**COMUNES, "Palear_Loop": (palear, 0.9), "Palazo": (palazo, GOLPE_DUR), "Cargar_Loop": (cargar, "Walk_Loop"),
           "Cargar_Quieto_Loop": (cargar_quieto, 3.0), "Alzar": (alzar, 1.1),
-          "Trepar_Loop": (trepar, 1.0), "Trepar_Carga_Loop": (trepar_carga, 1.0)}
+          "Soga_Loop": (soga, 1.0), "Trepar_Loop": (trepar, 1.0), "Trepar_Carga_Loop": (trepar_carga, 1.0)}
 AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0),
-            "Trepar_Loop": (trepar_benito, 1.0)}
+            "Soga_Loop": (soga_benito, 1.0), "Trepar_Loop": (trepar_benito, 1.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
 DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
 DE = {"dragon": DRAGON, "soldado": SOLDADO, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}

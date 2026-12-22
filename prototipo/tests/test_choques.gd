@@ -73,7 +73,7 @@ func _caminos(nav: Navegacion, m: Mision) -> void:
 				cortados.append(c)
 			var q := Mision.celda_a_mundo(de)
 			for s in r:
-				if absf(s.y - q.y) < 0.05 and s.y > -0.5:
+				if absf(s.y - q.y) < 0.05 and s.y > -0.5 and not nav._por_soga(q, s):      # colgado de la soga va por el aire
 					var n := maxi(1, ceili(q.distance_to(s) / 0.08))
 					for k in range(1, n):
 						var x := q.lerp(s, float(k) / n)

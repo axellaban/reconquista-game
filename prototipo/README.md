@@ -19,6 +19,13 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   la Ranchería, búsqueda por las calles y mosquetes que apuntan (línea roja) y disparan.
   Cada comando aguanta heridas (corazones) con unos segundos de gracia entre una y otra: la
   misión solo se pierde si descubren la mina o si los atrapan.
+- **Guía jugable**: los primeros minutos enseñan haciendo (mirar, disfrazarse, distraer, esconderse, cavar,
+  frenar a tiempo), con la marca en el lugar del mundo. Se puede saltar y se vuelve a ver desde el menú.
+- **Tres maneras de ganar**: por abajo (el túnel), por arriba (Bautista tira una soga de techo a techo y baja la
+  pólvora por la claraboya) o por la puerta (la pólvora viaja en el carro del aguatero). Cada una tiene su final y
+  deja una consecuencia para la misión siguiente.
+- **Soldados que se coordinan**: se reparten la búsqueda y cierran por los costados, revisan los escondites, piden
+  compañía si oyen dos veces lo mismo, notan un puesto vacío y una puerta que se mueve sola.
 - **La seña**: Shift + cualquier orden la deja preparada (marca azul en el mundo); T da la seña
   y todos actúan a la vez. Selección por caja y con Ctrl, camino y destino dibujados.
 - **Información**: pasar el ratón sobre un soldado muestra su ronda y su estado (y qué
@@ -74,7 +81,8 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - **Azoteas vivas**: medianeras, ropa tendida, tinajas, malvones, claraboyas, un palomar.
 - **Seis desafíos** opcionales por misión, para volver a jugarla de otra manera.
 - **Interfaz actual**: paneles de vidrio oscuro, retratos en 3D, íconos y cursores propios, plano de la misión (M).
-- **Calidad gráfica** alta, media o baja; en automático baja sola si la máquina no llega.
+- **Calidad gráfica** alta, media o baja. La nitidez del 3D se acomoda sola para mantener la fluidez sin apagar
+  efectos, y el menú tiene un medidor de rendimiento.
 - **Movimiento realista**: aceleración y frenado, caminos suavizados, tres posturas (de pie,
   agachado, cuerpo a tierra: casi invisible pero lentísimo) y animación al ritmo de la velocidad.
 
@@ -124,6 +132,8 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_camara.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_choques.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_rutas.gd      # techo, carro y guía
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_cuadrilla.gd  # soldados coordinados
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd

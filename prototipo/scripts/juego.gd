@@ -3,8 +3,6 @@ extends Node3D
 ## (título, intro, briefing, juego, final), recibe las órdenes del jugador y decide
 ## victoria o derrota.
 
-const RUTA_MISION := "res://misiones/las_minas.txt"
-const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
 const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
 const LUZ_FAROL := 4.6
 const DUR_CAMPANAS := 8.0
@@ -27,8 +25,15 @@ const DIFICULTADES := [
 ]
 
 static var dificultad := 1
+static var cual := "las_minas"          # la misión que se juega
 static var _pendiente := {}            # partida a restaurar después de recargar la escena
 
+var guion: Guion
+var rendimiento: Rendimiento
+var cuadrilla: Cuadrilla
+var guia: Guia
+var via := ""                         # por dónde entró la pólvora: mina, techo o carro
+var sogas: Array = []                 # [{a, b, tendida, malla}]
 var mision: Mision
 var nav: Navegacion
 var comandos: Array[Comando] = []
@@ -111,12 +116,15 @@ var _caminos_patrulla := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	mision = Mision.cargar(RUTA_MISION)
+	mision = Mision.cargar("res://misiones/%s.txt" % cual)
+	guion = Guion.de(cual)
+	guion.juego = self
+	cuadrilla = Cuadrilla.new(self)
 	nav = Navegacion.new(mision)
 	sonido = Sonido.new()
 	add_child(sonido)
 	_entorno()
-	var nivel: Node3D = (load(RUTA_NIVEL) as PackedScene).instantiate()
+	var nivel: Node3D = (load(ruta_nivel()) as PackedScene).instantiate()
 	Estilo.aplicar(nivel, true)
 	add_child(nivel)
 	_piezas_del_nivel()
@@ -142,6 +150,7 @@ func _ready() -> void:
 	_crear_unidades()
 	for e in mision.escondites():
 		escondites[e] = null
+	_preparar_sogas()
 	_cosas_de_la_calle()
 	_vecindario()
 	luces = Luces.new()
@@ -149,10 +158,18 @@ func _ready() -> void:
 	luces.preparar(self)
 	_preparar_marcas()
 	_posproceso()
+	rendimiento = Rendimiento.new()
+	add_child(rendimiento)
+	calidad = Ajustes.leer("video", "calidad", calidad)
+	calidad_auto = Ajustes.leer("video", "auto", calidad_auto)
+	rendimiento.preparar(self)
 	poner_calidad(calidad)
 	hud = Hud.new()
 	add_child(hud)
 	hud.construir(self)
+	guia = Guia.new()
+	add_child(guia)
+	guia.preparar(self)
 	hud.seleccionar.connect(func(id): _elegir(_comando(id)))
 	hud.habilidad.connect(usar_habilidad)
 	hud.alternar_vista.connect(_siguiente_nivel)
@@ -177,9 +194,13 @@ func _ready() -> void:
 		_modo_titulo()
 
 
+static func ruta_nivel() -> String:
+	return "res://assets/niveles/%s.glb" % cual
+
+
 ## Piezas escaneadas (barriles, muebles, cañón, macetas): una MultiMesh por pieza y por sector.
 func _piezas_del_nivel() -> void:
-	var datos: Array = JSON.parse_string(FileAccess.get_file_as_string(RUTA_NIVEL.get_basename() + "_piezas.json"))
+	var datos: Array = JSON.parse_string(FileAccess.get_file_as_string(ruta_nivel().get_basename() + "_piezas.json"))
 	var grupos := {}
 	for d: Dictionary in datos:
 		var p: Array = d.p
@@ -504,6 +525,22 @@ func carro_cerca(p: Vector3) -> Carro:
 	return _mas_cerca(carros, p, 14.0) as Carro
 
 
+## El carro parado al que Bautista le puede meter el barril.
+func _carro_para_polvora(p: Vector3) -> Carro:
+	if carga_lista:
+		return null
+	return _mas_cerca(carros.filter(func(x): return x.lleva == null and not x.polvora and not mision.cuartel.has_point(x.celda)), p, 9.0) as Carro
+
+
+## La calle, frente al portón por donde se entró.
+func salida_del_cuartel() -> Vector3i:
+	return Vector3i(mision.portones()[0].x, mision.cuartel.end.y + 1, Mision.Capa.SUPERFICIE)
+
+
+func carro_con_polvora() -> bool:
+	return carros.any(func(x): return x.polvora)
+
+
 func polvora_cerca(p: Vector3) -> Polvora:
 	return _mas_cerca(polvorines.filter(func(x): return not x.encendida and not x.gastada), p, 12.0) as Polvora
 
@@ -521,7 +558,7 @@ func cambiar_celda_calle(c: Vector2i, letra: String) -> void:
 func tomo_el_carro(c: Carro) -> void:
 	sonido.efecto("trampilla", c.position, -10.0, 0.2)
 	if c.pasajero() != null:
-		_consejo("carro_lleno", "Va cargado. Con el carro y caminando tranquilo, ni el oficial desconfía de Benito.", 5.0)
+		_consejo("carro_lleno_" + ("polvora" if c.polvora else "gente"), "La pólvora va adentro. Entrá por el portón caminando: para el centinela, sos el que trae el agua." if c.polvora else "Va cargado. Con el carro y caminando tranquilo, ni el oficial desconfía de Benito.", 5.0)
 	else:
 		_consejo("carro_vacio", "Con el carro ni el oficial desconfía de Benito. Soltalo (N) y escondé adentro a Bautista o a un soldado: viajan sin que los vean.", 6.5)
 
@@ -818,13 +855,7 @@ func _jugar() -> void:
 	hud.ocultar_titulo()
 	_saltar = false
 	hud.modo_cine(true, true)
-	var planos := [
-		["intro_1", Vector3(16, 0, 5), 24.0, 30.0, false, -30.0],
-		["intro_2", Vector3(9, 0, 13), 10.0, 82.0, false, -20.0],
-		["intro_3", Vector3(12.5, 0, 17.5), 13.0, 125.0, false, -46.0],
-		["intro_4", Vector3(12, 0, 15), 13.0, 140.0, true, -46.0],
-		["intro_5", Vector3(16, 0, 12), 27.0, 45.0, false, -34.0],
-	]
+	var planos := guion.planos_intro()
 	for p in planos:
 		if _saltar:
 			break
@@ -857,9 +888,10 @@ func _esperar_fijo(seg: float) -> void:
 
 func _briefing() -> void:
 	fase = "briefing"
-	camara.plano(Vector3(13, 0, 16), 22.0, 45.0, 0.0)
-	camara.tam = 22.0
-	camara.giro = 45.0
+	var p := guion.plano_briefing()
+	camara.plano(p[0], p[1], p[2], 0.0)
+	camara.tam = p[1]
+	camara.giro = p[2]
 	camara.bloqueada = false
 	get_tree().paused = true
 	hud.mostrar_briefing()
@@ -877,10 +909,10 @@ func _empezar() -> void:
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
 		sonido.voz("b_inicio", "bautista")
 		sonido.voz("n_inicio", "benito")
-	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
-		get_tree().create_timer(8.0).timeout.connect(func(): _consejo("mapa", ("Con el trackpad: dos dedos mueven el mapa, el pellizco acerca, y con Ctrl apretado mover el puntero gira la vista."
-				if Gestos.es_mac() else "Para moverte por el mapa: llevá el mouse al borde, arrastrá con el botón derecho o hacé clic en el mapita. La rueda acerca."), 8.0))
-	_consejo("inicio", "Bautista baja por la trampilla al sótano y cava hacia la Ranchería: elegilo (1) y apretá F.", 7.0)
+	guion.al_empezar()
+	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1" and not _consejos.has("inicio"):
+		guia.empezar()
+	_consejos["inicio"] = true
 
 
 func reiniciar() -> void:
@@ -1102,6 +1134,8 @@ func disfrazado_para_soldados(c: Comando) -> bool:
 	if c.quemado and alarma_activa:
 		return false
 	var cc := c.celda()
+	if cc.z == Mision.Capa.SUPERFICIE and (c.trae_agua or c.carro) and mision.cuartel.has_point(Vector2i(cc.x, cc.y)):
+		return true               # entró con el carro: es el que trae el agua
 	return cc.z == Mision.Capa.SUPERFICIE and mision.es_calle(cc.x, cc.y)
 
 
@@ -1132,7 +1166,11 @@ func usar_habilidad(nombre: String) -> void:
 				poner_vista(false)
 				hud.aviso("Clic en el blanco: Bautista carga el cañón, lo gira y dispara. Hay un solo tiro (hasta %d m)." % int(Canon.ALCANCE), 5.0)
 			elif seleccionado.capa() == Mision.Capa.SUPERFICIE:
-				error = _ordenar(seleccionado, "mecha", barriles)
+				var vacio := _carro_para_polvora(seleccionado.global_position)
+				if vacio and (barriles == null or vacio.position.distance_to(seleccionado.global_position) < barriles.position.distance_to(seleccionado.global_position)):
+					error = _ordenar(seleccionado, "polvora_carro", vacio)
+				else:
+					error = _ordenar(seleccionado, "mecha", barriles)
 			else:
 				error = seleccionado.ordenar_plantar()
 		"acechar":
@@ -1564,7 +1602,9 @@ func _ir_por_escalera(enlace: Dictionary, planear: bool) -> void:
 ## En vez de un «no puede» a secas, el motivo.
 func _por_que_no(c: Comando, cel: Vector3i) -> String:
 	if cel.z == Mision.Capa.AZOTEA and mision.az(cel.x, cel.y) == "R":
-		return "Al techo del cuartel no se llega: no hay escalera y lo cuida un centinela. Las azoteas de las casas, sí."
+		if c.perfil == "pocero":
+			return "%s tiene que subir primero a las azoteas de las casas; desde ahí tira la soga al cuartel." % c.nombre
+		return "Primero Bautista tiene que tirar la soga desde las azoteas de las casas."
 	if cel.z == Mision.Capa.SUBSUELO and c.perfil != "pocero":
 		return "Al sótano y al túnel baja Bautista (1)."
 	if c.carro:
@@ -1870,9 +1910,15 @@ func celda_cavada(c: Vector2i) -> void:
 		hud.aviso("Bautista está debajo de la cuadra. Que se pare en la zona roja y coloque la pólvora (G).", 5.0)
 
 
-func plantar_carga(pos: Vector3) -> void:
+func plantar_carga(pos: Vector3, por := "mina") -> void:
 	carga_lista = true
+	llego_objetivo = true
+	via = por
 	pos_carga = pos
+	if por == "carro":          # el barril ya está en el carro
+		sonido.voz("n_carro", "benito")
+		hud.aviso("La pólvora quedó en la cuadra. Benito sale caminando, y los dos de vuelta a la casa.", 5.0)
+		return
 	var barril := MeshInstance3D.new()
 	var cil := CylinderMesh.new()
 	cil.top_radius = 0.3
@@ -1881,7 +1927,7 @@ func plantar_carga(pos: Vector3) -> void:
 	barril.mesh = cil
 	barril.material_override = Estilo.material_acuarela(Color(0.5, 0.35, 0.2), false)
 	barril.position = pos + Vector3(0.3, 0.4, 0.3)
-	subsuelo.add_child(barril)
+	(self as Node if por == "techo" else subsuelo as Node).add_child(barril)
 	sonido.voz("b_polvora", "bautista")
 	hud.aviso("La pólvora está colocada. Ahora, los dos de vuelta a la casa alquilada.", 5.0)
 
@@ -1922,7 +1968,10 @@ func alarma(g: Guardia, motivo: String) -> void:
 		hud.aviso(textos.get(motivo, "¡ALARMA!"), 5.0)
 		if refuerzos_llamados < dif("refuerzos"):
 			_llamar_refuerzos(donde)
-	# cada soldado despierto: si ve a alguien, le apunta; si está cerca, va a buscar
+	if nueva:
+		cuadrilla.empezar_busqueda()
+	# cada soldado despierto: si ve a alguien, le apunta; si está cerca, va a buscar. No van en fila: cierran por los costados
+	var orden := 1 if g else 0
 	for gg in guardias:
 		if gg == g or not gg.activo() or gg.estado == Guardia.Estado.ALARMA:
 			continue
@@ -1934,7 +1983,9 @@ func alarma(g: Guardia, motivo: String) -> void:
 		if blanco:
 			gg.entrar_en_alarma(blanco, blanco.global_position)
 		elif gg.global_position.distance_to(donde) < 16.0 and gg.estado != Guardia.Estado.DISTRAIDO:
-			gg.entrar_en_alarma(null, donde)
+			gg.entrar_en_alarma(null, cuadrilla.entrada(gg, donde, orden))
+			gg.foco = donde
+			orden += 1
 
 
 ## Un soldado ve a un comando con la alarma dada: la alarma no se calma y el disfraz cae.
@@ -1946,18 +1997,18 @@ func avistado(c: Comando) -> void:
 
 func _llamar_refuerzos(donde: Vector3) -> void:
 	refuerzos_llamados += 1
-	var salidas := [Vector2i(17, 9), Vector2i(18, 9)]
-	var rondas := [
-		[{"celda": Vector2i(3, 12), "espera": 3.0}, {"celda": Vector2i(32, 12), "espera": 3.0}],
-		[{"celda": Vector2i(32, 13), "espera": 3.0}, {"celda": Vector2i(3, 13), "espera": 3.0}],
-	]
+	var r := guion.refuerzos()
+	if r.is_empty():
+		return
+	var salidas: Array = r.salidas
+	var rondas: Array = r.rondas
 	for i in 2:
 		var d := {"id": "r%d_%d" % [refuerzos_llamados, i], "capa": Mision.Capa.SUPERFICIE, "tipo": "patrulla",
 				"puntos": rondas[i], "refuerzo": true}
 		var g := _crear_guardia(d)
 		g.global_position = Mision.celda_a_mundo(Vector3i(salidas[i].x, salidas[i].y, Mision.Capa.SUPERFICIE))
 		g.entrar_en_alarma(null, donde)
-	hud.aviso("Salen dos soldados más del portón de la Ranchería.", 3.5)
+	hud.aviso(r.aviso, 3.5)
 
 
 func herir(c: Comando, _g: Guardia) -> void:
@@ -1985,16 +2036,8 @@ func perder(motivo: String) -> void:
 	victoria = false
 	fase = "fin"
 	sonido.parar_musica(1.0)
-	var texto := ""
-	var voz := "derrota"
-	if motivo == "mina":
-		texto = "Un soldado se paró justo encima del túnel mientras Bautista cavaba y oyó los golpes bajo sus pies. "
-		texto += "La conspiración de las minas quedó al descubierto.\n\n[i]Cuando un soldado viene a ver, Bautista tiene que dejar de cavar (clic derecho) hasta que se vaya. Mejor cavar con campanas.[/i]"
-	else:
-		voz = "capturado"
-		texto = "Los casacas rojas los rodearon. La casa alquilada queda expuesta, y con ella, el plan de las minas.\n\n"
-		texto += "[i]Con la alarma, salí de la línea de tiro: los muros cortan la vista, y un barril o una carreta te esconden. "
-		texto += "Agachados, solo los ven de cerca. Cuidado con los cuerpos tirados: atalos y escondelos.[/i]"
+	var texto := guion.texto_derrota(motivo)
+	var voz := "derrota" if motivo == "mina" else "capturado"
 	camara.sacudir(0.4)
 	sonido.efecto("tambores", null, 2.0, 0.0)
 	await _esperar_fijo(1.8)
@@ -2095,47 +2138,42 @@ func _actualizar_cortes(delta: float) -> void:
 const CALIDADES := ["Alta", "Media", "Baja"]
 static var calidad := 0
 static var calidad_auto := false
-var _t_calidad := 0.0
-var _cuadros := 0
 
 
 func poner_calidad(n: int) -> void:
-	calidad = n
-	get_viewport().scaling_3d_scale = [1.0, 1.0, 0.75][n]
+	calidad = clampi(n, 0, 2)
+	n = calidad
+	if rendimiento:
+		rendimiento.aplicar()
 	_env.glow_enabled = n < 2
 	if Entorno.moderno():
 		Entorno.calidad(_env, n)
 
 
-## Sombras de farol solo donde se está mirando, y ajuste automático según los cuadros por segundo.
-func _rendimiento(delta: float) -> void:
+## Las sombras de farol cuestan caro: solo las tienen los más cercanos a donde se está mirando.
+func _sombras_de_farol() -> void:
 	var foco := camara.punto_en_piso(get_viewport().get_visible_rect().size * 0.5)
+	var orden: Array = []
 	for f in faroles:
 		var l: OmniLight3D = f.luz
-		var d := Vector2(l.position.x - foco.x, l.position.z - foco.z).length()
-		l.shadow_enabled = calidad < 2 and d < camara.tam * (1.3 if calidad == 0 else 0.7) + 5.0
-	if not calidad_auto or calidad == 2 or not empezado or get_tree().paused or DisplayServer.get_name() == "headless" \
-			or OS.has_feature("movie") or OS.get_environment("RECONQUISTA_SIN_INTRO") == "1":
-		return
-	_t_calidad += delta
-	_cuadros += 1
-	if _t_calidad >= 5.0:
-		if _cuadros / _t_calidad < 32.0:
-			poner_calidad(calidad + 1)
-		_t_calidad = 0.0
-		_cuadros = 0
+		orden.append([Vector2(l.position.x - foco.x, l.position.z - foco.z).length(), l])
+	orden.sort_custom(func(x, y): return x[0] < y[0])
+	var cuantos := rendimiento.faroles_con_sombra()
+	for i in orden.size():
+		(orden[i][1] as OmniLight3D).shadow_enabled = i < cuantos and orden[i][0] < camara.tam * 1.3 + 5.0
 
 
 func _process(delta: float) -> void:
 	_alcance_de_sombra()
 	_t += delta
-	_rendimiento(delta)
+	_sombras_de_farol()
 	if seleccionado and seleccionado.capa() != _capa_elegido:
 		_capa_elegido = seleccionado.capa()      # subió o bajó: la vista lo acompaña
 		poner_nivel(_capa_elegido)
 	_actualizar_edificios(delta)
 	_actualizar_ocultos(delta)
 	_mecer_barcos(_t)
+	_mover_sogas()
 	for i in _faroles.size():
 		if fase == "final":
 			break
@@ -2162,6 +2200,7 @@ func _process(delta: float) -> void:
 		return
 	t_juego += delta
 	t_aturdidos = maxf(0.0, t_aturdidos - delta)
+	cuadrilla.procesar(delta)
 	if alarma_activa:
 		t_alarma -= delta
 		if t_alarma <= 0.0:
@@ -2183,41 +2222,22 @@ func _process(delta: float) -> void:
 		n[1] -= delta
 		if n[1] <= 0.0:
 			_ruidos_sub.erase(n)
-	if carga_lista:
-		var todos := true
-		for c in comandos:
-			if not mision.en_inicio(c.celda()):
-				todos = false
-		if todos:
-			_ganar()
+	if guion.cumplida(delta):
+		_ganar()
 
 
-## Desafíos de la misión: [nombre, qué pide, cumplido]. Se pueden ir viendo en el mapa y al final.
 func desafios() -> Array:
-	return [
-		["Sombra", "Sin una sola alarma", stats.alarmas == 0],
-		["Guante de seda", "Sin noquear a nadie", stats.noqueados == 0],
-		["Oído de campanario", "Cavar sin que te oigan", veces_oido == 0],
-		["Boca de lobo", "Apagar dos faroles", stats.faroles >= 2],
-		["Bolsillos ajenos", "Leer la orden de guardia", orden_leida],
-		["Antes de maitines", "Terminar en menos de 4 minutos", t_juego < 240.0],
-	]
+	return guion.desafios()
 
 
 func _puntaje() -> Dictionary:
-	var estrellas := 3
-	if stats.alarmas > 0:
-		estrellas -= 1
-	if veces_oido > 3 or stats.heridas > 0 or t_juego > 480.0:
-		estrellas -= 1
-	estrellas = maxi(estrellas, 1)
-	var rangos := ["", "Vecino con agallas", "Pocero de ley", "Topo de Álzaga"]
+	var estrellas := guion.estrellas()
 	var mencion := ""
 	if stats.noqueados == 0:
 		mencion = "Ni un chichón: nadie se enteró de nada"
 	elif stats.cuerpos_descubiertos == 0 and stats.alarmas == 0:
 		mencion = "Fantasmas del Buenos Aires ocupado"
-	return {"estrellas": estrellas, "rango": rangos[estrellas], "mencion": mencion, "desafios": desafios(),
+	return {"estrellas": estrellas, "rango": guion.rangos()[estrellas], "mencion": mencion, "desafios": desafios(),
 			"dificultad": DIFICULTADES[dificultad].nombre}
 
 
@@ -2226,14 +2246,10 @@ func _ganar() -> void:
 	victoria = true
 	fase = "final"
 	var punt := _puntaje()
-	var texto := "[i]Tiempo: %d:%02d · Te oyeron %d %s · Cavaste %d metros al son de las campanas.[/i]\n\n" % [
-		int(t_juego) / 60, int(t_juego) % 60, veces_oido, "vez" if veces_oido == 1 else "veces", celdas_con_campanas]
-	if stats.noqueados > 0 or stats.alarmas > 0:
-		texto += "[i]Soldados noqueados: %d · atados: %d · cuerpos escondidos: %d · alarmas: %d · heridas: %d[/i]\n\n" % [
-			stats.noqueados, stats.atados, stats.cuerpos_escondidos, stats.alarmas, stats.heridas]
-	texto += "[b]Nota histórica.[/b] El plan de las minas existió: Felipe Sentenach y Gerardo Esteve y Llach, con fondos de Martín de Álzaga, "
-	texto += "cavaron túneles desde casas alquiladas hacia el Fuerte y la Ranchería. En la historia real nunca llegaron a encenderse: "
-	texto += "el 12 de agosto de 1806 la ciudad se recuperó peleando en la calle. Esta noche, el juego imagina qué habría pasado."
+	var texto := guion.texto_final()
+	var deja := guion.consecuencias()
+	deja["estrellas"] = maxi(punt.estrellas, int(Ajustes.resultado(cual).get("estrellas", 0)))
+	Ajustes.guardar("campaña", cual, deja)
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") == "1":
 		hud.mostrar_fin(true, texto, punt, stats)
 		return
@@ -2241,31 +2257,13 @@ func _ganar() -> void:
 	camara.bloqueada = true
 	hud.modo_cine(true)
 	sonido.parar_musica(2.0)
-	camara.plano(Vector3(12.5, 0, 13), 18.0, 45.0, 0.3)
-	var d := sonido.voz("final_1", "narrador")
-	await _esperar_fijo(d + 0.6)
-	hud.fundir(true, 1.2)
-	await _esperar_fijo(1.4)
-	_amanecer()
-	camara.plano(Vector3(13, 0, 10), 23.0, 66.0, 0.0)
-	hud.fundir(false, 1.8)
-	camara.plano(Vector3(10.6, 0, 7.6), 18.0, 55.0, 0.2)
-	d = sonido.voz("final_2", "narrador")
-	await _esperar_fijo(d * 0.55)
-	sonido.efecto("campanas", null, 0.0, 0.0)
-	await _esperar_fijo(d * 0.45 + 1.4)
-	_volar_la_cuadra()
-	await _esperar_fijo(0.6)
-	sonido.musica("victoria", 0.5, 0.0)
-	await _esperar_fijo(5.5)
+	await guion.final()
 	hud.modo_cine(false)
 	hud.mostrar_fin(true, texto, punt, stats)
 
 
 ## La mina revienta debajo de la cuadra: tres golpes seguidos, el techo se abre y queda ardiendo.
-func _volar_la_cuadra() -> void:
-	var azotea: float = Mision.ALTURA[Mision.Capa.AZOTEA]
-	var centro := Vector3(12.4, azotea, 8.6)
+func _volar_la_cuadra(centro: Vector3) -> void:
 	sonido.efecto("explosion", null, 4.0, 0.0)
 	efectos.explosion(centro)
 	efectos.boquete(centro, 2.3)
@@ -2324,6 +2322,8 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			return c.ordenar_carro()
 		"mecha":
 			return c.ordenar_mecha(arg)
+		"polvora_carro":
+			return c.ordenar_cargar_carro(arg)
 		"canon":
 			return c.ordenar_canon(arg[0], arg[1])
 		"ir":
@@ -2450,7 +2450,7 @@ func _cuerpo_cerca(c: Comando, radio: float, solo_desmayados: bool) -> Guardia:
 
 # ------------------------------------------------------------------ escondites y huellas
 func escondite_libre(e: Vector2i) -> bool:
-	return escondites.has(e) and escondites[e] == null
+	return escondites.has(e) and escondites[e] == null and not carros.any(func(x): return x.polvora and x.celda == e)
 
 
 func ocupar_escondite(e: Vector2i, quien: Node) -> void:
@@ -2478,7 +2478,7 @@ func escondite_libre_cerca(c: Vector3i, radio: int) -> Variant:
 	var mejor: Variant = null
 	var dist := INF
 	for e in escondites:
-		if escondites[e] != null:
+		if not escondite_libre(e):
 			continue
 		var d := Vector2(e - Vector2i(c.x, c.y)).length()
 		if d <= radio and d < dist and celda_junto_a(e, c) != null:
@@ -2623,6 +2623,86 @@ func _dibujar_rutas() -> void:
 	_ruta_malla.surface_end()
 
 
+# ------------------------------------------------------------------ la soga
+func _preparar_sogas() -> void:
+	for d: Array in mision.sogas:
+		sogas.append({"a": Mision.celda_a_mundo(d[0]), "b": Mision.celda_a_mundo(d[1]), "tendida": false, "malla": null})
+
+
+## A qué altura pasa la soga (k: 0 a 1 entre las dos puntas). Con alguien colgado hace más panza.
+func alto_de_soga(k: float, con_peso := false) -> float:
+	return Mision.ALTURA[Mision.Capa.AZOTEA] + 0.66 - sin(clampf(k, 0.0, 1.0) * PI) * (0.34 if con_peso else 0.16)
+
+
+func puede_colgarse(c: Comando, i: int) -> bool:
+	return sogas[i].tendida or c.perfil == "pocero"
+
+
+## El gancho agarró: la soga queda tensa y desde ahora cruzan los dos.
+func tender_soga(i: int) -> void:
+	var s: Dictionary = sogas[i]
+	if s.tendida:
+		return
+	s.tendida = true
+	nav.unir_soga("aguatero", i)
+	var malla := MeshInstance3D.new()
+	malla.mesh = ImmediateMesh.new()
+	malla.material_override = Estilo.material_acuarela(Color(0.50, 0.40, 0.27), false, false, 0.12)
+	add_child(malla)
+	s.malla = malla
+	_dibujar_soga(s, -1.0)
+	if empezado and fase == "juego":
+		sonido.efecto("piedra", s.b, -7.0, 0.1)
+		_consejo("soga", "La soga quedó tendida: cruzan los dos. Colgado se te ve si un soldado pasa justo abajo.", 5.0)
+
+
+## Un tubo fino que sigue la curva y se quiebra donde cuelga alguien.
+func _dibujar_soga(s: Dictionary, peso: float) -> void:
+	var im := (s.malla as MeshInstance3D).mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a: Vector3 = s.a + (s.a - s.b).normalized() * 0.05
+	var b: Vector3 = s.b + (s.b - s.a).normalized() * 0.35
+	var lado := (b - a).normalized().cross(Vector3.UP)
+	const N := 18
+	const R := 0.017
+	var puntos: Array[Vector3] = []
+	for i in N + 1:
+		var k := float(i) / N
+		var p := a.lerp(b, k)
+		var suelta := alto_de_soga(k)
+		if peso >= 0.0:
+			var tope := alto_de_soga(peso, true)
+			var lineal := lerpf(alto_de_soga(0.0), tope, k / maxf(peso, 0.01)) if k < peso else lerpf(tope, alto_de_soga(1.0), (k - peso) / maxf(1.0 - peso, 0.01))
+			suelta = lineal
+		p.y = suelta
+		puntos.append(p)
+	for i in N:
+		for j in 6:
+			var u := TAU * j / 6.0
+			var w := TAU * (j + 1) / 6.0
+			var n1 := lado * cos(u) + Vector3.UP * sin(u)
+			var n2 := lado * cos(w) + Vector3.UP * sin(w)
+			for v: Array in [[puntos[i], n1], [puntos[i + 1], n1], [puntos[i + 1], n2], [puntos[i], n1], [puntos[i + 1], n2], [puntos[i], n2]]:
+				im.surface_set_normal(v[1])
+				im.surface_add_vertex(v[0] + v[1] * R)
+	im.surface_end()
+
+
+func _mover_sogas() -> void:
+	for i in sogas.size():
+		if not sogas[i].tendida:
+			continue
+		var peso := -1.0
+		for c in comandos:
+			if c.colgado() and c._trepa.soga == i:
+				var a: Vector3 = sogas[i].a
+				peso = clampf(Vector2(c.global_position.x - a.x, c.global_position.z - a.z).length() / a.distance_to(sogas[i].b), 0.02, 0.98)
+		if peso != sogas[i].get("peso", -1.0):
+			sogas[i]["peso"] = peso
+			_dibujar_soga(sogas[i], peso)
+
+
 # ------------------------------------------------------------------ guardar y cargar
 func guardar_partida() -> void:
 	if terminado or fase != "juego":
@@ -2637,12 +2717,12 @@ func guardar_partida() -> void:
 		"version": 1, "dificultad": dificultad, "t_juego": t_juego, "campanas": campanas, "t_campana": t_campana,
 		"campana_pedida": campana_pedida, "veces_oido": veces_oido, "llego_objetivo": llego_objetivo,
 		"carga_lista": carga_lista, "pos_carga": [pos_carga.x, pos_carga.y, pos_carga.z], "celdas_con_campanas": celdas_con_campanas, "stats": stats,
-		"refuerzos": refuerzos_llamados, "alarma": alarma_activa, "t_alarma": t_alarma, "cavadas": cavadas,
+		"refuerzos": refuerzos_llamados, "cuadrilla": cuadrilla.guardado(), "alarma": alarma_activa, "t_alarma": t_alarma, "cavadas": cavadas,
 		"comandos": comandos.map(func(c): return c.estado_guardado()),
 		"guardias": guardias.map(func(g): return g.estado_guardado()),
 		"cargando": comandos.map(func(c): return c.cargando.id if c.cargando else ""),
 		"consejos": _consejos.keys(),
-		"orden_leida": orden_leida,
+		"orden_leida": orden_leida, "mision": cual, "via": via, "sogas": sogas.map(func(x): return x.tendida), "guion": guion.guardado(),
 		"faroles": faroles.map(func(f): return [f.encendido, f.roto]),
 		"senuelos": senuelos.map(func(x): return [x.tipo, x.pos.x, x.pos.y, x.pos.z]),
 		"carros": carros.map(func(x): return x.estado_guardado()),
@@ -2666,6 +2746,7 @@ func cargar_partida() -> void:
 		hud.aviso("La partida guardada está dañada.", 2.5)
 		return
 	_pendiente = d
+	cual = d.get("mision", "las_minas")
 	dificultad = int(d.get("dificultad", dificultad))
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -2690,6 +2771,11 @@ func _aplicar_guardado(d: Dictionary) -> void:
 	for k in d.get("consejos", []):
 		_consejos[k] = true
 	orden_leida = d.get("orden_leida", false)
+	var sg: Array = d.get("sogas", [])
+	for i in mini(sg.size(), sogas.size()):
+		if sg[i]:
+			tender_soga(i)
+	guion.restaurar(d.get("guion", {}))
 	for sv in d.get("senuelos", []):
 		poner_senuelo(String(sv[0]), Vector3(sv[1], sv[2], sv[3]))
 	var fs: Array = d.get("faroles", [])
@@ -2720,10 +2806,7 @@ func _aplicar_guardado(d: Dictionary) -> void:
 		if String(e.id).begins_with("r") and String(e.id).contains("_"):
 			var partes := String(e.id).substr(1).split("_")
 			var i := int(partes[1])
-			var rondas := [
-				[{"celda": Vector2i(3, 12), "espera": 3.0}, {"celda": Vector2i(32, 12), "espera": 3.0}],
-				[{"celda": Vector2i(32, 13), "espera": 3.0}, {"celda": Vector2i(3, 13), "espera": 3.0}],
-			]
+			var rondas: Array = guion.refuerzos().rondas
 			_crear_guardia({"id": e.id, "capa": Mision.Capa.SUPERFICIE, "tipo": "patrulla", "puntos": rondas[i], "refuerzo": true})
 	refuerzos_llamados = n_ref
 	for e in d.guardias:
@@ -2747,10 +2830,11 @@ func _aplicar_guardado(d: Dictionary) -> void:
 			carros[i].tomar(quien)
 	if d.carga_lista:
 		var pc: Array = d.get("pos_carga", [12.5, -3.0, 9.5])
-		plantar_carga(Vector3(pc[0], pc[1], pc[2]))
+		plantar_carga(Vector3(pc[0], pc[1], pc[2]), d.get("via", "mina"))
 		sonido.callar()
 	alarma_activa = d.alarma
 	t_alarma = d.t_alarma
+	cuadrilla.restaurar(d.get("cuadrilla", {}))
 	_consejos["inicio"] = true
 	empezado = false
 	_empezar()

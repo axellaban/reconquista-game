@@ -100,6 +100,10 @@ escalera 16 23 17 23
 escalera 25 22 26 22
 escalera 34 23 35 23
 inicio 9 16 16 19
+# otros caminos: la soga que Bautista tira de techo a techo, la claraboya de la cuadra y el cuartel, adonde entra el carro
+soga 12 15 12 10
+claraboya 18 8 19 9
+cuartel 5 1 30 10
 guardia g1 superficie patrulla 1,13:2 34,13:2
 guardia g2 superficie patrulla 2,1:2 2,11 33,11:1 33,1:2 33,11 2,11:1
 guardia g3 superficie centinela 17,11 72 40

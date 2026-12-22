@@ -19,6 +19,9 @@ const TEXTOS := {
 	"intro_4": "Esta noche, frente a la Ranchería, Bautista el pocero baja al sótano con su pala. Benito, el aguatero, le cuida la calle.",
 	"intro_5": "Que no los vean. Que no los oigan. Y cuando suenen las campanas… a cavar.",
 	"final_1": "Esa noche nadie oyó nada. La pólvora quedó esperando bajo el muro de la Ranchería.",
+	"final_1_techo": "Esa noche nadie miró para arriba. La pólvora bajó por la claraboya, despacio, entre los ronquidos.",
+	"final_1_carro": "Esa noche el agua llegó como siempre. Nadie preguntó por qué el carro pesaba tanto.",
+	"n_carro": "Agua fresca para los señores… Que les aproveche.",
 	"final_2": "Al alba del 12 de agosto, cuando las tropas de Liniers entraron a la ciudad, las campanas tocaron a rebato. Era la señal.",
 	"derrota": "Sonaron los tambores en la Ranchería. Esa noche, la ciudad perdió una mina… y dos valientes.",
 	"b_inicio": "Treinta varas hasta la cuadra de los ingleses. Si me oyen, estamos fritos.",
@@ -154,7 +157,7 @@ func efecto(nombre: String, pos: Variant = null, db := 0.0, tono := 0.08, padre:
 func voz(clave: String, quien: String, pos: Variant = null, urgente := false) -> float:
 	var s := cargar("res://assets/audio/voces/%s.ogg" % clave)
 	var texto: String = TEXTOS.get(clave.substr(3) if clave.begins_with("ga_") or clave.begins_with("gb_") else clave, "")
-	var dur := s.get_length() if s else 2.0
+	var dur := s.get_length() if s else maxf(2.0, texto.length() * 0.062)          # sin grabar: el tiempo de leerlo
 	if urgente:
 		_cola_voces.clear()
 		_voz.stop()

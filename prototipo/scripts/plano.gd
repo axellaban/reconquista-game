@@ -87,13 +87,14 @@ func _draw() -> void:
 	var ob := Rect2(_p(11, 8), Vector2(4, 2) * _k)
 	draw_rect(ob, Color(ROJO, 0.28 + 0.10 * sin(t * 3.0)))
 	draw_rect(ob, ROJO, false, 2.5)
-	_nota("la pólvora va acá abajo", ob.get_center() + Vector2(-_k * 6.2, -_k * 4.3), ob.get_center())
+	_nota("1 · túnel hasta la cuadra", ob.get_center() + Vector2(-_k * 6.2, -_k * 4.3), ob.get_center())
+	_otros_caminos(m)
 	# la casa alquilada y el túnel
 	var z := m.zona_inicio
 	var casa := Rect2(_p(z.position.x, z.position.y), Vector2(z.size) * _k)
 	draw_rect(casa, Color(AZUL, 0.22))
 	draw_rect(casa, AZUL, false, 2.5)
-	_nota("casa alquilada: sótano", casa.get_center() + Vector2(-_k * 3.0, _k * 6.3), casa.get_center())
+	_nota("casa alquilada", casa.get_center() + Vector2(-_k * 3.0, _k * 6.3), casa.get_center())
 	var y0 := 18.0
 	while y0 > 10.2:
 		draw_line(_p(12, y0), _p(12, y0 - 0.45), AZUL, 3.0)
@@ -149,6 +150,25 @@ func _draw() -> void:
 		x += 34.0 + fuente.get_string_size(par[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	if vivo and not juego.orden_leida:
 		_texto("Las rondas figuran en la orden de guardia del oficial.", Vector2(x + 8, y), 14, Color(TINTA, 0.6), false)
+
+
+## Por arriba (la soga y la claraboya) y por la puerta (el carro).
+func _otros_caminos(m: Mision) -> void:
+	for s: Array in m.sogas:
+		var a := _p(s[0].x + 0.5, s[0].y + 0.5)
+		var b := _p(s[1].x + 0.5, s[1].y + 0.5)
+		draw_line(a, b, Ui.ACENTO, 2.5, true)
+		for q: Vector2 in [a, b]:
+			draw_circle(q, 4.0, Ui.ACENTO, true, -1.0, true)
+	if m.claraboya.size != Vector2i.ZERO:
+		var r := Rect2(_p(m.claraboya.position.x, m.claraboya.position.y), Vector2(m.claraboya.size) * _k)
+		draw_rect(r, Color(Ui.ACENTO, 0.55))
+		draw_rect(r, Ui.ACENTO, false, 2.0)
+		_nota("2 · soga y claraboya", r.get_center() + Vector2(_k * 6.5, -_k * 4.6), r.get_center())
+	for g in m.portones():
+		var p := _p(g.x + 1.0, g.y + 0.5)
+		_nota("3 · en el carro, por el portón", p + Vector2(_k * 6.4, _k * 1.2), p)
+		break
 
 
 func _texto(s: String, p: Vector2, tam: int, c: Color, centrado: bool, f: Font = null) -> void:

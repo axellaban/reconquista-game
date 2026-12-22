@@ -33,6 +33,9 @@ var cornisas: Array = []              # [desde, hasta] en el mundo: donde duerme
 var perros: Array = []                # [Vector2i]
 var chimeneas: Array = []             # [Vector2i]
 var banderas: Array = []              # [Vector2i]
+var sogas: Array = []                 # [Vector3i de donde se tira, Vector3i adonde llega]: de techo a techo
+var claraboya := Rect2i()             # por acá se baja la pólvora a la cuadra
+var cuartel := Rect2i()               # adentro del cuartel: el carro del aguatero también entra
 var sereno: Array[Vector3i] = []      # recorrido del sereno
 
 
@@ -127,6 +130,11 @@ func _entidad(p: PackedStringArray) -> void:
 			comandos.append({"id": p[1], "x": int(p[2]), "y": int(p[3]), "capa": NOMBRES_CAPA[p[4]]})
 		"escalera":
 			escaleras.append([Vector2i(int(p[1]), int(p[2])), Vector2i(int(p[3]), int(p[4]))])
+		"soga":
+			sogas.append([Vector3i(int(p[1]), int(p[2]), Capa.AZOTEA), Vector3i(int(p[3]), int(p[4]), Capa.AZOTEA)])
+		"claraboya", "cuartel":
+			var a := Vector2i(int(p[1]), int(p[2]))
+			set(p[0], Rect2i(a, Vector2i(int(p[3]) + 1, int(p[4]) + 1) - a))
 		"gallina", "gato", "rata":
 			bichos.append([p[0], Vector3i(int(p[1]), int(p[2]), NOMBRES_CAPA[p[3]] if p.size() > 3 else Capa.SUPERFICIE)])
 		"palomas":          # xa,ya xb,yb altura
@@ -217,15 +225,15 @@ func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
 		return false
 	match capa:
 		Capa.SUPERFICIE:
-			if perfil == "carro" or perfil == "jinete":          # ni el carro ni los caballos salen de la calle
-				return sup(x, y) == "."
+			if perfil == "carro" or perfil == "jinete":          # los caballos no salen de la calle; el carro entra al cuartel
+				return sup(x, y) == "." or (perfil == "carro" and cuartel.has_point(Vector2i(x, y)) and sup(x, y) in "_PGD")
 			# la casa alquilada es el refugio: los soldados no entran a las casas de los vecinos
 			if perfil.begins_with("guardia") and sup(x, y) != "." and zona_inicio.grow(1).has_point(Vector2i(x, y)):
 				return false
 			return sup(x, y) in SUP_TRANSITABLE
 		Capa.AZOTEA:
 			var c := az(x, y)
-			return c == "=" or (c == "R" and perfil.begins_with("guardia"))
+			return c == "=" or c == "R"          # entre los techos de las casas y el del cuartel solo se pasa por la soga
 		Capa.SUBSUELO:
 			return sub(x, y) in "o_"
 	return false
@@ -237,6 +245,28 @@ func bloquea_vision(capa: int, x: int, y: int) -> bool:
 	if capa == Capa.SUPERFICIE:
 		return sup(x, y) in SUP_BLOQUEA_VISION or puertas_cerradas.get(Vector2i(x, y), false)
 	return false
+
+
+func portones() -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	for y in alto:
+		for x in ancho:
+			if sup(x, y) == "G":
+				r.append(Vector2i(x, y))
+	return r
+
+
+## La cuadra: donde duermen, adentro del cuartel y bajo techo.
+func en_cuadra(c: Vector2i) -> bool:
+	return cuartel.has_point(c) and (sup(c.x, c.y) == "_" or az(c.x, c.y) == "R")
+
+
+## La soga que une esas dos celdas de techo (en cualquier orden), o -1.
+func soga_entre(a: Vector3i, b: Vector3i) -> int:
+	for i in sogas.size():
+		if (sogas[i][0] == a and sogas[i][1] == b) or (sogas[i][0] == b and sogas[i][1] == a):
+			return i
+	return -1
 
 
 ## La calle pública: ahí un aguatero no llama la atención.

@@ -159,6 +159,39 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(25.5, 0.6, 12.0), 11.0, 45.0, 0.0)
 			juego.polvorines[0].encender()
 			juego.polvorines[0].t = 1.05
+		"soga":
+			juego.tender_soga(0)
+			_poner(b, 12.5, 3.4, 15.5)
+			b._empezar_a_cruzar(0, Vector3i(12, 10, 1))
+			b._trepa.fase = "cruzar"
+			b._trepa.h = 2.0
+			b.camino_actual.clear()
+			juego.poner_nivel(1)
+			cam.plano(Vector3(12.5, 2.0, 12.5), 8.0, 60.0, 0.0)
+		"cuadra":
+			_poner(b, 11.5, 0, 17.5)
+			juego.carros[0].cargar_polvora()
+			_poner(n, 18.5, 0, 9.2)
+			juego.carros[0].position = Vector3(17.6, 0, 10.8)
+			n.carro = juego.carros[0]
+			juego.carros[0].tomar(n)
+			n.ordenar_ir(Vector3i(14, 9, 0), false)
+			cam.plano(Vector3(17.0, 0, 9.5), 10.0, 45.0, 0.0)
+		"medidor":
+			juego.rendimiento.alternar_medidor()
+			juego.hud.alternar_plano()
+		"apoyo":
+			_poner(b, 9.75, 0, 16.6)
+			b._t_quieto = 30.0
+			_poner(n, 12.5, 0, 16.45)
+			n._t_quieto = 30.0
+			cam.plano(Vector3(11.0, 0.6, 16.8), 4.0, 45.0, 0.0)
+		"guia":
+			juego.guia.empezar(true)
+			juego.guia.actual = 2
+			juego.guia.vista.mostrar()
+			_poner(n, 15.0, 0, 12.8)
+			cam.plano(Vector3(16.0, 0, 13.5), 15.0, 45.0, 0.0)
 		"canon":
 			_poner(b, 32.4, 0, 12.2)
 			_poner(juego.guardias[0], 14.5, 0, 12.6, 0.0)

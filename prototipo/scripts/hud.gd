@@ -195,7 +195,7 @@ func _panel_objetivos(r: Control) -> void:
 	cab.add_theme_constant_override("separation", 12)
 	v.add_child(cab)
 	var t := Label.new()
-	t.text = "LAS MINAS"
+	t.text = juego.guion.nombre().to_upper()
 	t.add_theme_font_override("font", Letra.rotulo())
 	t.add_theme_font_size_override("font_size", 14)
 	t.add_theme_color_override("font_color", Ui.ACENTO)
@@ -204,7 +204,8 @@ func _panel_objetivos(r: Control) -> void:
 	pie_obj.add_theme_font_size_override("font_size", 14)
 	pie_obj.add_theme_color_override("font_color", Ui.TENUE)
 	cab.add_child(pie_obj)
-	for texto in ["Cavar hasta debajo de la cuadra", "Colocar la pólvora", "Volver los dos a la casa"]:
+	for ob: Array in juego.guion.objetivos():
+		var texto: String = ob[0]
 		var fila := HBoxContainer.new()
 		fila.add_theme_constant_override("separation", 9)
 		v.add_child(fila)
@@ -214,7 +215,7 @@ func _panel_objetivos(r: Control) -> void:
 		l.text = texto
 		l.add_theme_font_size_override("font_size", 18)
 		fila.add_child(l)
-		objetivos.append([c, l])
+		objetivos.append([c, l, ob[1]])
 	# arriba a la derecha: qué saben ellos y cuándo suenan las campanas
 	var caja := VBoxContainer.new()
 	_anclar(caja, Control.PRESET_TOP_RIGHT, Rect2(-420, 24, 396, 110))
@@ -468,10 +469,8 @@ func _process(delta: float) -> void:
 
 
 func _actualizar_objetivos() -> void:
-	var hecho := [juego.llego_objetivo, juego.carga_lista, juego.terminado and juego.victoria]
-	for i in 3:
-		var d: Array = objetivos[i]
-		if hecho[i] and not d.has("ok"):
+	for d: Array in objetivos:
+		if not d.has("ok") and (d[2] as Callable).call():
 			d.append("ok")
 			(d[0] as TextureRect).texture = BotonIcono.icono_de("casilla_ok")
 			(d[0] as TextureRect).modulate = Ui.CALMA
@@ -721,7 +720,7 @@ func mostrar_titulo() -> void:
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 12)
 	v.add_child(fila)
-	var bj := _boton(fila, "Jugar: Las minas", func(): jugar.emit(), 22, true)
+	var bj := _boton(fila, "Jugar: %s" % juego.guion.nombre(), func(): jugar.emit(), 22, true)
 	bj.custom_minimum_size = Vector2(250, 56)
 	if FileAccess.file_exists(juego.RUTA_GUARDADO):
 		var bcar := _boton(fila, "Cargar partida", juego.cargar_partida)
@@ -789,14 +788,9 @@ func mostrar_briefing() -> void:
 	v.custom_minimum_size = Vector2(490, 0)
 	v.add_theme_constant_override("separation", 14)
 	fila.add_child(v)
-	_titulo(v, "Las minas", 40)
-	_texto(v, "[i]Buenos Aires, julio de 1806. Dos vecinos, una pala y un barril de pólvora contra el regimiento 71º.[/i]", 18)
-	for d in [["cavar", "[b]Bautista cava[/b] desde el sótano hasta debajo de la cuadra y deja la pólvora. Después, los dos vuelven a la casa."],
-			["campana", "[b]Las campanas[/b] tapan el ruido de la pala. Si un soldado pasa justo encima del túnel, frená: si te oye, se terminó."],
-			["agua", "[b]Benito pasa por aguatero[/b]: caminando tranquilo por la calle, los soldados no lo miran. El oficial sí."],
-			["sombra", "[b]La noche es tuya.[/b] A oscuras te ven la mitad de lejos. Apagá faroles (L)… y el sereno vendrá a encenderlos."],
-			["golpear", "[b]Sin muertes.[/b] Bautista noquea y carga; Benito ata. Un cuerpo a la vista da la alarma: escondelo."],
-			["ojo", "[b]Una alarma no es el fin.[/b] Tambores, refuerzos y tiros… pero se puede escapar."]]:
+	_titulo(v, juego.guion.nombre(), 40)
+	_texto(v, juego.guion.resumen(), 18)
+	for d: Array in juego.guion.consignas():
 		var f := HBoxContainer.new()
 		f.add_theme_constant_override("separation", 18)
 		v.add_child(f)
@@ -820,6 +814,9 @@ func mostrar_menu() -> void:
 	if FileAccess.file_exists(juego.RUTA_GUARDADO):
 		_boton(caja, "Cargar partida  [F9]", juego.cargar_partida, 17)
 	_boton(caja, "Controles  [F1]", mostrar_ayuda, 17)
+	_boton(caja, "Ver la guía de nuevo", func():
+		continuar.emit()
+		juego.guia.empezar(true), 17)
 	_boton(caja, "Reiniciar la misión", func(): reintentar.emit(), 17)
 	for par in [["Musica", "Música"], ["Efectos", "Efectos"], ["Voces", "Voces"], ["Ambiente", "Ambiente"]]:
 		var fila := HBoxContainer.new()
@@ -849,7 +846,10 @@ func mostrar_menu() -> void:
 		else:
 			juego.calidad_auto = true
 			juego.poner_calidad(0)
+		Ajustes.guardar("video", "calidad", juego.calidad)
+		Ajustes.guardar("video", "auto", juego.calidad_auto)
 		bq.text = _texto_calidad())
+	_boton(caja, "Medidor de rendimiento", func(): juego.rendimiento.alternar_medidor(), 17)
 	var bb := _boton(caja, _texto_borde(), func(): pass, 17)
 	bb.pressed.connect(func():
 		CamaraTactica.con_borde = not CamaraTactica.con_borde
@@ -900,7 +900,7 @@ func ocultar_menu() -> void:
 func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats: Dictionary = {}) -> void:
 	var caja := _panel_centrado(capa_fin, 960)
 	caja.add_theme_constant_override("separation", 8)
-	var titulo := "La mina está lista"
+	var titulo: String = juego.guion.titulo_victoria()
 	if not victoria:
 		titulo = "¡Los atraparon!" if texto.contains("rodearon") else "¡Descubrieron la mina!"
 	_titulo(caja, titulo, 40)
