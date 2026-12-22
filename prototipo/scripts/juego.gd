@@ -223,6 +223,10 @@ func _entorno() -> void:
 	_luna.shadow_normal_bias = 3.4
 	_luna.shadow_blur = 1.8
 	_luna.directional_shadow_max_distance = 80.0
+	if not Entorno.moderno():
+		# en la web, una sola pasada de sombra y mallas livianas a la distancia
+		_luna.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		get_viewport().mesh_lod_threshold = 3.0
 	_luna.rotation_degrees = Vector3(-52, -35, 0)
 	if Entorno.moderno():
 		Entorno.luna(_luna)
@@ -654,8 +658,8 @@ func _rio() -> void:
 	_carretas_del_rio()
 	if Entorno.moderno():
 		# la luz de cada farol cae de verdad sobre el paseo, las tablas y el agua (sin sombra: son muchos)
-		for y in range(-44, mision.alto + 18, 8):
-			if y > -34 and y < -10 or y % 8 != 0:
+		for y in range(-40, mision.alto + 18, 8):
+			if y > -34 and y < -10:
 				continue
 			_luz_de_costa(self, Vector3(39.6, 3.05, y + 2.0), 2.6, 9.0)
 		for e in _barcos:
@@ -965,6 +969,14 @@ func _preparar_edificios() -> void:
 	for i in _edificios.size():
 		var c: Rect2 = _edificios[i].caja
 		RenderingServer.global_shader_parameter_set("corte_ed_a" if i == 0 else "corte_ed_b", Vector4(c.position.x, c.position.y, c.end.x, c.end.y))
+
+
+## La sombra de la luna llega hasta donde se ve y no más: entre la cámara y el piso no hay nada que dibujar.
+func _alcance_de_sombra() -> void:
+	if _luna == null:
+		return
+	var rasante := smoothstep(-32.0, -20.0, camara.inclinacion)
+	_luna.directional_shadow_max_distance = lerpf(camara.distancia() + 24.0, 150.0 if Entorno.moderno() else 75.0, rasante)
 
 
 func _actualizar_edificios(delta: float) -> void:
@@ -1988,6 +2000,7 @@ func _rendimiento(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_alcance_de_sombra()
 	_t += delta
 	_rendimiento(delta)
 	if seleccionado and seleccionado.capa() != _capa_elegido:
