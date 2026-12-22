@@ -80,7 +80,7 @@ void fragment() {
 		ALBEDO = vec3(0.37, 0.29, 0.225) * mix(vec3(1.0), ad, 0.62) * mix(0.75, 1.12, gr);
 		ROUGHNESS = 1.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		LIGHT_VERTEX = (VIEW_MATRIX * vec4(q, 1.0)).xyz;
+		LIGHT_VERTEX = (VIEW_MATRIX * vec4(q + vec3(0.0, 0.10, 0.0), 1.0)).xyz;     // despegado: sin sombra en peine
 	} else {
 		vec3 nw = normal_mundo;
 		if (!FRONT_FACING) {

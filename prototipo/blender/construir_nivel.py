@@ -227,10 +227,10 @@ class Nivel:
             p, m = self.en_cara(x, y, nombre)
             self.c.caja("piedra", p(0, 0.02, 0.035), m(1.0, 0.36, 0.07))
             if self.es_calle(x + dx, y + dy):
-                for l in (-0.58, 0.58):
-                    self.c.caja("cornisa", p(l, 0.05, 1.3), m(0.18, 0.12, 2.6))
-                    self.c.caja("cornisa", p(l, 0.07, 0.15), m(0.24, 0.17, 0.3))
-                    self.c.caja("cornisa", p(l, 0.07, 2.52), m(0.24, 0.17, 0.12))
+                for l in (-1, 1):
+                    self.c.caja("cornisa", p(l * 0.60, 0.05, 1.3), m(0.18, 0.12, 2.6))
+                    self.c.caja("cornisa", p(l * 0.63, 0.07, 0.15), m(0.24, 0.17, 0.3))
+                    self.c.caja("cornisa", p(l * 0.63, 0.07, 2.52), m(0.24, 0.17, 0.12))
                 self.c.caja("cornisa", p(0, 0.08, 2.72), m(1.5, 0.2, 0.2))
                 self.c.caja("cornisa", p(0, 0.12, 2.87), m(1.66, 0.28, 0.09))
                 self.c.caja("cornisa", p(0, 0.07, 3.05), m(0.5, 0.14, 0.28))
@@ -1056,7 +1056,7 @@ class Nivel:
     def limpiar_enterradas(self):
         """Saca las caras metidas adentro de los muros: al cortarlos quedaban a la vista como lajas sueltas."""
         def macizo(v):
-            if not 0.02 < v.z < ALTO - 0.02:
+            if not -0.05 < v.z < ALTO - 0.02:
                 return False
             return all(self.s(math.floor(v.x + a), math.floor(-v.y + b)) in "#W" for a in (-0.004, 0.004) for b in (-0.004, 0.004))
         n = 0
@@ -1064,6 +1064,17 @@ class Nivel:
             malas = [f for f in bm.faces if all(macizo(v.co) for v in f.verts)]
             n += len(malas)
             bmesh.ops.delete(bm, geom=malas, context="FACES")
+            # lo que quedó hundido unos centímetros se saca al ras: si no, asoma como un hilo claro en el corte
+            for v in bm.verts:
+                if macizo(v.co):
+                    # hacia el lado donde de verdad termina el muro
+                    for eje in (0, 1):
+                        d = round(v.co[eje]) - v.co[eje]
+                        fuera = v.co.copy()
+                        fuera[eje] += d + math.copysign(0.01, d)
+                        if abs(d) < 0.09 and self.s(math.floor(fuera.x), math.floor(-fuera.y)) not in "#W":
+                            v.co[eje] += d + math.copysign(0.003, d)
+                            break
         print("ENTERRADAS", n)
 
     def construir(self):
