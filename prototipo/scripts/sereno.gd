@@ -29,7 +29,7 @@ var _rotos_vistos := {}
 func configurar(recorrido: Array[Vector3i]) -> void:
 	puntos = recorrido
 	velocidad_base = 1.05
-	global_position = Mision.celda_a_mundo(puntos[0])
+	global_position = juego.lugar_en(puntos[0])
 	farol = OmniLight3D.new()
 	farol.light_color = Color(1.0, 0.78, 0.52)
 	farol.light_energy = 1.7

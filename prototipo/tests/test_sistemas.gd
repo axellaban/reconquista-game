@@ -107,7 +107,7 @@ func _correr() -> void:
 	_poner(b, calle)
 	var crudo: PackedVector3Array = juego.nav.camino("pocero", calle, Vector3i(14, 13, Mision.Capa.SUPERFICIE))
 	var liso := b.suavizar(crudo)
-	comprobar(crudo.size() > 3 and liso.size() < crudo.size(), "el camino se suaviza (%d → %d puntos)" % [crudo.size(), liso.size()])
+	comprobar(crudo.size() <= 4 and liso.size() <= crudo.size() + 1, "el camino sale con los quiebres justos (%d → %d puntos)" % [crudo.size(), liso.size()])
 	comprobar(liso[liso.size() - 1].distance_to(crudo[crudo.size() - 1]) < 0.01, "el camino suavizado llega al mismo destino")
 	b.ordenar_ir(Vector3i(14, 13, Mision.Capa.SUPERFICIE), true)
 	await process_frame

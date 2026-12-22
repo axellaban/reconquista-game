@@ -115,8 +115,7 @@ func _desmontar(tirado: bool) -> void:
 	var atras := -Vector3(sin(rumbo), 0, cos(rumbo))
 	var lado := Vector3(cos(rumbo), 0, -sin(rumbo))
 	for p: Vector3 in [atras * 1.0 + lado * 0.8, atras * 1.0 - lado * 0.8, lado, -lado, atras * 1.4]:
-		var c := Mision.mundo_a_celda(global_position + p)
-		if juego.nav.transitable_para("guardia_superficie", c):
+		if juego.nav.tramo_libre("guardia_superficie", global_position, global_position + p):
 			global_position = Vector3(global_position.x + p.x, global_position.y, global_position.z + p.z)
 			break
 	modelo.transform = Transform3D(Basis(Vector3.UP, rumbo), Vector3.ZERO)
@@ -124,6 +123,10 @@ func _desmontar(tirado: bool) -> void:
 	if tirado:
 		reproducir("Caida", 0.1)
 		caballo.disparar(_escape())
+
+
+func radio_de_paso() -> float:
+	return 0.75 if montado else SEPARACION
 
 
 func _escape() -> PackedVector3Array:

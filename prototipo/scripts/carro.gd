@@ -5,6 +5,7 @@ extends Node3D
 
 const LARGO := 1.62            # del eje a las varas
 const RADIO := 0.62
+const MEDIAS := Vector2(0.72, 1.25)     # medio ancho y medio largo, con las varas
 const PATA := 0.13             # inclinación cuando descansa sobre las varas
 
 var juego: Node
@@ -37,6 +38,12 @@ func preparar(j: Node, c: Vector2i) -> void:
 	_audio.volume_db = -60.0
 	add_child(_audio)
 	_rueda_antes = position
+	_ocupar(true)
+
+
+## Quieto estorba el paso; rodando se corre con quien lo lleva.
+func _ocupar(si: bool) -> void:
+	juego.nav.estorbo(self, position + global_basis.z * 0.45, MEDIAS if si else null, rotation.y)
 
 
 func pasajero() -> Node:
@@ -46,6 +53,7 @@ func pasajero() -> Node:
 ## Benito agarra las varas: la celda queda libre y el escondite viaja con el carro.
 func tomar(c: Comando) -> void:
 	lleva = c
+	_ocupar(false)
 	juego.cambiar_celda_calle(celda, ".")
 	if _audio.stream:
 		_audio.play()
@@ -59,6 +67,8 @@ func apoyar() -> bool:
 	_mudar(c)
 	juego.cambiar_celda_calle(celda, "c")
 	lleva = null
+	position = Mision.celda_a_mundo(Vector3i(c.x, c.y, Mision.Capa.SUPERFICIE))
+	_ocupar(true)
 	return true
 
 
@@ -127,8 +137,7 @@ func _seguir(delta: float) -> void:
 		d = global_basis.z
 	var meta := tiro - d.normalized() * LARGO
 	var nueva := position.move_toward(meta, delta * 3.2)
-	var cn := Vector2i(floori(nueva.x), floori(nueva.z))
-	if juego.nav.transitable_para("carro", Vector3i(cn.x, cn.y, Mision.Capa.SUPERFICIE)) or d.length() > LARGO + 0.35:
+	if juego.nav.libre("carro", Mision.Capa.SUPERFICIE, Vector2(nueva.x, nueva.z)) or d.length() > LARGO + 0.35:
 		position = nueva
 	rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), clampf(delta * 9.0, 0.0, 1.0))
 	var c := Vector2i(floori(position.x), floori(position.z))
@@ -147,4 +156,5 @@ func restaurar(e: Dictionary) -> void:
 	juego.cambiar_celda_calle(celda, "c")
 	position = Vector3(e.pos[0], 0.0, e.pos[1])
 	rotation.y = e.rot
+	_ocupar(true)
 	_rueda_antes = position

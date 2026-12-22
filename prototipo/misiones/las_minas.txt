@@ -108,7 +108,7 @@ guardia g5 superficie patrulla 7,3 27,3 27,5 7,5
 # el oficial de ronda: a él no lo engaña el disfraz de aguatero
 oficial o1 superficie patrulla 30,14:6 5,14:6
 # dragón ligero a caballo: ronda la calle de punta a punta
-dragon d1 superficie patrulla 29,12:7 30,14:5 4,14:4 4,12:9
+dragon d1 superficie patrulla 29,12:7 29,13:4 6,13:5 6,12:8
 # vecindario: el perro del patio, el sereno que canta la hora, chimeneas y la bandera inglesa
 perro 19 23
 gallina 3 21

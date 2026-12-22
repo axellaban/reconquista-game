@@ -4,6 +4,8 @@ extends Node3D
 
 const ALCANCE := 30.0
 const RADIO := 2.6
+const ESCALA := 0.8
+const MEDIAS := Vector2(1.55, 0.54)      # medio largo (cureña y caño) y medio ancho: por ahí no se pasa
 const GIRO := deg_to_rad(38.0)
 
 var juego: Node
@@ -16,14 +18,27 @@ var _modelo: Node3D
 func preparar(j: Node, c: Vector2i) -> void:
 	juego = j
 	celda = c
-	position = Mision.celda_a_mundo(Vector3i(c.x, c.y, Mision.Capa.SUPERFICIE))
+	position = Mision.celda_a_mundo(Vector3i(c.x, c.y, Mision.Capa.SUPERFICIE)) + Vector3(0, 0, -0.1)
 	_modelo = (load("res://assets/piezas/canon.glb") as PackedScene).instantiate()
+	_modelo.rotation.y = PI * 0.5            # el caño del modelo mira a +Z; acá el frente es +X
+	_modelo.scale = Vector3.ONE * ESCALA
 	add_child(_modelo)
 	for n in _modelo.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		for i in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(i, Estilo.material_foto(mi.mesh.surface_get_material(i)))
 	rotation.y = PI       # la boca hacia el oeste, a lo largo de la calle
+	ocupar()
+
+
+func ocupar() -> void:
+	juego.nav.estorbo(self, position, MEDIAS, rotation.y)
+
+
+## Dónde se para el que lo sirve: atrás de la culata, y gira con él.
+func puesto_artillero() -> Vector3:
+	var atras := -global_basis.x
+	return position + atras * (MEDIAS.x + 0.42) + global_basis.z * 0.25
 
 
 func rumbo_a(p: Vector3) -> float:
@@ -57,9 +72,10 @@ func impacto(p: Vector3) -> Vector3:
 
 func disparar(p: Vector3) -> void:
 	gastado = true
+	ocupar()
 	var fin := impacto(p)
 	var dir := (fin - position).normalized()
-	var boca := position + dir * 1.25 + Vector3(0, 0.85, 0)
+	var boca := position + dir * 1.62 + Vector3(0, 0.86, 0)
 	juego.efectos.disparo(boca, fin + Vector3(0, 0.6, 0))
 	juego.efectos.disparo(boca + dir * 0.3, fin + Vector3(0, 0.6, 0))
 	juego.sonido.efecto("explosion", position, 2.0, 0.05)

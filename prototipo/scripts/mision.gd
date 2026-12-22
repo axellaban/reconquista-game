@@ -43,7 +43,37 @@ static func cargar(ruta: String) -> Mision:
 		push_error("No se pudo leer la misión: %s" % ruta)
 		return m
 	m._parsear(texto)
+	m._leer_huella("res://assets/niveles/%s_huella.json" % ruta.get_file().get_basename())
 	return m
+
+
+## Lo que ocupa de verdad cada cosa (lo mide blender/construir_nivel.py sobre las mallas), en cuadraditos de 10 cm
+## y engordado con el cuerpo de quien pasa. huella[capa][quién] = bytes, 1 = no entra.
+var huella := {}
+const PASO_HUELLA := 0.1
+
+
+func _leer_huella(ruta: String) -> void:
+	if not FileAccess.file_exists(ruta):
+		return
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ruta))
+	if int(d.ancho) != ancho * 10 or int(d.alto) != alto * 10:
+		push_error("La huella no es de este mapa: hay que reconstruir el nivel")
+		return
+	for par: Array in [["calle", Capa.SUPERFICIE], ["azotea", Capa.AZOTEA]]:
+		huella[par[1]] = {}
+		for quien: String in d.radios:
+			huella[par[1]][quien] = Marshalls.base64_to_raw(d[par[0]][quien])
+
+
+## Una cosa que voló o se corrió deja libre su lugar.
+func borrar_huella(c: Vector2i) -> void:
+	for quien: String in huella.get(Capa.SUPERFICIE, {}):
+		var b: PackedByteArray = huella[Capa.SUPERFICIE][quien]
+		for y in 10:
+			for x in 10:
+				b[(c.y * 10 + y) * ancho * 10 + c.x * 10 + x] = 0
+		huella[Capa.SUPERFICIE][quien] = b
 
 
 func _parsear(texto: String) -> void:

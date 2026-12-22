@@ -164,6 +164,12 @@ func _armar(e: String) -> void:
 			_poner(juego.guardias[0], 14.5, 0, 12.6, 0.0)
 			b.ordenar_canon(juego.canones[0], Vector3(14.5, 0, 12.6))
 			cam.plano(Vector3(29.8, 0.4, 12.3), 7.5, 45.0, 0.0)
+		"rodeo":          # entre la mesa y las sillas: el camino las esquiva
+			_poner(b, 20.3, 0, 17.5)
+			b.ordenar_ir(Vector3i(23, 18, 0), false)
+			_poner(n, 20.4, 0, 16.6)
+			n.ordenar_ir(Vector3i(23, 19, 0), false)
+			cam.plano(Vector3(22.0, 0.4, 18.0), 6.5, 52.0, 0.0)
 		"calle":
 			_poner(b, 8.5, 0, 14.4)
 			_poner(n, 10.0, 0, 13.6)

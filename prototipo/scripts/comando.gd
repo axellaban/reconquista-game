@@ -188,6 +188,18 @@ func alternar_agachado() -> void:
 		corriendo = false
 
 
+func ocupa_lugar() -> bool:
+	return modelo.visible and not escondido()
+
+
+func cede_el_lugar() -> bool:
+	return accion.is_empty()
+
+
+func va_hacia(u: Unidad) -> bool:
+	return u == objetivo or u == cargando
+
+
 func perfil_nav() -> String:
 	return "carro" if carro else perfil
 
@@ -430,7 +442,7 @@ func ordenar_levantar(s: Dictionary) -> String:
 		var previo: Vector3 = puntos[-2] if puntos.size() > 1 else global_position
 		var atras := previo - hasta
 		atras.y = 0.0
-		var cerca := Vector3(hasta.x, 0.0, hasta.z) + atras.normalized() * 0.48
+		var cerca: Vector3 = juego.nav.acomodar(perfil_nav(), Vector3(hasta.x, 0.0, hasta.z) + atras.normalized() * 0.48)
 		if puntos.is_empty():
 			puntos.append(cerca)
 		else:
@@ -602,6 +614,9 @@ func ordenar_mecha(p: Polvora) -> String:
 	return _ir_a_cosa(p, p.celda, "mecha")
 
 
+var _en_la_culata := false
+
+
 func ordenar_canon(c: Canon, blanco: Vector3) -> String:
 	if perfil != "pocero":
 		return "El cañón lo maneja Bautista."
@@ -614,6 +629,7 @@ func ordenar_canon(c: Canon, blanco: Vector3) -> String:
 		return "Demasiado cerca del cañón."
 	if d > Canon.ALCANCE:
 		return "La bala llega hasta %d metros." % int(Canon.ALCANCE)
+	_en_la_culata = false
 	var e := _ir_a_cosa(c, c.celda, "canon")
 	_blanco = blanco
 	return e
@@ -676,11 +692,25 @@ func _procesar_mecha(delta: float) -> void:
 
 func _procesar_canon(delta: float) -> void:
 	var c := cosa as Canon
+	if progreso == 0.0:
+		# primero rodea la cureña hasta quedar atrás de la culata
+		if moviendose():
+			animacion_de_movimiento(mover(delta))
+			return
+		var culata: Vector3 = juego.nav.acomodar(perfil, c.puesto_artillero())
+		if not _en_la_culata and global_position.distance_to(culata) > 0.3:
+			_en_la_culata = true
+			ir_por(juego.nav.rodear(perfil, global_position, culata))
+			return
 	animar("Fixing_Kneeling", 1.4)
 	if progreso == 0.0:
 		juego.sonido.efecto("polvora", global_position, -2.0, 0.0)
 	progreso += delta
 	var listo := c.apuntar(_blanco, delta)
+	# acompaña la culata mientras el cañón gira
+	var sitio := c.puesto_artillero()
+	global_position = global_position.move_toward(Vector3(sitio.x, global_position.y, sitio.z), delta * 2.4)
+	mirar_hacia(c.position - global_position, delta, 9.0)
 	if progreso >= TIEMPO_CANON and listo:
 		var b := _blanco
 		cancelar_accion()
@@ -897,7 +927,7 @@ func soltar() -> void:
 		juego.sonido.efecto("trampilla", g.global_position, -8.0, 0.1)
 		juego.hud.aviso("Cuerpo escondido. Nadie lo va a encontrar ahí.", 2.5)
 	else:
-		g.global_position = Vector3(global_position.x, global_position.y, global_position.z) + _frente() * 0.55
+		g.global_position = juego.nav.acomodar(perfil, global_position + _frente() * 0.55)
 		juego.sonido.efecto("cuerpo", g.global_position, -4.0, 0.08)
 	if g.anim:
 		g.reproducir("Caida", 0.0)
@@ -1007,7 +1037,7 @@ func salir_del_escondite() -> void:
 	modelo.visible = true
 	agachado = true
 	if junto != null:
-		global_position = Mision.celda_a_mundo(junto)
+		global_position = juego.lugar_en(junto)
 	juego.hud.refrescar_habilidades(self)
 
 

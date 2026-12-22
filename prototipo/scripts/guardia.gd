@@ -90,11 +90,11 @@ func configurar(d: Dictionary) -> void:
 		bolsillo = [["tabaco"], ["ginebra"], ["tabaco", "ginebra"], []][absi(_semilla) % 4]
 	if d.tipo == "patrulla":
 		var p0: Vector2i = d.puntos[0].celda
-		global_position = Mision.celda_a_mundo(Vector3i(p0.x, p0.y, capa_guardia))
+		global_position = juego.nav.acomodar(perfil, Mision.celda_a_mundo(Vector3i(p0.x, p0.y, capa_guardia)))
 		punto = 0
 	else:
 		var c: Vector2i = d.centro
-		puesto = Mision.celda_a_mundo(Vector3i(c.x, c.y, capa_guardia))
+		puesto = juego.nav.acomodar(perfil, Mision.celda_a_mundo(Vector3i(c.x, c.y, capa_guardia)))
 		global_position = puesto
 		mirada_base = deg_to_rad(d.angulo)
 		barrido = deg_to_rad(d.barrido)
@@ -265,7 +265,7 @@ func reanimar() -> void:
 		juego.liberar_escondite(escondido_en)
 		var junto: Variant = juego.celda_junto_a(escondido_en, celda())
 		if junto != null:
-			global_position = Mision.celda_a_mundo(junto)
+			global_position = juego.lugar_en(junto)
 		escondido_en = Vector2i(-1, -1)
 	modelo.rotation = Vector3(0, modelo.rotation.y, 0)
 	modelo.position = Vector3.ZERO
@@ -325,8 +325,7 @@ func volar(desde: Vector3, fuerza: float) -> void:
 	var destino := global_position
 	for paso in range(1, 6):
 		var p := global_position + d * fuerza * paso / 5.0
-		var c := Mision.mundo_a_celda(p)
-		if not juego.mision.transitable(capa_guardia, c.x, c.y, "guardia_superficie"):
+		if not juego.nav.libre("guardia_azotea" if capa_guardia == Mision.Capa.AZOTEA else "guardia_superficie", capa_guardia, Vector2(p.x, p.z)):
 			break
 		destino = p
 	var tw := create_tween()
@@ -440,7 +439,7 @@ func _rutina(delta: float) -> bool:
 		var puntos: Array = datos.puntos
 		var actual: Dictionary = puntos[punto]
 		var objetivo := Vector3i(actual.celda.x, actual.celda.y, capa_guardia)
-		if celda() == objetivo:
+		if celda() == objetivo or (not moviendose() and global_position.distance_to(Mision.celda_a_mundo(objetivo)) < 1.0):
 			espera = actual.espera
 			punto = (punto + 1) % puntos.size()
 			return false
@@ -945,6 +944,10 @@ func _pasos(delta: float, se_movio: bool) -> void:
 		juego.sonido.efecto("paso_%d" % randi_range(1, 4), global_position, -9.0, 0.12)
 		if not juego.clima.escampa and capa_guardia == Mision.Capa.SUPERFICIE and not juego.mision.techada(celda().x, celda().y):
 			juego.efectos.salpicar(global_position, 0.8)
+
+
+func ocupa_lugar() -> bool:
+	return visible and activo()
 
 
 func perfil_nav() -> String:

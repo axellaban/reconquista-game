@@ -349,6 +349,9 @@ class Nivel:
                     if k % 3 == 0 and v in "#W":
                         px, py = cx - dx * 0.43, cy + dy * 0.43
                         incl = self.rng.uniform(-0.03, 0.03)
+                        if any(self.s(x + i, y + j) == "n" or (self.s(x + i, y + j) == "c" and "c" in (self.s(x + i - 1, y + j), self.s(x + i + 1, y + j)))
+                               for i in (-1, 0, 1) for j in (-1, 0, 1)):
+                            continue        # ahí está el cañón o la carreta de heno
                         rot = comun.Matrix.Rotation(incl, 4, "X")
                         self.c.cilindro("madera", (px, py, 0.48), 0.075, 1.0, lados=7, rot=rot)
                         self.c.cono("madera", (px, py + incl * 0.4, 1.02), 0.085, 0.03, 0.09, lados=7)
@@ -542,7 +545,7 @@ class Nivel:
                 elif ch == "c":
                     # dos celdas seguidas: la carreta de heno. Una sola: el carro del aguatero, que se mueve y lo pone el juego
                     if self.s(x + 1, y) == "c":
-                        self.pieza("carro_heno", cx + 0.5, cy, 0, 0.06, 1.0)
+                        self.pieza("carro_heno", cx + 0.5, cy - 0.40, 0, 0.04, 1.0)       # contra el cordón: por la calle pasa un caballo
                 elif ch == "L":
                     # farol de aceite: la llama y el vidrio los pone el juego, porque se pueden apagar
                     self.c.caja("piedra", (cx, cy, 0.12), (0.36, 0.36, 0.24))
@@ -591,7 +594,7 @@ class Nivel:
 
     def canon(self, x, y):
         cx, cy, _ = self.centro(x, y)
-        self.pieza("canon", cx, cy, 0, 0.0)
+        self.pieza("canon", cx + 0.6, cy + 1.0, 0, -math.pi / 2 - 0.12, ESCALA_CANON)     # la boca mira al portón
 
     def pabellon(self, x, y):
         """Tres fusiles apoyados formando una pirámide, como en los cuarteles."""
@@ -1057,7 +1060,7 @@ class Nivel:
                 self.c.quad("piedra", [q(c_ - 0.5 / L, 0, h + .02), q(c_ + 0.5 / L, 0, h + .02), q(c_ + 0.5 / L, -gr, h + .12), q(c_ - 0.5 / L, -gr, h + .12)])
                 if (L > 5 and k % 2 == 0) or (3 < L < 5 and k == 0):
                     m = comun.Vector(q(c_, -gr - 0.35, piso))
-                    self.pieza("canon", m.x, m.y, piso, math.atan2(nor[i].y, nor[i].x), 0.52)
+                    self.pieza("canon", m.x, m.y, piso, math.atan2(nor[i].y, nor[i].x) + math.pi / 2, 0.52)
         # adarve: explanada de los baluartes y de las cortinas, y el muro que da al patio
         for k in range(4):
             q5 = [pts[k * 5 + j] for j in range(5)]
@@ -1226,6 +1229,75 @@ class Nivel:
         return objetos
 
 
+# ---------------------------------------------------------------------- huella
+PASO_HUELLA = 0.1
+ESCALA_CANON = 0.8         # la misma que scripts/canon.gd
+RADIOS_HUELLA = {"persona": 0.26, "jinete": 0.42, "carro": 0.60}
+BLANDO = ("hojas", "pastito", "naranja", "agua", "barro")          # se atraviesa sin que se note
+
+
+def huella(nivel, objetos, ruta):
+    """Lo que de verdad ocupa cada cosa a la altura del cuerpo, medido sobre las mallas: por ahí no se camina.
+    Se guarda ya engordada con el radio de quien pasa, en cuadraditos de 10 cm, para la calle y para las azoteas."""
+    import base64
+    import zlib
+    import numpy as np
+    tris = []
+
+    def agregar(malla, matriz):
+        malla.calc_loop_triangles()
+        v = np.array([matriz @ x.co for x in malla.vertices], dtype=float)
+        if len(malla.loop_triangles):
+            t = np.array([x.vertices[:] for x in malla.loop_triangles])
+            tris.append(v[t])
+
+    for o in objetos:
+        if not o.name.startswith("verde") and not any(b in o.name for b in BLANDO):
+            agregar(o.data, o.matrix_world)
+    moldes = {}
+    for p in nivel.piezas:
+        if p["n"] not in moldes:
+            antes = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=os.path.join("assets/piezas", p["n"] + ".glb"))
+            moldes[p["n"]] = next(o for o in bpy.data.objects if o not in antes and o.type == "MESH").data
+        x, z, y = p["p"]
+        m = comun.Matrix.Translation((x, -y, z)) @ comun.Matrix.Rotation(p["r"], 4, "Z") @ comun.Matrix.Diagonal((p["e"][0], p["e"][0], p["e"][1], 1.0))
+        agregar(moldes[p["n"]], m)
+    t = np.concatenate(tris)
+    w, h = round(nivel.ancho / PASO_HUELLA), round(nivel.alto / PASO_HUELLA)
+    dentro = (t[:, :, 0].max(1) > 0) & (t[:, :, 0].min(1) < nivel.ancho) & (-t[:, :, 1].min(1) > 0) & (-t[:, :, 1].max(1) < nivel.alto)
+    t = t[dentro]
+    salida = {"ancho": w, "alto": h, "paso": PASO_HUELLA, "radios": RADIOS_HUELLA}
+    for capa, z0, z1 in (("calle", 0.28, 1.70), ("azotea", ALTO + 0.38, ALTO + 1.70)):
+        ocupa = np.zeros((h, w), bool)
+        for a, b, c in t[(t[:, :, 2].max(1) > z0) & (t[:, :, 2].min(1) < z1)]:
+            n = max(1, int(math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 0.05)))
+            i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+            ok = i + j <= n
+            i, j = i[ok] / n, j[ok] / n
+            q = a + np.outer(i, b - a) + np.outer(j, c - a)
+            q = q[(q[:, 2] > z0) & (q[:, 2] < z1)]
+            cx, cy = np.floor(q[:, 0] / PASO_HUELLA).astype(int), np.floor(-q[:, 1] / PASO_HUELLA).astype(int)
+            ok = (cx >= 0) & (cy >= 0) & (cx < w) & (cy < h)
+            ocupa[cy[ok], cx[ok]] = True
+        salida[capa] = {}
+        for quien, r in RADIOS_HUELLA.items():
+            k = int(math.ceil(r / PASO_HUELLA))
+            gorda = np.zeros_like(ocupa)
+            for dy in range(-k, k + 1):
+                for dx in range(-k, k + 1):
+                    if math.hypot(dx, dy) * PASO_HUELLA <= r:
+                        ys, xs = np.nonzero(ocupa)
+                        ys, xs = ys + dy, xs + dx
+                        ok = (ys >= 0) & (xs >= 0) & (ys < h) & (xs < w)
+                        gorda[ys[ok], xs[ok]] = True
+            salida[capa][quien] = base64.b64encode(gorda.astype(np.uint8).tobytes()).decode()
+            np.save("/tmp/huella_%s_%s.npy" % (capa, quien), np.stack([ocupa, gorda])) if os.environ.get("VER_HUELLA") else None
+    with open(ruta, "w") as f:
+        json.dump(salida, f)
+    print("HUELLA", w, "x", h, len(t), "triangulos")
+
+
 def main():
     args = comun.argumentos()
     ruta_mision, ruta_salida = args[0], args[1]
@@ -1243,6 +1315,7 @@ def main():
     with open(os.path.splitext(ruta_salida)[0] + "_piezas.json", "w") as f:
         json.dump(nivel.piezas, f)
     print("PIEZAS", len(nivel.piezas))
+    huella(nivel, objetos, os.path.splitext(ruta_salida)[0] + "_huella.json")
     verts = sum(len(o.data.vertices) for o in objetos)
     print(f"NIVEL OK: {len(objetos)} objetos, {verts} vertices -> {ruta_salida}")
 

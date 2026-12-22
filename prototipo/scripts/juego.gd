@@ -440,7 +440,7 @@ func _crear_unidades() -> void:
 		c.configurar(d)
 		c.preparar(self, modelos[d.id], 0.86 if d.id == "benito" else 1.0)
 		Estilo.silueta(c.modelo, Color(0.45, 0.85, 1.0, 0.6))
-		c.global_position = Mision.celda_a_mundo(Vector3i(d.x, d.y, d.capa))
+		c.global_position = nav.acomodar(c.perfil, Mision.celda_a_mundo(Vector3i(d.x, d.y, d.capa)))
 		c.fijar_heridas(dif("heridas"))
 		comandos.append(c)
 		c.add_child(_anillo_seleccion())
@@ -2488,12 +2488,22 @@ func escondite_libre_cerca(c: Vector3i, radio: int) -> Variant:
 
 
 ## La celda transitable pegada al escondite más cercana a `desde`.
+## Todos los que caminan por el pueblo.
+func gente() -> Array:
+	return comandos + guardias + ([sereno] if sereno else [])
+
+
+## El punto de la celda donde entra una persona sin meterse adentro de nada.
+func lugar_en(c: Vector3i) -> Vector3:
+	return nav.acomodar("aguatero", Mision.celda_a_mundo(c))
+
+
 func celda_junto_a(e: Vector2i, desde: Vector3i) -> Variant:
 	var mejor: Variant = null
 	var dist := INF
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var n: Vector2i = e + d
-		if not mision.transitable(Mision.Capa.SUPERFICIE, n.x, n.y):
+		if not nav.transitable_para("aguatero", Vector3i(n.x, n.y, Mision.Capa.SUPERFICIE)):
 			continue
 		var dd := Vector2(n - Vector2i(desde.x, desde.y)).length()
 		if dd < dist:
@@ -2703,6 +2713,7 @@ func _aplicar_guardado(d: Dictionary) -> void:
 	for i in mini(ks.size(), canones.size()):
 		canones[i].gastado = ks[i][0]
 		canones[i].rotation.y = ks[i][1]
+		canones[i].ocupar()
 	# refuerzos que ya habían salido
 	var n_ref := int(d.refuerzos)
 	for e in d.guardias:

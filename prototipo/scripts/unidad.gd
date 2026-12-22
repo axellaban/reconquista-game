@@ -11,6 +11,10 @@ const VEL_ESCALERA := 1.6
 const VEL_TENDIDO := 0.7
 const ACELERACION := 6.5         # m/s²: arrancar no es instantáneo
 const FRENADO := 7.5             # m/s²: frena antes de llegar
+var _desviado := false
+var _t_ocupado := 0.0
+var _t_esquiva := 0.0            # cuánto hace que se estorba con alguien
+const SEPARACION := 0.5          # de centro a centro, dos personas que se cruzan
 const RADIO_CUERPO := 0.22       # para no rozar paredes al cortar camino
 ## Velocidad a la que "pisa" cada animación a ritmo 1 (medida con el pie apoyado, tests/medir_pasos.gd):
 ## el ritmo de la animación sigue a la velocidad real para que los pies no patinen.
@@ -105,8 +109,14 @@ func perfil_nav() -> String:
 ## cuando hay paso libre en línea recta, así la marcha es natural y en cualquier ángulo.
 func suavizar(puntos: PackedVector3Array) -> PackedVector3Array:
 	var perfil := perfil_nav()
-	if juego == null or perfil.is_empty() or puntos.size() < 2:
+	if juego == null or perfil.is_empty() or puntos.is_empty():
 		return puntos
+	# desde donde está parado de verdad hasta el primer quiebre, también rodeando
+	if puntos.size() > 1 and puntos[0].y > -0.5 and absf(puntos[0].y - global_position.y) < 0.05 and not tramo_libre(perfil, global_position, puntos[0]):
+		var previo: PackedVector3Array = juego.nav.rodear(perfil, global_position, puntos[0])
+		if previo.size() > 1:
+			previo.append_array(puntos.slice(1))
+			puntos = previo
 	var r := PackedVector3Array()
 	var desde := global_position
 	var i := 0
@@ -127,6 +137,8 @@ func tramo_libre(perfil: String, a: Vector3, b: Vector3) -> bool:
 	var capa_t := Mision.mundo_a_celda(a).z
 	if Mision.mundo_a_celda(b).z != capa_t:
 		return false
+	if capa_t != Mision.Capa.SUBSUELO:
+		return juego.nav.tramo_libre(perfil, a, b)
 	var d := Vector2(b.x - a.x, b.z - a.z)
 	var largo := d.length()
 	if largo < 0.01:
@@ -165,6 +177,15 @@ func mover(delta: float) -> bool:
 	if camino_actual.is_empty():
 		vel_real = 0.0
 		return false
+	if _desviado:
+		# se corrió para dejar pasar a alguien: que la vuelta al camino tampoco roce nada
+		if tramo_libre(perfil_nav(), global_position, camino_actual[0]):
+			_desviado = false
+		else:
+			var vuelta: PackedVector3Array = juego.nav.rodear(perfil_nav(), global_position, camino_actual[0])
+			if vuelta.size() > 1:
+				vuelta.append_array(camino_actual.slice(1))
+				camino_actual = vuelta
 	var destino := camino_actual[0]
 	var dif := destino - global_position
 	var horizontal := Vector2(dif.x, dif.z)
@@ -190,10 +211,71 @@ func mover(delta: float) -> bool:
 			llego.emit()
 	else:
 		global_position += dif.normalized() * paso
+		if not vertical and _esquivar(horizontal.normalized(), delta) and camino_actual.size() == 1 and dif.length() < SEPARACION + 0.15:
+			_t_ocupado += delta
+		else:
+			_t_ocupado = 0.0
+		if _t_ocupado > (0.0 if cede_el_lugar() else 0.5):
+			_t_ocupado = 0.0
+			detener()             # en ese lugar ya hay alguien parado: se queda al lado
+			vel_real = 0.0
+			llego.emit()
+			return true
 	if horizontal.length() > 0.05:
 		# gira más rápido cuando va despacio, como quien da media vuelta
 		mirar_hacia(Vector3(horizontal.x, 0, horizontal.y), delta, lerpf(14.0, 7.0, clampf(vel_real / 4.0, 0.0, 1.0)))
 	return true
+
+
+## ¿Ocupa lugar para los demás? (ni escondido, ni caído, ni a cuestas)
+func ocupa_lugar() -> bool:
+	return visible
+
+
+func radio_de_paso() -> float:
+	return SEPARACION
+
+
+func cede_el_lugar() -> bool:
+	return false
+
+
+## A quién no hay que esquivar porque justamente va hacia él.
+func va_hacia(_u: Unidad) -> bool:
+	return false
+
+
+## Nadie camina por adentro de otro: al cruzarse, cada uno se abre para su lado.
+func _esquivar(rumbo: Vector2, delta: float) -> bool:
+	var perfil := perfil_nav()
+	if juego == null or perfil.is_empty() or global_position.y < -0.5 or not ocupa_lugar():
+		return false
+	if _t_esquiva > 1.6:
+		# en un paso angosto no hay para dónde abrirse: se escurren de costado y siguen
+		_t_esquiva += delta
+		if _t_esquiva > 3.0:
+			_t_esquiva = 0.0
+		return false
+	var toco := false
+	for u: Unidad in juego.gente():
+		if u == self or absf(u.global_position.y - global_position.y) > 0.6 or not u.ocupa_lugar() or va_hacia(u):
+			continue
+		var v := Vector2(global_position.x - u.global_position.x, global_position.z - u.global_position.z)
+		var minimo := maxf(radio_de_paso(), u.radio_de_paso())
+		if v.length() >= minimo:
+			continue
+		toco = true
+		var lado := Vector2(-rumbo.y, rumbo.x)
+		if v.dot(lado) < -0.04:
+			lado = -lado
+		var corre := (lado + v.normalized() * 0.35).normalized() * minf(minimo - v.length(), 1.5 * delta)
+		var nuevo := Vector2(global_position.x, global_position.z) + corre
+		if juego.nav.libre(perfil, Mision.mundo_a_celda(global_position).z, nuevo):
+			global_position.x = nuevo.x
+			global_position.z = nuevo.y
+			_desviado = true
+	_t_esquiva = _t_esquiva + delta if toco else maxf(0.0, _t_esquiva - delta)
+	return toco
 
 
 func mirar_hacia(dir: Vector3, delta: float, rapidez := 10.0) -> void:

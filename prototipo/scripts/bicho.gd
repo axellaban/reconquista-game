@@ -25,6 +25,8 @@ func preparar(j: Node, que: String, celda: Vector3i) -> void:
 	juego = j
 	capa = celda.z
 	position = Mision.celda_a_mundo(celda) + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+	if not _libre(position):
+		position = juego.nav.acomodar("aguatero", position)
 	_casa = position
 	armar(que)
 	rumbo = randf() * TAU
@@ -39,7 +41,7 @@ func _elegir_pose() -> void:
 
 func _libre(p: Vector3) -> bool:
 	var c := Mision.mundo_a_celda(p)
-	return juego.mision.transitable(capa, c.x, c.y, "")
+	return juego.mision.transitable(capa, c.x, c.y, "") and juego.nav._sin_cosas("persona", capa, Vector2(p.x, p.z))
 
 
 func _camino_libre(a: Vector3, b: Vector3) -> bool:

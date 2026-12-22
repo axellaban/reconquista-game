@@ -33,6 +33,7 @@ func preparar(j: Node, c: Vector2i) -> void:
 		mi.rotation.y = d[1]
 		mi.scale = Vector3.ONE * 0.65
 		add_child(mi)
+	juego.nav.estorbo(self, position, Vector2(0.44, 0.42))
 
 
 func encender() -> void:
@@ -100,4 +101,5 @@ func quitar() -> void:
 	encendida = false
 	gastada = true
 	visible = false
+	juego.nav.estorbo(self)
 	juego.cambiar_celda_calle(celda, ".")

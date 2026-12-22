@@ -123,11 +123,15 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_vivo.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_camara.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_choques.gd
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd
 DEMO_RAPIDO=1 godot --headless --path . --script res://tests/demo.gd
 ```
+`test_choques.gd` recorre todos los caminos posibles y un minuto y medio de patrullas midiendo, contra la
+huella real de las mallas, que nadie atraviese muebles, cañones, carros, postes ni a otra persona.
+
 `test_sistemas.gd` recorre noquear → atar → cargar → esconder, la seña, las huellas, el cuerpo
 descubierto (alarma sin derrota), heridas, guardar y cargar, y la captura.
 `demo.gd` juega la partida completa, de la pantalla de título a la voladura (unos 2:15):
@@ -155,7 +159,8 @@ python3 web/preparar_web.py ../web
 el hosting de artifacts; la página los rearma en el navegador.
 
 ## Estructura
-- `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil), geometria (línea de
+- `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil y, adentro
+  de cada nivel, grilla de 20 cm sobre `las_minas_huella.json`, lo que ocupa cada cosa medido al armar el nivel), geometria (línea de
   visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
   animal, caballo, dragon, bicho, bandada, puerta, mirada, escombros, camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
 - `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, lluvia, niebla, fuego,
