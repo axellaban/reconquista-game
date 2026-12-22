@@ -38,6 +38,12 @@ I['ginebra'] = (g('M36 28 Q32 34 32 44 L32 84 Q48 90 64 84 L64 44 Q64 34 60 28 L
     g('M38 50 L58 50 L58 70 L38 70 Z', P, 2) + g('M42 56 L54 56 M42 62 L54 62', w=1.8) + r(['M37 34 L37 46', 'M36 74 L36 82', 'M42 74 L42 84', 'M58 30 L60 46']))
 I['tabaco'] = (g('M10 44 L42 44 L42 60 Q42 78 27 78 Q10 78 10 60 Z', M) + g('M42 52 Q58 52 66 40 L86 28 L88 34 L70 46 Q60 62 42 60 Z', S) + g('M9 44 L43 44', w=5.5) + r(['M16 50 L16 68', 'M22 50 L22 74', 'M29 50 L29 74']) +
     g('M26 36 Q16 26 26 20 Q36 14 28 4 M38 34 Q32 24 42 18', w=2.8, c='#7f7a72'))
+I['acechar'] = (g('M8 8 L40 8 L40 88 L8 88 Z', '#8d5b45') + r(['M8 24 L40 24', 'M8 40 L40 40', 'M8 56 L40 56', 'M8 72 L40 72', 'M24 8 L24 24', 'M16 24 L16 40', 'M30 40 L30 56', 'M16 56 L16 72', 'M26 72 L26 88'], 2) +
+    circ(54, 28, 9, P) + g('M44 22 Q54 10 65 22 L68 25 L42 25 Z', M) + g('M44 40 Q56 34 64 44 L64 68 L70 88 L60 88 L54 70 L48 88 L42 88 L42 44 Z', S) + g('M62 46 L74 34 L84 14', w=6, c=T) + g('M62 46 L74 34 L84 14', w=3, c=M) + circ(51, 28, 1.6, T) + circ(59, 28, 1.6, T))
+I['carro'] = (g('M14 26 Q36 18 58 26 L58 50 Q36 58 14 50 Z', M) + g('M22 23 L22 53 M36 21 L36 55 M50 23 L50 53', w=3.6) + g('M10 58 L62 58 L90 44', w=5.5) + circ(36, 68, 20, 'none', 5) + circ(36, 68, 4.5, T) +
+    r(['M36 50 L36 86', 'M18 68 L54 68', 'M23 55 L49 81', 'M23 81 L49 55'], 2.6) + g('M70 14 q9 13 0 18 q-9 -5 0 -18 z', A, 2.2))
+I['canon'] = (g('M6 34 L70 26 L74 30 L74 44 L70 48 L8 52 Q0 44 6 34 Z', '#5d6468') + g('M26 32 L28 50 M52 28 L54 49', w=3) + circ(40, 66, 19, S, 4.5) + circ(40, 66, 4.5, T) + r(['M40 48 L40 84', 'M22 66 L58 66', 'M27 53 L53 79', 'M27 79 L53 53'], 2.4) +
+    g('M40 66 L6 88', w=6) + g('M78 26 L92 16 M80 37 L95 37 M78 48 L92 58', w=4, c=R))
 I['orden'] = (g('M18 14 L70 10 L78 78 L26 86 Z', P) + g('M28 28 L66 25 M29 38 L67 35 M30 48 L60 46 M31 58 L69 55', w=2.4) + circ(58, 72, 9, R, 2.4) + g('M53 72 L63 72 M58 67 L58 77', w=1.8, c='#6b1510'))
 I['subsuelo'] = (g('M8 26 L88 26', w=5) + g('M30 26 L30 88 M60 26 L60 88', w=5, c=M) + g('M30 38 L60 38 M30 52 L60 52 M30 66 L60 66 M30 80 L60 80', w=4, c=M) + g('M45 4 L45 18 M38 12 L45 19 L52 12', w=3.6, c=R) + r(['M10 34 L24 48', 'M10 46 L24 60', 'M10 58 L24 72', 'M66 34 L84 52', 'M66 46 L84 64', 'M66 58 L84 76']))
 I['superficie'] = (g('M10 50 L46 18 L86 50 L80 50 L80 86 L16 86 L16 50 Z', P) + g('M6 52 L46 16 L90 52', w=5, c=R) + g('M40 86 L40 62 L56 62 L56 86 Z', M) + g('M22 58 L32 58 L32 70 L22 70 Z M64 58 L74 58 L74 70 L64 70 Z', O, 2.4) + r(['M28 44 L40 34', 'M36 46 L48 34', 'M48 46 L58 36']))
@@ -62,7 +68,7 @@ def cursor(ic=None, color=P):
     return s
 CUR = {'normal': cursor(), 'golpear': cursor(I['golpear'], '#e8b0a0'), 'atar': cursor(I['atar']), 'cargar': cursor(I['cargar']), 'soltar': cursor(I['cargar']),
     'revisar': cursor(I['revisar']), 'apagar': cursor(I['apagar']), 'esconder': cursor(I['esconder']), 'cavar': cursor(I['cavar']), 'piedra': cursor(I['piedra']),
-    'ginebra': cursor(I['ginebra']), 'tabaco': cursor(I['tabaco']), 'subir': cursor(I['subsuelo']),
+    'canon': cursor(I['canon'], '#e8b0a0'), 'mecha': cursor(I['plantar'], '#e8b0a0'), 'carro': cursor(I['carro']), 'ginebra': cursor(I['ginebra']), 'tabaco': cursor(I['tabaco']), 'subir': cursor(I['subsuelo']),
     'no': cursor() + circ(38, 36, 11, 'none', 4, R) + g('M30.5 28.5 L45.5 43.5', w=4, c=R)}
 
 if __name__ == '__main__':

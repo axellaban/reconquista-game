@@ -9,6 +9,7 @@ const PERFILES := {
 	"aguatero": [Mision.Capa.SUPERFICIE, Mision.Capa.AZOTEA],
 	"guardia_superficie": [Mision.Capa.SUPERFICIE],
 	"guardia_azotea": [Mision.Capa.AZOTEA],
+	"carro": [Mision.Capa.SUPERFICIE],
 }
 const VECINOS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -77,6 +78,31 @@ func abrir_subsuelo(x: int, y: int) -> void:
 	if not a.has_point(id_de(c)):
 		a.add_point(id_de(c), Mision.celda_a_mundo(c))
 	_conectar_vecinos(a, "pocero", c)
+
+
+## Una celda de la calle se liberó o se ocupó (el carro, un barril que voló): se rehacen sus uniones.
+func rehacer_calle(x: int, y: int) -> void:
+	var c := Vector3i(x, y, Mision.Capa.SUPERFICIE)
+	for perfil: String in PERFILES:
+		if not Mision.Capa.SUPERFICIE in PERFILES[perfil]:
+			continue
+		var a: AStar3D = grafos[perfil]
+		if mision.transitable(c.z, x, y, perfil):
+			if not a.has_point(id_de(c)):
+				a.add_point(id_de(c), Mision.celda_a_mundo(c))
+			_conectar_vecinos(a, perfil, c)
+			for d in VECINOS:
+				if d.x == 0 or d.y == 0:
+					_conectar_vecinos(a, perfil, c + Vector3i(d.x, d.y, 0))
+		elif a.has_point(id_de(c)):
+			a.remove_point(id_de(c))
+			# las diagonales que rozaban la esquina ya no pasan
+			for sx: int in [-1, 1]:
+				for sy: int in [-1, 1]:
+					var p := id_de(c + Vector3i(sx, 0, 0))
+					var q := id_de(c + Vector3i(0, sy, 0))
+					if a.has_point(p) and a.has_point(q) and a.are_points_connected(p, q):
+						a.disconnect_points(p, q)
 
 
 func transitable_para(perfil: String, c: Vector3i) -> bool:

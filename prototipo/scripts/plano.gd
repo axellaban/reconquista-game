@@ -70,6 +70,10 @@ func _draw() -> void:
 				draw_rect(r, Color(TINTA, 0.80 if ch == "#" else 0.45))
 			elif ch == "c" or ch == "b":
 				draw_rect(r.grow(-_k * 0.2), Color(TINTA, 0.55))
+			elif ch == "p":
+				draw_circle(r.get_center(), _k * 0.36, Color(0.64, 0.15, 0.11, 0.85))
+			elif ch == "n":
+				draw_line(r.get_center() + Vector2(-_k * 0.5, 0), r.get_center() + Vector2(_k * 0.4, 0), Color(TINTA, 0.9), _k * 0.28)
 			elif ch == "A":
 				draw_arc(r.get_center(), _k * 0.4, 0, TAU, 14, TINTA, 1.5)
 			elif ch in "P" and (x + y) % 3 == 0:

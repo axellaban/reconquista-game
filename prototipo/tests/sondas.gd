@@ -82,6 +82,27 @@ func _armar(e: String) -> void:
 				_poner(fila[k], 11.0 + k * 1.15, 0, 11.6 - k * 0.0, 60.0)
 				fila[k].modelo.rotation.y = 0.75
 			cam.plano(Vector3(13.3, 0.9, 11.6), 4.2, 45.0, 0.0)
+		"carro":
+			_poner(n, 11.0, 0, 12.6)
+			juego.carros[0].position = Vector3(8.5, 0, 12.5)
+			n.carro = juego.carros[0]
+			juego.carros[0].tomar(n)
+			n.ordenar_ir(Vector3i(15, 12, 0), false)
+			cam.plano(Vector3(12.0, 0.4, 12.5), 6.5, 45.0, 0.0)
+		"polvora":
+			_poner(b, 26.6, 0, 12.4)
+			juego.polvorines[0].encender()
+			cam.plano(Vector3(27.5, 0.4, 12.0), 7.5, 45.0, 0.0)
+		"estallido":
+			_poner(b, 20.0, 0, 13.4)
+			cam.plano(Vector3(25.5, 0.6, 12.0), 11.0, 45.0, 0.0)
+			juego.polvorines[0].encender()
+			juego.polvorines[0].t = 1.05
+		"canon":
+			_poner(b, 32.4, 0, 12.2)
+			_poner(juego.guardias[0], 14.5, 0, 12.6, 0.0)
+			b.ordenar_canon(juego.canones[0], Vector3(14.5, 0, 12.6))
+			cam.plano(Vector3(29.8, 0.4, 12.3), 7.5, 45.0, 0.0)
 		"calle":
 			_poner(b, 8.5, 0, 14.4)
 			_poner(n, 10.0, 0, 13.6)

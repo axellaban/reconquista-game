@@ -360,7 +360,104 @@ func _correr() -> void:
 	await _esperar(0.3)
 	comprobar(juego.nivel_vista == Mision.Capa.SUPERFICIE, "y al bajar también")
 
+	print("== Al acecho")
+	_congelar_todos()
+	juego.alarma_activa = false
+	b.cancelar_accion()
+	if b.cargando:
+		b.soltar()
+	b.escondite = Vector2i(-1, -1)
+	b.modelo.visible = true
+	b.global_position = Mision.celda_a_mundo(Vector3i(20, 14, 0))
+	var presa_a: Guardia = null
+	for ga in _soldados():
+		ga.global_position = Vector3(3.5 + juego.guardias.find(ga), 0, 1.5)
+		ga.estado = Guardia.Estado.RUTINA
+		ga.escondido_en = Vector2i(-1, -1)
+		presa_a = ga
+	comprobar(b.acechar().is_empty() and b.accion == "acechar" and b.agachado, "Bautista se pone al acecho")
+	await _esperar(0.5)
+	comprobar(b.accion == "acechar", "si no pasa nadie, espera")
+	presa_a.global_position = Vector3(18.4, 0, 14.5)
+	await _hasta(func(): return not presa_a.activo(), 6.0)
+	comprobar(not presa_a.activo(), "al soldado que pasa a mano le da solo")
+	await _hasta(func(): return b.accion == "acechar", 4.0)
+	comprobar(b.accion == "acechar", "y sigue al acecho")
+	b.cancelar_accion()
+	presa_a.global_position = Vector3(3.5, 0, 1.5)
+	var barril_a := Vector2i(2, 12)
+	b.global_position = Mision.celda_a_mundo(Vector3i(3, 12, 0))
+	b.ordenar_esconderse_en(barril_a)
+	await _hasta(func(): return b.escondido(), 6.0)
+	b.acechar()
+	comprobar(b.escondido() and b.accion == "acechar", "también se acecha desde adentro de un escondite")
+	b.cancelar_accion()
+
+	print("== El carro del aguatero")
+	var ben: Comando = juego.comandos[1]
+	var carro_t: Carro = juego.carros[0]
+	ben.cancelar_accion()
+	ben.agachado = false
+	ben.escondite = Vector2i(-1, -1)
+	ben.modelo.visible = true
+	ben.global_position = Mision.celda_a_mundo(Vector3i(4, 13, 0))
+	comprobar(carro_t.celda == Vector2i(2, 12) and not juego.nav.transitable_para("pocero", Vector3i(2, 12, 0)), "el carro quieto ocupa su celda")
+	comprobar(ben.ordenar_carro().is_empty(), "Benito va al carro")
+	await _hasta(func(): return ben.carro != null, 8.0)
+	comprobar(ben.carro == carro_t and juego.nav.transitable_para("pocero", Vector3i(2, 12, 0)), "agarra las varas y la celda queda libre")
+	comprobar(ben.ordenar_ir(Vector3i(15, 12, 0), true) and not ben.corriendo, "con el carro no corre")
+	await _hasta(func(): return not ben.moviendose(), 30.0)
+	comprobar(b.escondido() and b.global_position.distance_to(Vector3(13.4, 0, 12.5)) < 1.6, "Bautista viaja escondido adentro (%.1f)" % b.global_position.x)
+	comprobar(carro_t.position.distance_to(ben.global_position) < Carro.LARGO + 0.5, "el carro lo sigue a un largo de varas")
+	var ofi: Guardia = null
+	for go in juego.guardias:
+		if go.oficial:
+			ofi = go
+	comprobar(juego.disfrazado(ben, ofi), "con el carro no desconfía ni el oficial")
+	juego.guardar_partida()
+	comprobar(ben.soltar_carro().is_empty() and ben.carro == null, "lo apoya")
+	comprobar(not juego.disfrazado(ben, ofi) and juego.mision.sup(carro_t.celda.x, carro_t.celda.y) == "c" and juego.escondites[carro_t.celda] == b,
+			"queda como escondite en el lugar nuevo, con Bautista adentro")
+	b.salir_del_escondite()
+	comprobar(not b.escondido() and absf(b.global_position.x - carro_t.position.x) < 2.0, "y sale al lado")
+	var guardado_c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ruta))
+	comprobar(guardado_c.carros[0].lleva == "benito" and int(guardado_c.carros[0].celda[0]) > 10, "la partida guarda dónde está el carro y quién lo lleva")
+	carro_t.restaurar(guardado_c.carros[0])
+	comprobar(carro_t.celda == Vector2i(int(guardado_c.carros[0].celda[0]), int(guardado_c.carros[0].celda[1])), "y lo devuelve ahí")
+
+	print("== Pólvora y cañón de la calle")
+	b.global_position = Mision.celda_a_mundo(Vector3i(27, 12, 0))
+	ben.global_position = Mision.celda_a_mundo(Vector3i(6, 14, 0))
+	var pol: Polvora = juego.polvorines[0]
+	b.t_gracia = 0.0
+	var her_b: int = b.heridas
+	comprobar(b.ordenar_plantar().is_empty(), "en la calle, la pólvora es la del regimiento")
+	await _hasta(func(): return pol.encendida, 12.0)
+	comprobar(pol.encendida, "prende la mecha")
+	b.ordenar_ir(Vector3i(20, 14, 0), true)
+	presa_a.estado = Guardia.Estado.RUTINA
+	presa_a.global_position = pol.position + Vector3(2.0, 0, 1.0)
+	var lejos_p: Guardia = _soldados().filter(func(x): return x != presa_a)[0]
+	lejos_p.estado = Guardia.Estado.RUTINA
+	lejos_p.global_position = Vector3(12.5, 0, 12.5)
+	await _hasta(func(): return pol.gastada, 15.0)
+	comprobar(pol.gastada and not presa_a.activo(), "estalla y deja tirado al que estaba al lado")
+	comprobar(b.heridas == her_b, "Bautista se alejó a tiempo")
+	comprobar(lejos_p.estado == Guardia.Estado.BUSCAR, "los demás van a ver")
+	comprobar(juego.mision.sup(pol.celda.x, pol.celda.y) == "." and juego.nav.transitable_para("pocero", Vector3i(pol.celda.x, pol.celda.y, 0)), "la celda queda libre")
+	var can: Canon = juego.canones[0]
+	b.global_position = Mision.celda_a_mundo(Vector3i(31, 13, 0))
+	b.detener()
+	lejos_p.global_position = Vector3(12.5, 0, 12.5)
+	comprobar(not b.ordenar_canon(can, can.position + Vector3(2, 0, 0)).is_empty(), "no dispara a lo que tiene encima")
+	comprobar(b.ordenar_canon(can, lejos_p.global_position).is_empty(), "Bautista va al cañón")
+	await _hasta(func(): return not lejos_p.activo(), 25.0)
+	comprobar(can.gastado and not lejos_p.activo(), "gira, dispara y el blanco queda fuera de combate")
+	comprobar(can.impacto(Vector3(31.5, 0, 2.5)).z > 9.5, "las paredes paran la bala")
+	comprobar(not b.ordenar_canon(can, Vector3(12, 0, 12)).is_empty(), "había un solo tiro")
+
 	print("== Captura")
+	b.t_gracia = 0.0
 	var antes_fin: bool = juego.terminado
 	juego.herir(b, null)
 	comprobar(not antes_fin and juego.terminado and not juego.victoria, "sin heridas que aguantar, los atrapan")

@@ -10,6 +10,10 @@ const RUIDO_CIMIENTO := 5.0
 const RUIDO_PLANTAR := 5.0
 const RUIDO_SILBIDO := 7.5
 const RUIDO_PIEDRA := 5.0
+const ALCANCE_ACECHO := 2.6
+const TIEMPO_MECHA := 1.8
+const TIEMPO_CANON := 3.5
+const VEL_CARRO := 1.35
 const RUIDO_GOLPE := 2.5
 const GRACIA_HERIDA := 3.0
 const ALCANCE_PIEDRA := 11.0
@@ -41,6 +45,10 @@ var heridas_max := 2
 var t_gracia := 0.0                  # tras una herida, unos segundos para reaccionar
 var cargando: Guardia = null
 var escondite := Vector2i(-1, -1)
+var carro: Carro = null              # el carro que lleva Benito
+var cosa: Node3D = null              # carro, barril de pólvora o cañón hacia el que va
+var _blanco := Vector3.ZERO
+var _desde_acecho := false
 var quemado := false                  # lo vieron con la alarma dada: el disfraz ya no sirve
 var objetivo: Guardia = null          # a quién va a golpear, atar o alzar
 var _que_hara := ""
@@ -96,9 +104,9 @@ func puede(habilidad: String) -> bool:
 func habilidades() -> Array:
 	if perfil == "pocero":
 		return [["cavar", "Cavar", "F"], ["plantar", "Pólvora", "G"], ["golpear", "Golpear", "X"],
-				["cargar", "Soltar" if cargando else "Cargar", "V"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
+				["cargar", "Soltar" if cargando else "Cargar", "V"], ["acechar", "Al acecho", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 	return [["silbar", "Silbar", "F"], ["piedra", "Piedra", "G"], ["agua", "Agua", "H"],
-			["atar", "Atar", "X"], ["apagar", "Apagar", "L"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
+			["atar", "Atar", "X"], ["apagar", "Apagar", "L"], ["carro", "Soltar carro" if carro else "Carro", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 
 
 func escondido() -> bool:
@@ -113,6 +121,8 @@ func velocidad() -> float:
 	var v := super.velocidad()
 	if cargando:
 		v = VEL_CARGANDO
+	if carro:
+		v = minf(v, VEL_CARRO)
 	if heridas == 1 and heridas_max > 1:
 		v *= 0.85
 	return v
@@ -130,16 +140,18 @@ func ordenar_ir(destino: Vector3i, correr: bool) -> bool:
 	cancelar_accion()
 	if escondido():
 		salir_del_escondite()
-	var puntos: PackedVector3Array = juego.nav.camino(perfil, celda(), destino)
+	var puntos: PackedVector3Array = juego.nav.camino(perfil_nav(), celda(), destino)
 	if puntos.is_empty():
 		return false
-	corriendo = correr and not agachado and cargando == null
+	corriendo = correr and not agachado and cargando == null and carro == null
 	ir_por(puntos)
 	return true
 
 
 func cancelar_accion() -> void:
 	accion = ""
+	_desde_acecho = false
+	cosa = null
 	cola_cavar.clear()
 	celda_cavando = Vector2i(-1, -1)
 	progreso = 0.0
@@ -153,6 +165,8 @@ func cancelar_accion() -> void:
 func alternar_agachado() -> void:
 	if cargando or escondido():
 		return
+	if carro and not soltar_carro().is_empty():
+		return
 	if not agachado:
 		agachado = true
 	elif not tendido:
@@ -164,7 +178,7 @@ func alternar_agachado() -> void:
 
 
 func perfil_nav() -> String:
-	return perfil
+	return "carro" if carro else perfil
 
 
 func pose_tendida() -> bool:
@@ -202,6 +216,8 @@ func ordenar_plantar() -> String:
 	var c := celda()
 	if perfil != "pocero":
 		return ""
+	if c.z == Mision.Capa.SUPERFICIE:
+		return ordenar_mecha(juego.polvora_cerca(global_position))
 	if juego.carga_lista:
 		return "La pólvora ya está colocada."
 	if c.z != Mision.Capa.SUBSUELO or not juego.mision.es_objetivo(c.x, c.y):
@@ -406,6 +422,182 @@ func tirar_piedra(destino: Vector3) -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ al acecho
+## Se queda quieto en la sombra, junto a una puerta o adentro de un barril: al primer soldado
+## que pase a mano le da el palazo sin que haya que ordenárselo.
+func acechar() -> String:
+	if perfil != "pocero":
+		return "Al acecho se pone Bautista."
+	if accion == "acechar":
+		cancelar_accion()
+		return ""
+	if cargando:
+		return "Con un cuerpo a cuestas no puede. Soltalo (V)."
+	if capa() == Mision.Capa.SUBSUELO:
+		return "En el sótano no pasa ningún soldado."
+	cancelar_accion()
+	if not escondido():
+		agachado = true
+		tendido = false
+	corriendo = false
+	accion = "acechar"
+	juego.efectos.anillo(global_position, ALCANCE_ACECHO, Color(1.0, 0.62, 0.3))
+	return ""
+
+
+func _procesar_acechar() -> void:
+	if not escondido():
+		animar("Crouch_Idle_Loop")
+	var presa := _presa()
+	if presa == null:
+		return
+	if escondido():
+		salir_del_escondite()
+	agachado = false
+	corriendo = true
+	objetivo = presa
+	_que_hara = "golpe"
+	_desde_acecho = true
+	_t_repath = 0.0
+	accion = "acercarse"
+
+
+## El soldado más cercano a mano, sin pared de por medio y que no lo tenga ya visto.
+func _presa() -> Guardia:
+	var mejor: Guardia = null
+	var dist := ALCANCE_ACECHO
+	var yo := Vector2(global_position.x, global_position.z)
+	for g: Guardia in juego.guardias:
+		if not g.activo() or g.estado == Guardia.Estado.ALARMA or absf(g.global_position.y - global_position.y) > 1.0:
+			continue
+		var p := Vector2(g.global_position.x, g.global_position.z)
+		var d := yo.distance_to(p)
+		if d < dist and Geometria.visible(juego.mision, Mision.Capa.SUPERFICIE, yo, p, false):
+			dist = d
+			mejor = g
+	return mejor
+
+
+# ------------------------------------------------------------------ el carro
+## Benito va hasta su carro y agarra las varas; si ya lo lleva, lo apoya donde está.
+func ordenar_carro() -> String:
+	if perfil != "aguatero":
+		return "Del carro tira Benito."
+	if carro:
+		return soltar_carro()
+	if capa() != Mision.Capa.SUPERFICIE:
+		return "El carro está en la calle."
+	var c: Carro = juego.carro_cerca(global_position)
+	if c == null:
+		return "El carro está lejos: acercá a Benito."
+	if c.pasajero() == self:
+		salir_del_escondite()
+	return _ir_a_cosa(c, c.celda, "carro")
+
+
+func soltar_carro() -> String:
+	if carro == null:
+		return ""
+	if not carro.apoyar():
+		return "Ahí no se puede dejar el carro."
+	carro = null
+	detener()
+	juego.hud.refrescar_habilidades(self)
+	return ""
+
+
+# ------------------------------------------------------------------ pólvora y cañón de la calle
+func ordenar_mecha(p: Polvora) -> String:
+	if perfil != "pocero":
+		return "De la pólvora se ocupa Bautista."
+	if p == null:
+		return "La pólvora va en el sótano, justo debajo de la cuadra. En la calle, solo si hay barriles del regimiento cerca."
+	if cargando:
+		return "Primero tiene que soltar el cuerpo (V)."
+	return _ir_a_cosa(p, p.celda, "mecha")
+
+
+func ordenar_canon(c: Canon, blanco: Vector3) -> String:
+	if perfil != "pocero":
+		return "El cañón lo maneja Bautista."
+	if c == null or c.gastado:
+		return "No hay ningún cañón cargado cerca."
+	if cargando:
+		return "Primero tiene que soltar el cuerpo (V)."
+	var d := Vector2(blanco.x - c.position.x, blanco.z - c.position.z).length()
+	if d < 4.0:
+		return "Demasiado cerca del cañón."
+	if d > Canon.ALCANCE:
+		return "La bala llega hasta %d metros." % int(Canon.ALCANCE)
+	var e := _ir_a_cosa(c, c.celda, "canon")
+	_blanco = blanco
+	return e
+
+
+## Camina hasta quedar al lado de algo de la calle y ahí empieza `que`.
+func _ir_a_cosa(que_cosa: Node3D, donde: Vector2i, que: String) -> String:
+	cancelar_accion()
+	if escondido():
+		salir_del_escondite()
+	var c := celda()
+	if maxi(absi(c.x - donde.x), absi(c.y - donde.y)) > 1:
+		var junto: Variant = juego.celda_junto_a(donde, c)
+		var puntos: PackedVector3Array = juego.nav.camino(perfil, c, junto) if junto != null else PackedVector3Array()
+		if puntos.is_empty():
+			return "%s no puede llegar hasta ahí." % nombre
+		ir_por(puntos)
+	cosa = que_cosa
+	_que_hara = que
+	accion = "ir_cosa"
+	return ""
+
+
+func _procesar_ir_cosa(delta: float) -> bool:
+	if moviendose():
+		var movio := mover(delta)
+		animacion_de_movimiento(movio)
+		return movio
+	mirar_hacia(cosa.global_position - global_position, 1.0, 100.0)
+	progreso = 0.0
+	match _que_hara:
+		"carro":
+			var c := cosa as Carro
+			cancelar_accion()
+			if c.lleva == null:
+				agachado = false
+				corriendo = false
+				carro = c
+				c.tomar(self)
+				juego.hud.refrescar_habilidades(self)
+				juego.tomo_el_carro(c)
+		_:
+			accion = _que_hara
+	return false
+
+
+func _procesar_mecha(delta: float) -> void:
+	animar("Fixing_Kneeling", 1.6)
+	progreso += delta
+	if progreso >= TIEMPO_MECHA:
+		var p := cosa as Polvora
+		cancelar_accion()
+		p.encender()
+		juego.hud.aviso("¡La mecha arde! %d segundos: aléjense." % int(Polvora.MECHA), 3.5)
+
+
+func _procesar_canon(delta: float) -> void:
+	var c := cosa as Canon
+	animar("Fixing_Kneeling", 1.4)
+	if progreso == 0.0:
+		juego.sonido.efecto("polvora", global_position, -2.0, 0.0)
+	progreso += delta
+	var listo := c.apuntar(_blanco, delta)
+	if progreso >= TIEMPO_CANON and listo:
+		var b := _blanco
+		cancelar_accion()
+		c.disparar(b)
+
+
 # ------------------------------------------------------------------ neutralizar
 ## Va hasta el soldado y le da un palazo (solo si no está con la alarma encima).
 func ordenar_golpear(g: Guardia) -> String:
@@ -465,6 +657,9 @@ func _procesar_acercarse(delta: float) -> bool:
 		cancelar_accion()
 		return false
 	var d := Vector2(objetivo.global_position.x - global_position.x, objetivo.global_position.z - global_position.z).length()
+	if _desde_acecho and d > ALCANCE_ACECHO + 1.6:
+		acechar()              # se le escapó: vuelve a esperar
+		return false
 	var misma_capa := absf(objetivo.global_position.y - global_position.y) < 1.0
 	if d <= ALCANCE_MANO and misma_capa:
 		detener()
@@ -529,6 +724,8 @@ func _procesar_golpe(delta: float) -> void:
 	if progreso >= 0.75:
 		accion = ""
 		objetivo = null
+		if _desde_acecho:
+			acechar()
 
 
 func _procesar_atar(delta: float) -> void:
@@ -757,6 +954,14 @@ func _process(delta: float) -> void:
 			_procesar_apagar(delta)
 		"esconderse":
 			se_movio = _procesar_esconderse(delta)
+		"acechar":
+			_procesar_acechar()
+		"ir_cosa":
+			se_movio = _procesar_ir_cosa(delta)
+		"mecha":
+			_procesar_mecha(delta)
+		"canon":
+			_procesar_canon(delta)
 		_:
 			if escondido():
 				pass
@@ -887,6 +1092,10 @@ func progreso_accion() -> float:
 		return progreso / TIEMPO_PLANTAR
 	if accion == "atar":
 		return progreso / TIEMPO_ATAR
+	if accion == "mecha":
+		return progreso / TIEMPO_MECHA
+	if accion == "canon":
+		return minf(progreso / TIEMPO_CANON, 1.0)
 	if accion == "revisar":
 		return progreso / TIEMPO_REVISAR
 	if accion == "apagar":
@@ -915,8 +1124,18 @@ func texto_estado() -> String:
 			hace = "va al farol"
 		"apagar":
 			hace = "apagando el farol"
+		"acechar":
+			hace = "al acecho"
+		"ir_cosa":
+			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón"}.get(_que_hara, "")
+		"mecha":
+			hace = "prendiendo la mecha"
+		"canon":
+			hace = "cargando y apuntando el cañón"
 	if escondido():
-		return "escondido"
+		return "al acecho, escondido" if accion == "acechar" else "escondido"
+	if carro:
+		hace = "tira del carro"
 	var partes: Array[String] = []
 	if not hace.is_empty():
 		partes.append(hace)

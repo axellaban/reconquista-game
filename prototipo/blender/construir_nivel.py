@@ -88,7 +88,7 @@ class Nivel:
 
     # ------------------------------------------------------------------ suelo
     def suelo(self):
-        colores = {".": "barro", "c": "barro", "L": "barro", "P": "ladrillo", "A": "ladrillo",
+        colores = {".": "barro", "c": "barro", "p": "barro", "n": "barro", "L": "barro", "P": "ladrillo", "A": "ladrillo",
                    "b": "ladrillo", "_": "baldosa", "T": "baldosa", "D": "baldosa", "G": "barro"}
         for ch in MUEBLES:
             colores[ch] = "baldosa"
@@ -477,12 +477,9 @@ class Nivel:
                     self.pieza("barril", cx - 0.22, cy - 0.2, 0, self.rng.uniform(0, 6.28), 0.82)
                     self.pieza("barril", cx + 0.25, cy + 0.2, 0, self.rng.uniform(0, 6.28), 0.80)
                 elif ch == "c":
-                    self.c.caja("madera_clara", (cx, cy, 0.75), (1.6, 0.9, 0.12))
-                    for dy in (-0.42, 0.42):
-                        self.c.caja("madera", (cx, cy + dy, 0.95), (1.6, 0.06, 0.4))
-                    for dy in (-0.52, 0.52):
-                        self.c.cilindro("madera", (cx, cy + dy, 0.6), 0.6, 0.08, lados=14, eje="y")
-                    self.c.caja("madera", (cx + 1.3, cy, 0.6), (1.4, 0.08, 0.08))
+                    # dos celdas seguidas: la carreta de heno. Una sola: el carro del aguatero, que se mueve y lo pone el juego
+                    if self.s(x + 1, y) == "c":
+                        self.pieza("carro_heno", cx + 0.5, cy, 0, 0.06, 1.0)
                 elif ch == "L":
                     # farol de aceite: la llama y el vidrio los pone el juego, porque se pueden apagar
                     self.c.caja("piedra", (cx, cy, 0.12), (0.36, 0.36, 0.24))
@@ -628,19 +625,6 @@ class Nivel:
         self.c.caja("ladrillo", (cx, cy, ALTO + 1.13), (0.55, 0.55, 0.08))
         self.c.caja("ventana", (cx, cy, ALTO + 1.18), (0.3, 0.3, 0.04))
 
-    def carro_agua(self, x, y):
-        """El carro del aguatero: una pipa acostada sobre dos ruedas grandes."""
-        cx, cy, _ = self.centro(x, y)
-        for dy in (-0.55, 0.55):
-            self.c.cilindro("madera", (cx, cy + dy, 0.75), 0.75, 0.08, lados=16, eje="y")
-            self.c.cilindro("hierro", (cx, cy + dy, 0.75), 0.12, 0.12, lados=8, eje="y")
-        self.c.cilindro("madera_clara", (cx, cy, 1.15), 0.48, 1.25, lados=14, eje="x")
-        for dx in (-0.45, 0.0, 0.45):
-            self.c.cilindro("hierro", (cx + dx, cy, 1.15), 0.5, 0.05, lados=14, eje="x")
-        for dy in (-0.35, 0.35):
-            self.c.caja("madera", (cx + 1.2, cy + dy, 0.85), (1.6, 0.07, 0.07))
-        self.c.cilindro("cuero", (cx - 0.6, cy, 0.95), 0.08, 0.6, lados=6)
-
     def vecindario(self):
         # cuartel: cañón, pabellones de armas y garita junto al portón
         self.canon(22, 6)
@@ -666,11 +650,6 @@ class Nivel:
                         dx, dy = junto[0]
                         cx, cy, _ = self.centro(x, y)
                         self.maceta(cx + dx * 0.32, cy - dy * 0.32)
-        # carro de aguatero en la carreta suelta de la calle
-        for y in range(self.alto):
-            for x in range(self.ancho):
-                if self.s(x, y) == "c" and "c" not in (self.s(x - 1, y), self.s(x + 1, y)):
-                    self.carro_agua(x, y)
 
     # ------------------------------------------------------------------ muebles
     def muebles(self):

@@ -10,7 +10,7 @@ const NOMBRES_CAPA := {"subsuelo": Capa.SUBSUELO, "superficie": Capa.SUPERFICIE,
 
 const SUP_TRANSITABLE := "._PDGT"
 const SUP_BLOQUEA_VISION := "#W"
-const SUP_COBERTURA_BAJA := "cbAkmualro"     # tapa a quien va agachado detrás (también los muebles)
+const SUP_COBERTURA_BAJA := "cbpnAkmualro"     # tapa a quien va agachado detrás (también los muebles)
 const SUP_MUEBLES := "kmualro"
 const SUP_TECHADA := "_TDG#Wkmualro"         # celdas con techo encima (nadie las ve desde arriba)
 
@@ -142,6 +142,8 @@ func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
 		return false
 	match capa:
 		Capa.SUPERFICIE:
+			if perfil == "carro":          # el carro del aguatero no sale de la calle
+				return sup(x, y) == "."
 			# la casa alquilada es el refugio: los soldados no entran a las casas de los vecinos
 			if perfil.begins_with("guardia") and sup(x, y) != "." and zona_inicio.grow(1).has_point(Vector2i(x, y)):
 				return false
@@ -164,7 +166,22 @@ func bloquea_vision(capa: int, x: int, y: int) -> bool:
 
 ## La calle pública: ahí un aguatero no llama la atención.
 func es_calle(x: int, y: int) -> bool:
-	return sup(x, y) in ".Lc" and not techada(x, y)
+	return sup(x, y) in ".Lcpn" and not techada(x, y)
+
+
+## Las celdas de la calle con esa letra (carro suelto, pólvora, cañón).
+func celdas_con(letra: String) -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	for y in alto:
+		for x in ancho:
+			if sup(x, y) == letra:
+				r.append(Vector2i(x, y))
+	return r
+
+
+func cambiar_superficie(c: Vector2i, letra: String) -> void:
+	var fila := superficie[c.y]
+	superficie[c.y] = fila.substr(0, c.x) + letra + fila.substr(c.x + 1)
 
 
 ## Barriles y carretas: ahí se esconde un comando o un cuerpo (uno por celda).

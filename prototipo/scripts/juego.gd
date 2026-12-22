@@ -14,6 +14,7 @@ const COLORES_RUIDO := {
 	"cavar": Color(0.95, 0.75, 0.35), "plantar": Color(0.95, 0.45, 0.25),
 	"silbido": Color(0.7, 0.85, 1.0), "piedra": Color(0.85, 0.85, 0.8),
 	"perro": Color(1.0, 0.55, 0.4), "grito": Color(1.0, 0.4, 0.3),
+	"explosion": Color(1.0, 0.62, 0.25),
 	"golpe": Color(0.95, 0.6, 0.45), "disparo": Color(1.0, 0.3, 0.2),
 }
 const DUR_ALARMA := 45.0
@@ -83,7 +84,11 @@ var t_alarma := 0.0
 var refuerzos_llamados := 0
 var campana_pedida := false
 var stats := {"noqueados": 0, "atados": 0, "cuerpos_escondidos": 0, "cuerpos_descubiertos": 0,
-		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0}
+		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0, "explosiones": 0}
+var carros: Array[Carro] = []
+var polvorines: Array[Polvora] = []
+var canones: Array[Canon] = []
+var t_aturdidos := 0.0                # después de una explosión zumban los oídos: se oye la mitad
 var escondites := {}                   # Vector2i -> Node (o null si está libre)
 var huellas: Array = []                # [{id, pos, edad, hondas}]
 var senuelos: Array = []               # [{tipo, pos, nodo, reservado, tomado}]
@@ -130,6 +135,7 @@ func _ready() -> void:
 	_crear_unidades()
 	for e in mision.escondites():
 		escondites[e] = null
+	_cosas_de_la_calle()
 	_vecindario()
 	luces = Luces.new()
 	add_child(luces)
@@ -448,6 +454,98 @@ func _crear_guardia(d: Dictionary) -> Guardia:
 	add_child(cono)
 	cono.preparar(g, mision)
 	return g
+
+
+## Lo que se puede usar en la calle: el carro del aguatero, la pólvora del regimiento y su cañón.
+func _cosas_de_la_calle() -> void:
+	for c in mision.celdas_con("c"):
+		if mision.sup(c.x - 1, c.y) != "c" and mision.sup(c.x + 1, c.y) != "c":
+			var carro := Carro.new()
+			carro.process_mode = Node.PROCESS_MODE_PAUSABLE
+			add_child(carro)
+			carro.preparar(self, c)
+			carros.append(carro)
+	for c in mision.celdas_con("p"):
+		var p := Polvora.new()
+		p.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(p)
+		p.preparar(self, c)
+		polvorines.append(p)
+	for c in mision.celdas_con("n"):
+		var k := Canon.new()
+		k.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(k)
+		k.preparar(self, c)
+		canones.append(k)
+
+
+func _mas_cerca(cosas: Array, p: Vector3, radio: float) -> Node3D:
+	var mejor: Node3D = null
+	for n: Node3D in cosas:
+		var d := Vector2(n.position.x - p.x, n.position.z - p.z).length()
+		if d < radio:
+			radio = d
+			mejor = n
+	return mejor
+
+
+func carro_cerca(p: Vector3) -> Carro:
+	return _mas_cerca(carros, p, 14.0) as Carro
+
+
+func polvora_cerca(p: Vector3) -> Polvora:
+	return _mas_cerca(polvorines.filter(func(x): return not x.encendida and not x.gastada), p, 12.0) as Polvora
+
+
+func canon_cerca(p: Vector3) -> Canon:
+	return _mas_cerca(canones.filter(func(x): return not x.gastado), p, 12.0) as Canon
+
+
+## Una celda de la calle que se ocupa o se libera.
+func cambiar_celda_calle(c: Vector2i, letra: String) -> void:
+	mision.cambiar_superficie(c, letra)
+	nav.rehacer_calle(c.x, c.y)
+
+
+func tomo_el_carro(c: Carro) -> void:
+	sonido.efecto("trampilla", c.position, -10.0, 0.2)
+	if c.pasajero() != null:
+		_consejo("carro_lleno", "Va cargado. Con el carro y caminando tranquilo, ni el oficial desconfía de Benito.", 5.0)
+	else:
+		_consejo("carro_vacio", "Con el carro ni el oficial desconfía de Benito. Soltalo (N) y escondé adentro a Bautista o a un soldado: viajan sin que los vean.", 6.5)
+
+
+## Estalla la pólvora o cae una bala: aturde, apaga faroles y todos corren a ver.
+func detonar(pos: Vector3, radio: float, k: float) -> void:
+	stats.explosiones += 1
+	efectos.explosion(pos, k * 0.55)
+	efectos.quemado(pos, radio * 0.75)
+	sonido.efecto("explosion", pos, 4.0 if k > 0.8 else 0.0, 0.08)
+	camara.sacudir(1.2 * k)
+	for g in guardias:
+		if g.activo() and absf(g.global_position.y - pos.y) < 1.5 and Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= radio:
+			g.noquear()
+			stats.noqueados += 1
+	for c in comandos:
+		if c.capa() == Mision.Capa.SUPERFICIE and Vector2(c.global_position.x - pos.x, c.global_position.z - pos.z).length() <= radio * 0.85:
+			if c.escondido():
+				c.salir_del_escondite()
+			herir(c, null)
+	if terminado:
+		return
+	for i in faroles.size():
+		var f: Dictionary = faroles[i]
+		if f.encendido and Vector2(f.celda.x + 0.5 - pos.x, f.celda.y + 0.5 - pos.z).length() <= radio + 2.5:
+			f.encendido = false
+			_animar_farol(i, 0.0, 0.05)
+	for p in polvorines:
+		if not p.gastada and p.position.distance_to(pos) <= radio and p.position.distance_to(pos) > 0.1:
+			if not p.encendida:
+				p.encender()
+			p.t = minf(p.t, 0.35)
+	emitir_ruido(pos, 26.0 if k > 0.8 else 20.0, "explosion", false)
+	t_aturdidos = 14.0
+	_consejo("explosion", "Todos corren a ver qué estalló, y por un rato les zumban los oídos: es el momento.", 5.0)
 
 
 ## El barrio: sereno, perro, humo de las chimeneas y la bandera inglesa.
@@ -825,8 +923,8 @@ func ocultos_por_nivel() -> Array:
 ## Benito, en la calle y caminando tranquilo, es un aguatero más. Al oficial no lo engaña,
 ## y si lo vieron con la alarma dada ("quemado") tampoco sirve hasta que se calme.
 func disfrazado(c: Comando, g: Guardia = null) -> bool:
-	if g != null and g.oficial:
-		return false
+	if g != null and g.oficial and c.carro == null:
+		return false              # al oficial solo lo convence el carro
 	return disfrazado_para_soldados(c)
 
 
@@ -858,7 +956,23 @@ func usar_habilidad(nombre: String) -> void:
 				poner_vista(true)
 				hud.aviso("Clic en el subsuelo: Bautista cava en línea recta hasta ahí.")
 		"plantar":
-			error = seleccionado.ordenar_plantar()
+			var canon := canon_cerca(seleccionado.global_position)
+			var barriles := polvora_cerca(seleccionado.global_position)
+			if seleccionado.capa() == Mision.Capa.SUPERFICIE and canon and (barriles == null
+					or canon.position.distance_to(seleccionado.global_position) < barriles.position.distance_to(seleccionado.global_position)):
+				modo = "canon"
+				poner_vista(false)
+				hud.aviso("Clic en el blanco: Bautista carga el cañón, lo gira y dispara. Hay un solo tiro (hasta %d m)." % int(Canon.ALCANCE), 5.0)
+			elif seleccionado.capa() == Mision.Capa.SUPERFICIE:
+				error = _ordenar(seleccionado, "mecha", barriles)
+			else:
+				error = seleccionado.ordenar_plantar()
+		"acechar":
+			error = _ordenar(seleccionado, "acechar", null)
+			if error.is_empty() and seleccionado.accion == "acechar":
+				_consejo("acechar", "Al acecho: al primer soldado que pase a mano, Bautista le da sin que se lo ordenes. También desde adentro de un barril.", 6.0)
+		"carro":
+			error = _ordenar(seleccionado, "carro", null)
 		"silbar":
 			error = _ordenar(seleccionado, "silbar", null)
 		"piedra":
@@ -1018,6 +1132,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				usar_habilidad(claves.get("Z", ""))
 			KEY_L:
 				usar_habilidad(claves.get("L", ""))
+			KEY_N:
+				usar_habilidad(claves.get("N", ""))
 			KEY_R:
 				usar_habilidad("revisar")
 			KEY_J:
@@ -1202,6 +1318,11 @@ func _clic(pos: Vector2) -> void:
 			var err := _ordenar(seleccionado, "piedra", Mision.celda_a_mundo(cel), planear)
 			if not err.is_empty():
 				hud.aviso(err)
+		"canon":
+			modo = ""
+			var err := _ordenar(seleccionado, "canon", [canon_cerca(seleccionado.global_position), Mision.celda_a_mundo(Vector3i(cel.x, cel.y, 0))], planear)
+			if not err.is_empty():
+				hud.aviso(err)
 		"ginebra", "tabaco":
 			var tipo := modo
 			modo = ""
@@ -1282,8 +1403,10 @@ func emitir_ruido(pos: Vector3, radio: float, tipo: String, subterraneo: bool) -
 		color = color.lerp(Color(1, 0.95, 0.7), 0.5)
 	if tipo in ["cavar", "plantar", "golpe", "silbido", "piedra"]:
 		r *= dif("oido")
-	if not tipo in ["perro", "mosquete", "campana"]:
+	if not tipo in ["perro", "mosquete", "campana", "explosion"]:
 		r *= clima.tapa_ruido()
+	if t_aturdidos > 0.0 and tipo in ["cavar", "plantar", "golpe", "silbido", "piedra"]:
+		r *= 0.5
 	efectos.anillo(pos, r, color)
 	if subterraneo:
 		_ruidos_sub.append([pos, 0.6])
@@ -1765,6 +1888,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused or terminado or not empezado:
 		return
 	t_juego += delta
+	t_aturdidos = maxf(0.0, t_aturdidos - delta)
 	if alarma_activa:
 		t_alarma -= delta
 		if t_alarma <= 0.0:
@@ -1893,7 +2017,19 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			_consejos["sena"] = true
 			sonido.voz("n_sena", "benito")
 		return ""
+	if c.carro and not tipo in ["ir", "silbar", "agua", "carro"]:
+		var e := c.soltar_carro()          # para lo demás hacen falta las manos
+		if not e.is_empty():
+			return e
 	match tipo:
+		"acechar":
+			return c.acechar()
+		"carro":
+			return c.ordenar_carro()
+		"mecha":
+			return c.ordenar_mecha(arg)
+		"canon":
+			return c.ordenar_canon(arg[0], arg[1])
 		"ir":
 			return "" if c.ordenar_ir(arg[0], arg[1]) else "%s no puede llegar ahí." % c.nombre
 		"cavar":
@@ -1953,8 +2089,11 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 			donde = Mision.celda_a_mundo(Vector3i(arg.x, arg.y, Mision.Capa.SUBSUELO))
 		"piedra":
 			donde = arg
-		"senuelo":
+		"senuelo", "canon":
 			donde = arg[1]
+		"mecha":
+			if arg:
+				donde = (arg as Node3D).position
 		"apagar":
 			if arg >= 0:
 				donde = Vector3(faroles[arg].celda.x + 0.5, 0, faroles[arg].celda.y + 0.5)
@@ -1962,7 +2101,8 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 			donde = (arg as Guardia).global_position
 	var l := Label3D.new()
 	var textos := {"ir": "ir", "cavar": "cavar", "piedra": "piedra", "silbar": "silbar", "agua": "agua",
-			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar", "apagar": "apagar"}
+			"golpear": "golpear", "atar": "atar", "cargar": "cargar", "esconder": "esconderse", "revisar": "revisar", "apagar": "apagar",
+			"acechar": "al acecho", "carro": "carro", "mecha": "mecha", "canon": "cañonazo"}
 	l.text = "%d · %s" % [comandos.find(c) + 1, arg[0] if tipo == "senuelo" else textos.get(tipo, tipo)]
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -2195,6 +2335,9 @@ func guardar_partida() -> void:
 		"orden_leida": orden_leida,
 		"faroles": faroles.map(func(f): return [f.encendido, f.roto]),
 		"senuelos": senuelos.map(func(x): return [x.tipo, x.pos.x, x.pos.y, x.pos.z]),
+		"carros": carros.map(func(x): return x.estado_guardado()),
+		"polvorines": polvorines.map(func(x): return [x.gastada, x.t if x.encendida else 0.0]),
+		"canones": canones.map(func(x): return [x.gastado, x.rotation.y]),
 	}
 	var f := FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	if f:
@@ -2246,6 +2389,20 @@ func _aplicar_guardado(d: Dictionary) -> void:
 			faroles[i].roto = fs[i][1]
 			_animar_farol(i, 0.0, 0.01)
 	_consejos["cavar"] = true
+	var cs: Array = d.get("carros", [])
+	for i in mini(cs.size(), carros.size()):
+		carros[i].restaurar(cs[i])
+	var ps: Array = d.get("polvorines", [])
+	for i in mini(ps.size(), polvorines.size()):
+		if ps[i][0]:
+			polvorines[i].quitar()
+		elif float(ps[i][1]) > 0.0:
+			polvorines[i].encender()
+			polvorines[i].t = ps[i][1]
+	var ks: Array = d.get("canones", [])
+	for i in mini(ks.size(), canones.size()):
+		canones[i].gastado = ks[i][0]
+		canones[i].rotation.y = ks[i][1]
 	# refuerzos que ya habían salido
 	var n_ref := int(d.refuerzos)
 	for e in d.guardias:
@@ -2272,6 +2429,11 @@ func _aplicar_guardado(d: Dictionary) -> void:
 				if g.id == cid:
 					comandos[i].cargando = g
 					g.cargado_por = comandos[i]
+	for i in mini(cs.size(), carros.size()):
+		var quien := _comando(String(cs[i].lleva))
+		if quien:
+			quien.carro = carros[i]
+			carros[i].tomar(quien)
 	if d.carga_lista:
 		var pc: Array = d.get("pos_carga", [12.5, -3.0, 9.5])
 		plantar_carga(Vector3(pc[0], pc[1], pc[2]))

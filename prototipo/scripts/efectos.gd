@@ -112,11 +112,11 @@ func humo_pitada(pos: Vector3) -> void:
 
 
 ## La mina: fogonazo, bola de fuego, cascotes y una columna de humo.
-func explosion(pos: Vector3) -> void:
+func explosion(pos: Vector3, k := 1.0) -> void:
 	var luz := OmniLight3D.new()
 	luz.light_color = Color(1.0, 0.62, 0.3)
 	luz.light_energy = 0.0
-	luz.omni_range = 26.0
+	luz.omni_range = 26.0 * lerpf(0.4, 1.0, k)
 	luz.position = pos + Vector3(0, 2.5, 0)
 	add_child(luz)
 	var tw := create_tween()
@@ -137,29 +137,29 @@ func explosion(pos: Vector3) -> void:
 	bola.scale = Vector3.ONE * 0.2
 	add_child(bola)
 	var tb := create_tween().set_parallel()
-	tb.tween_property(bola, "scale", Vector3.ONE * 5.5, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	tb.tween_property(bola, "scale", Vector3.ONE * 5.5 * k, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
 	tb.tween_property(mb, "albedo_color", Color(0.5, 0.25, 0.1, 0.0), 0.9)
 	tb.chain().tween_callback(bola.queue_free)
-	var fuego := _particulas(40, 2.2, Color(1.0, 0.55, 0.2, 0.9), true)
+	var fuego := _particulas(int(40 * k) + 8, 2.2 * k, Color(1.0, 0.55, 0.2, 0.9), true)
 	fuego.one_shot = true
 	fuego.explosiveness = 0.95
 	fuego.lifetime = 1.4
 	fuego.direction = Vector3.UP
 	fuego.spread = 80.0
-	fuego.initial_velocity_min = 3.0
-	fuego.initial_velocity_max = 8.0
+	fuego.initial_velocity_min = 3.0 * k
+	fuego.initial_velocity_max = 8.0 * k
 	fuego.gravity = Vector3(0, 1.0, 0)
 	fuego.position = pos + Vector3(0, 1, 0)
 	add_child(fuego)
 	fuego.emitting = true
-	var humo_negro := _particulas(70, 3.2, Color(0.2, 0.18, 0.17, 0.75))
+	var humo_negro := _particulas(int(70 * k) + 10, 3.2 * k, Color(0.2, 0.18, 0.17, 0.75))
 	humo_negro.one_shot = true
 	humo_negro.explosiveness = 0.7
 	humo_negro.lifetime = 7.0
 	humo_negro.direction = Vector3.UP
 	humo_negro.spread = 35.0
-	humo_negro.initial_velocity_min = 2.0
-	humo_negro.initial_velocity_max = 6.0
+	humo_negro.initial_velocity_min = 2.0 * k
+	humo_negro.initial_velocity_max = 6.0 * k
 	humo_negro.gravity = Vector3(0.3, 0.4, 0)
 	humo_negro.damping_min = 0.8
 	humo_negro.damping_max = 1.4
@@ -167,7 +167,7 @@ func explosion(pos: Vector3) -> void:
 	add_child(humo_negro)
 	humo_negro.emitting = true
 	var cascotes := CPUParticles3D.new()
-	cascotes.amount = 90
+	cascotes.amount = int(90 * k) + 6
 	cascotes.one_shot = true
 	cascotes.explosiveness = 1.0
 	cascotes.lifetime = 2.6
@@ -177,8 +177,8 @@ func explosion(pos: Vector3) -> void:
 	cascotes.mesh = caja
 	cascotes.direction = Vector3.UP
 	cascotes.spread = 70.0
-	cascotes.initial_velocity_min = 5.0
-	cascotes.initial_velocity_max = 13.0
+	cascotes.initial_velocity_min = 5.0 * sqrt(k)
+	cascotes.initial_velocity_max = 13.0 * sqrt(k)
 	cascotes.gravity = Vector3(0, -14, 0)
 	cascotes.angular_velocity_min = -360.0
 	cascotes.angular_velocity_max = 360.0
@@ -187,6 +187,44 @@ func explosion(pos: Vector3) -> void:
 	cascotes.position = pos + Vector3(0, 1, 0)
 	add_child(cascotes)
 	cascotes.emitting = true
+	get_tree().create_timer(9.0).timeout.connect(func():
+		for n: Node in [luz, fuego, humo_negro, cascotes]:
+			if is_instance_valid(n):
+				n.queue_free())
+
+
+## La quemadura que queda en el piso después de una explosión.
+func quemado(pos: Vector3, radio: float) -> void:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * radio * 2.0
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = textura_suave()
+	m.albedo_color = Color(0.02, 0.015, 0.012, 0.9)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos + Vector3(0, 0.04, 0)
+	add_child(mi)
+
+
+func bala_de_canon(desde: Vector3, hasta: Vector3, al_llegar: Callable) -> void:
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.11
+	s.height = 0.22
+	mi.mesh = s
+	mi.material_override = Estilo.material_acuarela(Color(0.09, 0.09, 0.10), false)
+	mi.position = desde
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_property(mi, "position", hasta + Vector3(0, 0.3, 0), clampf(desde.distance_to(hasta) / 55.0, 0.08, 0.6))
+	tw.tween_callback(func():
+		mi.queue_free()
+		al_llegar.call())
 
 
 func anillo(pos: Vector3, radio: float, color: Color) -> void:

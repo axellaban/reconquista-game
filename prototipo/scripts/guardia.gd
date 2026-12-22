@@ -423,7 +423,7 @@ func _buscar(delta: float) -> bool:
 	mirada += sin(t_total * 1.8 + _semilla) * delta * 2.0
 	if t_estado < 3.0:
 		return false
-	if not juego.alarma_activa or busquedas >= 4:
+	if not (juego.alarma_activa or juego.t_aturdidos > 0.0) or busquedas >= 4:
 		if not juego.alarma_activa:
 			decir("calma")
 		_volver()
@@ -487,6 +487,10 @@ func oir(pos: Vector3, tipo: String) -> void:
 	if estado == Estado.SENUELO and _consumiendo:
 		return
 	if borracho > 0.0 and pos.distance_to(global_position) > 3.5 and tipo != "disparo":
+		return
+	if tipo == "explosion":
+		_mostrar("!", 2.0)
+		_empezar_busqueda(pos)
 		return
 	if estado == Estado.BUSCAR:
 		foco = pos
