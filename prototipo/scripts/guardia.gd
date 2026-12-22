@@ -790,7 +790,7 @@ func factor_vision(c: Comando) -> float:
 		limite = CERCA * 0.55   # cuerpo a tierra solo lo descubren casi encima
 	# la luz manda: en la oscuridad ven menos lejos y dudan más
 	var luz: float = juego.luz_en(c.global_position)
-	limite *= Luces.alcance(luz)
+	limite *= Luces.alcance(luz) * juego.clima.tapa_vista()
 	if juego.alarma_activa:
 		limite *= 1.2
 	if borracho > 0.0:

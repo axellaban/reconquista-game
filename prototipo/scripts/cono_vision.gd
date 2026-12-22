@@ -34,7 +34,7 @@ func _process(_delta: float) -> void:
 	var col := guardia.color_cono()
 	if col != _ultimo_color:
 		_mat.set_shader_parameter("color", col)
-		_mat.set_shader_parameter("opacidad", 0.5 if guardia.estado == Guardia.Estado.ALARMA else 0.36)
+		_mat.set_shader_parameter("opacidad", 0.5 if guardia.estado == Guardia.Estado.ALARMA else 0.27)
 		_ultimo_color = col
 	var pos := guardia.global_position
 	if pos.distance_to(_ultima_pos) < 0.04 and absf(angle_difference(guardia.mirada, _ultima_mirada)) < 0.01:

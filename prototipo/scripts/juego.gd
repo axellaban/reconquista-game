@@ -6,7 +6,7 @@ extends Node3D
 const RUTA_MISION := "res://misiones/las_minas.txt"
 const RUTA_NIVEL := "res://assets/niveles/las_minas.glb"
 const ALTURA_CORTE := 1.55       # a esta altura se cortan los muros del edificio donde está el comando
-const LUZ_FAROL := 2.6
+const LUZ_FAROL := 6.0
 const DUR_CAMPANAS := 8.0
 const ENTRE_CAMPANAS := 38.0
 const TAPA_CAMPANAS := 0.3          # el ruido de cavar se oye a esta fracción con campanas
@@ -59,7 +59,7 @@ var hud: Hud
 var sonido: Sonido
 var subsuelo: Subsuelo
 var efectos: Efectos
-var garua: CPUParticles3D
+var clima: Clima
 var _env: Environment
 var _luna: DirectionalLight3D
 var _faroles: Array[OmniLight3D] = []
@@ -151,7 +151,10 @@ func _ready() -> void:
 	seleccionar(comandos[0])
 	camara.centrar_en(Vector3(15, 0, 15))
 	sonido.ambiente()
-	garua = efectos.garua(camara)
+	clima = Clima.new()
+	add_child(clima)
+	clima.preparar(self)
+	clima.cambio.connect(_cambio_de_clima)
 	if not _pendiente.is_empty():
 		_aplicar_guardado.call_deferred(_pendiente)
 		_pendiente = {}
@@ -201,7 +204,7 @@ func _entorno() -> void:
 	_env.background_color = Color(0.045, 0.055, 0.080)
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.50, 0.60, 0.80)
-	_env.ambient_light_energy = 0.50
+	_env.ambient_light_energy = 0.40
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.tonemap_white = 3.5
 	_env.glow_enabled = true
@@ -222,9 +225,11 @@ func _entorno() -> void:
 	add_child(we)
 	_luna = DirectionalLight3D.new()
 	_luna.light_color = Color(0.70, 0.81, 1.0)
-	_luna.light_energy = 0.80
+	_luna.light_energy = 0.72
 	_luna.shadow_enabled = true
 	_luna.shadow_opacity = 0.9
+	_luna.shadow_bias = 0.09
+	_luna.shadow_normal_bias = 2.6
 	_luna.directional_shadow_max_distance = 80.0
 	_luna.rotation_degrees = Vector3(-52, -35, 0)
 	add_child(_luna)
@@ -240,8 +245,8 @@ func _crear_farol(f: Vector2i) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.70, 0.40)
 	l.light_energy = LUZ_FAROL
-	l.omni_range = 9.0
-	l.omni_attenuation = 1.3
+	l.omni_range = 10.5
+	l.omni_attenuation = 1.15
 	l.shadow_enabled = true
 	l.shadow_bias = 0.06
 	l.shadow_blur = 1.6
@@ -711,9 +716,6 @@ func poner_nivel(n: int) -> void:
 	vista_sub = n == Mision.Capa.SUBSUELO
 	subsuelo.visible = vista_sub
 	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if vista_sub else 0.0)
-	# bajo tierra no llueve ni humean las chimeneas
-	if garua:
-		garua.visible = not vista_sub
 
 
 func _siguiente_nivel() -> void:
@@ -1280,12 +1282,19 @@ func emitir_ruido(pos: Vector3, radio: float, tipo: String, subterraneo: bool) -
 		color = color.lerp(Color(1, 0.95, 0.7), 0.5)
 	if tipo in ["cavar", "plantar", "golpe", "silbido", "piedra"]:
 		r *= dif("oido")
+	if not tipo in ["perro", "mosquete", "campana"]:
+		r *= clima.tapa_ruido()
 	efectos.anillo(pos, r, color)
 	if subterraneo:
 		_ruidos_sub.append([pos, 0.6])
 	for g in guardias:
 		if Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= r:
 			g.oir(pos, tipo)
+
+
+func _cambio_de_clima(fuerte: bool) -> void:
+	if empezado and fase != "final":
+		hud.aviso("¡Aguacero! Tapa los ruidos y no se ve tan lejos: aprovechen." if fuerte else "Afloja la lluvia: se vuelve a oír todo.", 3.5)
 
 
 func ruidos_subterraneos_activos() -> Array:
@@ -1738,11 +1747,11 @@ func _process(delta: float) -> void:
 	for i in _faroles.size():
 		if fase == "final":
 			break
-		_faroles[i].light_energy = (LUZ_FAROL + sin(_t * 9.0 + i * 1.7) * 0.25 + sin(_t * 23.0 + i) * 0.15) * faroles[i].nivel
+		_faroles[i].light_energy = (LUZ_FAROL + sin(_t * 9.0 + i * 1.7) * 0.35 + sin(_t * 23.0 + i) * 0.2) * faroles[i].nivel
 	for i in _antorchas.size():
 		var a: Array = _antorchas[i]
 		var f := sin(_t * 13.0 + i * 3.1) * 0.25 + sin(_t * 31.0 + i) * 0.15
-		(a[0] as OmniLight3D).light_energy = 1.8 + f * 0.8
+		(a[0] as OmniLight3D).light_energy = 3.4 + f * 1.2
 		(a[1] as Node3D).scale = Vector3(1.0, 1.0 + f * 0.5, 1.0)
 	for i in _velas.size():
 		_velas[i].light_energy = 1.5 + sin(_t * 11.0 + i * 2.3) * 0.14 + sin(_t * 29.0 + i * 0.7) * 0.1
@@ -1860,7 +1869,7 @@ func _ganar() -> void:
 
 ## Cambia la noche por el alba del 12 de agosto.
 func _amanecer() -> void:
-	garua.emitting = false
+	clima.escampar()
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_env, "background_color", Color(0.45, 0.38, 0.42), 2.0)
 	tw.tween_property(_env, "ambient_light_color", Color(0.78, 0.66, 0.62), 2.0)

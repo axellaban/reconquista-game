@@ -36,6 +36,15 @@ tex_ladrillo_muro={
 "value": "res://assets/texturas/muro_ladrillo_color.webp"
 }
 
+mapa_cielo={
+"type": "sampler2D",
+"value": ""
+}
+viento={
+"type": "float",
+"value": 1.0
+}
+
 lluvia={
 "type": "float",
 "value": 1.0

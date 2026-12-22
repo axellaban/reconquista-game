@@ -16,8 +16,8 @@ bool en_caja(vec4 c, vec2 p, float m) {
 }
 
 bool corte_nivel(vec3 p, float extra) {
-	return (en_caja(corte_ed_a, p.xz, 0.42) && p.y > corte_ed_alt.x + extra)
-			|| (en_caja(corte_ed_b, p.xz, 0.42) && p.y > corte_ed_alt.y + extra)
+	return (en_caja(corte_ed_a, p.xz, 0.78) && p.y > corte_ed_alt.x + extra)
+			|| (en_caja(corte_ed_b, p.xz, 0.78) && p.y > corte_ed_alt.y + extra)
 			|| (en_caja(corte_ed_a, p.xz, -0.98) && p.y > corte_ed_alt.z)
 			|| (en_caja(corte_ed_b, p.xz, -0.98) && p.y > corte_ed_alt.w);
 }

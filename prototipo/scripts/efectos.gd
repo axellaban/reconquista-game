@@ -111,35 +111,6 @@ func humo_pitada(pos: Vector3) -> void:
 	get_tree().create_timer(2.6).timeout.connect(p.queue_free)
 
 
-## Garúa que sigue a la cámara: gotas finas estiradas en la dirección de caída.
-func garua(seguir: Node3D) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = 900
-	p.lifetime = 1.1
-	p.preprocess = 1.0
-	var q := QuadMesh.new()
-	q.size = Vector2(0.018, 0.5)
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.78, 0.84, 1.0, 0.33)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	q.material = m
-	p.mesh = q
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(24, 0.5, 24)
-	p.direction = Vector3(0.12, -1, 0.05)
-	p.spread = 2.0
-	p.initial_velocity_min = 12.0
-	p.initial_velocity_max = 14.0
-	p.gravity = Vector3.ZERO
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.local_coords = false
-	p.position = Vector3(0, 12, 0)
-	seguir.add_child(p)
-	return p
-
-
 ## La mina: fogonazo, bola de fuego, cascotes y una columna de humo.
 func explosion(pos: Vector3) -> void:
 	var luz := OmniLight3D.new()

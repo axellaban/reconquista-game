@@ -35,7 +35,7 @@ void fragment() {
 		float f = fract(d * 22.0);
 		float fw = clamp(w * 22.0, 0.001, 0.5);
 		float raya = smoothstep(0.42 - fw, 0.42 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
-		a *= mix(0.22, 0.72, raya);
+		a *= mix(0.30, 0.62, raya);
 	}
 	a *= visto;
 	// contorno: el límite de la zona cercana y el final del alcance se leen de un vistazo
@@ -43,10 +43,10 @@ void fragment() {
 	borde = max(borde, smoothstep(0.985 - w, 0.99, d));
 	float lado = min(UV.y, 1.0 - UV.y) * d;
 	borde = max(borde, 1.0 - smoothstep(0.0, 0.006 + w, lado));
-	a = max(a, borde * 0.62);
+	a = max(a, borde * 0.42);
 	a *= smoothstep(0.0, 0.06, d);
 	a *= arriba ? 1.0 : mix(1.0, 0.35, vista_azotea);
-	vec3 c = color.rgb * mix(0.75, 1.1, luz);
+	vec3 c = mix(vec3(dot(color.rgb, vec3(0.33))), color.rgb, 0.72) * mix(0.75, 1.1, luz);
 	// la sospecha avanza como una marea roja
 	float marea = smoothstep(alerta + 0.02, alerta - 0.02, d) * step(0.02, alerta);
 	c = mix(c, vec3(1.0, 0.3, 0.12), marea * 0.75);

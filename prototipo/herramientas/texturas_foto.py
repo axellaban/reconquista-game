@@ -22,7 +22,7 @@ CLAVES = {"diff": ("Diffuse", "diffuse", "Color", "col_01", "col_1", "col"), "no
           "disp": ("Displacement", "disp"), "ao": ("AO", "ao")}
 # nombre en el juego: (textura de Poly Haven, contraste del color, cuánto conserva el tono de la foto)
 MATERIALES = {
-    "revoque": ("white_rough_plaster", 0.9, 1.0),
+    "revoque": ("white_plaster_02", 1.0, 1.0),
     "muro_ladrillo": ("medieval_red_brick", 1.0, 1.0),
     "ladrillo": ("square_brick_floor", 0.9, 0.55),
     "vereda": ("worn_brick_floor", 1.0, 0.8),

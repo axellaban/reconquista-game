@@ -57,14 +57,14 @@ void fragment() {
 	const int N = 18;
 	for (int i = 0; i < N; i++) {
 		float t = (float(i) + 0.5) / float(N);
-		float a = giro * 0.36 + t * TAU_ * 3.0;
-		vec2 q = vec2(cos(a), sin(a)) * t * r_px;
+		float a = giro + t * TAU_ * 3.0;
+		vec2 q = round(vec2(cos(a), sin(a)) * t * r_px);     // al centro del píxel: sin esto un plano liso se sombrea solo
 		float dz = d0 - metros_hasta(SCREEN_UV + q * px, INV_PROJECTION_MATRIX);  // >0: algo más cerca de la cámara
 		vec2 qm = q * mpp;
 		// altura de la muestra sobre el plano de este píxel
 		float h = (dz + dot(pend, qm)) * coseno;
 		float l = length(vec2(length(qm), dz)) + 0.03;
-		oc += clamp(h / l - 0.1, 0.0, 1.0) * smoothstep(radio * 3.0, radio, abs(dz));
+		oc += clamp(h / l - 0.14, 0.0, 1.0) * smoothstep(radio * 3.0, radio, abs(dz));
 	}
 	oc = clamp(oc / float(N) * 1.7 * oclusion, 0.0, 0.8);
 	float cielo = step(190.0, d0);

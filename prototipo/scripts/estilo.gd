@@ -40,8 +40,8 @@ const COLOR_REAL := {
 	"piedra": Color(0.52, 0.48, 0.42), "tosca": Color(0.44, 0.39, 0.33), "madera": Color(0.36, 0.26, 0.18),
 	"madera_clara": Color(0.50, 0.36, 0.23), "verde_puerta": Color(0.18, 0.28, 0.23), "teja": Color(0.56, 0.32, 0.21),
 	"pasto": Color(0.30, 0.33, 0.19), "paja": Color(0.60, 0.50, 0.32), "terracota": Color(0.55, 0.33, 0.22),
-	"hojas": Color(0.56, 0.58, 0.50), "hojas_ombu": Color(0.52, 0.55, 0.47), "hojas_sauce": Color(0.62, 0.62, 0.50),
-	"hojas_parra": Color(0.55, 0.57, 0.46), "hojas_malvon": Color(0.55, 0.58, 0.50), "pastito": Color(0.58, 0.58, 0.48),
+	"hojas": Color(0.30, 0.33, 0.24), "hojas_ombu": Color(0.27, 0.31, 0.22), "hojas_sauce": Color(0.34, 0.35, 0.24),
+	"hojas_parra": Color(0.27, 0.31, 0.21), "hojas_malvon": Color(0.28, 0.31, 0.24), "pastito": Color(0.34, 0.34, 0.25),
 	"casaca": Color(0.44, 0.10, 0.08), "blanco": Color(0.64, 0.60, 0.52), "vivos": Color(0.62, 0.51, 0.33),
 	"capote": Color(0.24, 0.26, 0.32), "esclavina": Color(0.29, 0.31, 0.37), "azul": Color(0.25, 0.32, 0.42), "chaleco": Color(0.24, 0.28, 0.27),
 	"camisa": Color(0.66, 0.61, 0.52), "camisa_ocre": Color(0.58, 0.46, 0.30), "calzon": Color(0.37, 0.30, 0.22), "faja": Color(0.46, 0.11, 0.12),
@@ -75,7 +75,7 @@ static func material_hojas(nombre: String, color: Color) -> ShaderMaterial:
 	m.shader = SHADER_HOJAS
 	m.set_shader_parameter("color", color)
 	m.set_shader_parameter("tex", _tex(FOLLAJE[nombre][0]))
-	m.set_shader_parameter("viento", FOLLAJE[nombre][1])
+	m.set_shader_parameter("mecido", FOLLAJE[nombre][1])
 	_cache[nombre] = m
 	return m
 
@@ -103,6 +103,7 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 		m.set_shader_parameter("tex_color", _tex(r[0] + "_color"))
 		m.set_shader_parameter("tex_relieve", _tex(r[0] + "_relieve"))
 		m.set_shader_parameter("metros", r[1])
+		m.set_shader_parameter("pliegues", 0.0 if r[0] == "paja" or r[0] == "mueble" else (0.35 if r[0] == "cuero" else 0.9))
 		m.set_shader_parameter("relieve", r[2])
 	elif TEXTURAS.has(textura):
 		var t: Array = TEXTURAS[textura]
@@ -111,6 +112,8 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 		m.set_shader_parameter("tex_relieve", _tex(t[1] + "_relieve"))
 		m.set_shader_parameter("metros", t[2])
 		m.set_shader_parameter("relieve", t[3])
+	if textura == "luz" and es_nivel:
+		m.set_shader_parameter("patron", 18)
 	_cache[clave] = m
 	return m
 

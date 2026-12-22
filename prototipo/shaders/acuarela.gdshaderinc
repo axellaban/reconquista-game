@@ -2,6 +2,8 @@
 #include "res://shaders/cortes.gdshaderinc"
 global uniform vec4 mapa_caja;        // rectángulo jugable (xmin, zmin, xmax, zmax)
 global uniform float lluvia;
+global uniform sampler2D mapa_cielo : filter_nearest, repeat_disable;
+global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
 global uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 
 uniform vec4 color : source_color = vec4(1.0);
@@ -17,6 +19,7 @@ global uniform sampler2D tex_ladrillo_muro : source_color, repeat_enable, filter
 uniform sampler2D tex_rugosidad : hint_default_white, repeat_enable, filter_linear_mipmap;   // solo piezas escaneadas (canal verde)
 uniform float metros = 4.0;          // cuánto mide un azulejo de textura
 uniform float relieve = 1.0;
+uniform float pliegues = 0.0;        // ropa: cuánto se arruga la tela
 uniform bool doble_cara = false;     // barcos y utilería abierta: se ven las dos caras
 uniform vec4 surcos = vec4(12.1, 13.4, 10.8, 15.2);  // surcos de carreta: z1, z2, desde z, hasta z
 
@@ -43,7 +46,7 @@ void fragment() {
 	bool cortado = caja_sel;
 	bool plano = false;
 	if (es_nivel > 0.5) {
-		cortado = cortado || en_caja(corte_ed_a, pos_mundo.xz, 0.42) || en_caja(corte_ed_b, pos_mundo.xz, 0.42);
+		cortado = cortado || en_caja(corte_ed_a, pos_mundo.xz, 0.78) || en_caja(corte_ed_b, pos_mundo.xz, 0.78);
 		if ((caja_sel && pos_mundo.y > corte_altura) || corte_nivel(pos_mundo, 0.0)) {
 			discard;
 		}
@@ -66,14 +69,14 @@ void fragment() {
 		ROUGHNESS = 1.0;
 	} else if (!FRONT_FACING && !doble_cara) {
 		// sección del muro: se ve el ladrillo y la argamasa del corte, no el hueco de la cáscara
-		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.42) ? corte_ed_alt.x : 100.0,
-				en_caja(corte_ed_b, pos_mundo.xz, 0.42) ? corte_ed_alt.y : 100.0));
+		float tope = min(caja_sel ? corte_altura : 100.0, min(en_caja(corte_ed_a, pos_mundo.xz, 0.78) ? corte_ed_alt.x : 100.0,
+				en_caja(corte_ed_b, pos_mundo.xz, 0.78) ? corte_ed_alt.y : 100.0));
 		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -0.98) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -0.98) ? corte_ed_alt.w : 100.0));
 		vec3 haz = -normalize(INV_VIEW_MATRIX[2].xyz);
 		vec3 q = tope < 50.0 ? pos_mundo + haz * ((tope - pos_mundo.y) / min(haz.y, -0.05)) : pos_mundo;
-		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.62).rgb * 2.0;
+		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.34).rgb * 2.0;
 		float gr = texture(macro, q.xz * 0.21).g;
-		ALBEDO = vec3(0.40, 0.30, 0.225) * mix(vec3(1.0), ad, 0.8) * mix(0.75, 1.15, gr);
+		ALBEDO = vec3(0.37, 0.29, 0.225) * mix(vec3(1.0), ad, 0.62) * mix(0.75, 1.12, gr);
 		ROUGHNESS = 1.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		LIGHT_VERTEX = (VIEW_MATRIX * vec4(q, 1.0)).xyz;
@@ -91,7 +94,7 @@ void fragment() {
 		float moja = 0.0;       // agua sobre la superficie
 		float lisura = 0.12;    // de la textura: 1 = pulido
 		float hueco = 1.0;
-		if (patron > 0) {
+		if (patron > 0 && patron < 18) {
 			vec3 n = abs(nw);
 			vec2 uv;
 			vec3 T;
@@ -146,7 +149,10 @@ void fragment() {
 				nt = vec2(tr.r * 2.0 - 1.0, 1.0 - tr.g * 2.0) * relieve;
 				lisura = 1.0 - texture(tex_rugosidad, uv).g;
 			}
-			moja = lluvia * (n.y > 0.4 ? 0.55 : 0.16) * smoothstep(0.35, 0.75, mg.b);
+			// bajo techo está seco: en los pisos y techos de afuera el agua se junta y brilla
+			vec2 mc_ = (pos_mundo.xz - mapa_caja.xy) / (mapa_caja.zw - mapa_caja.xy);
+			float seco = es_nivel > 0.5 && pos_mundo.y < 3.0 && mc_.x > 0.0 && mc_.x < 1.0 && mc_.y > 0.0 && mc_.y < 1.0 ? step(texture(mapa_cielo, mc_).r, 0.5) : 0.0;
+			moja = lluvia * (n.y > 0.4 ? mix(0.25, 0.85, smoothstep(0.35, 0.70, mg.b)) * mix(1.0, 0.55, smoothstep(0.35, 0.75, tc.a)) : 0.16 * smoothstep(0.35, 0.75, mg.b)) * (1.0 - seco);
 			if (patron == 1 && n.y < 0.5) {
 				// ladrillo que asoma donde se cayó el revoque: sobre todo abajo y en las esquinas
 				float h = pos_mundo.y;
@@ -172,26 +178,40 @@ void fragment() {
 				float dentro = step(surcos.z, pos_mundo.z) * step(pos_mundo.z, surcos.w);
 				float mz = pos_mundo.z + (mg.r - 0.5) * 0.7;
 				float surco = (exp(-pow((mz - surcos.x) / 0.16, 2.0)) + exp(-pow((mz - surcos.y) / 0.16, 2.0))) * dentro;
-				float nivel_agua = smoothstep(0.52, 0.72, mg.g * 0.75 + mc.r * 0.25) * 0.62 + surco * 0.3 * smoothstep(0.35, 0.6, mg.b);
+				float nivel_agua = smoothstep(0.55, 0.80, mg.g * 0.62 + mc.r * 0.38) * 0.50 + surco * 0.34 * smoothstep(0.35, 0.6, mg.b) + (lluvia - 1.0) * 0.06;
 				float charco = smoothstep(0.02, 0.09, nivel_agua - tc.a * 0.62) * step(0.6, n.y);
 				float orilla = smoothstep(-0.14, 0.02, nivel_agua - tc.a * 0.62) * (1.0 - charco);
 				base *= pig * mix(0.75, 1.2, mg.r) * (1.0 - 0.3 * surco) * (1.0 - 0.45 * orilla);
-				base = mix(base, vec3(0.045, 0.038, 0.030), charco * 0.8);
+				base = mix(base, base * 0.42 + vec3(0.020, 0.015, 0.010), charco);
 				vec2 celda = floor(pos_mundo.xz / 0.7);
 				vec2 c0 = (celda + 0.2 + 0.6 * vec2(hash(celda), hash(celda + 5.3))) * 0.7;
 				float t = fract(TIME * 0.9 + hash(celda + 1.7));
 				vec2 dc = pos_mundo.xz - c0;
 				float rr = length(dc);
 				float anillo = smoothstep(0.03, 0.0, abs(rr - t * 0.3)) * (1.0 - t) * charco * lluvia;
-				nt = mix(nt, dc / max(rr, 0.001) * anillo * 0.7, charco);
+				// el agua nunca está quieta: rizos chicos que estiran el reflejo de los faroles
+				vec2 riz = texture(macro, pos_mundo.xz * 0.55 + TIME * vec2(0.03, 0.021)).rg + texture(macro, pos_mundo.zx * 0.83 - TIME * 0.027).gb - 1.0;
+				nt = mix(nt, dc / max(rr, 0.001) * anillo * 0.7 + riz * 0.16 * lluvia, charco);
 				float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-				brillo = vec3(0.060, 0.078, 0.105) * charco * (0.45 + 0.9 * mc.b + fres * 2.0) + vec3(0.05, 0.06, 0.08) * anillo;
-				moja = mix(moja + orilla * 0.4, 1.0, charco);
+				float lz = mc_.x > 0.0 && mc_.x < 1.0 && mc_.y > 0.0 && mc_.y < 1.0 ? texture(mapa_luz, mc_ + riz * 0.02).r : 0.1;
+				vec3 cielo = mix(vec3(0.050, 0.066, 0.094), vec3(0.23, 0.145, 0.070), smoothstep(0.2, 0.95, lz));
+				brillo = cielo * charco * (0.55 + 0.8 * mc.b + riz.x * 0.5 + fres * 1.6) + cielo * anillo * 1.4;
+				moja = mix(moja * 0.75 + orilla * 0.45, 0.93, charco);
 			} else {
 				base *= pig;
 				if (patron < 16) {
 					base *= mix(0.72, 1.2, mg.r) * mix(0.88, 1.08, mc.g);
 				}
+			}
+			if (patron == 16) {
+				// pliegues de la tela: crestas alargadas que tiran en diagonal, con su sombra en el valle
+				vec2 pu = mat2(vec2(0.92, 0.38), vec2(-0.38, 0.92)) * uv_real * vec2(2.7, 1.05) + 0.17;
+				float e = 0.012;
+				float p0 = 1.0 - abs(texture(macro, pu).g * 2.0 - 1.0) * 2.2;
+				float px = 1.0 - abs(texture(macro, pu + vec2(e, 0.0)).g * 2.0 - 1.0) * 2.2;
+				float py = 1.0 - abs(texture(macro, pu + vec2(0.0, e)).g * 2.0 - 1.0) * 2.2;
+				nt += clamp(vec2(p0 - px, p0 - py) * 1.9, -0.55, 0.55) * pliegues;
+				base *= mix(1.0, mix(0.87, 1.05, smoothstep(-0.4, 0.9, p0)), pliegues);
 			}
 			base *= 1.0 - moja * 0.30;       // lo mojado se oscurece
 			if (patron >= 16) {
@@ -216,8 +236,15 @@ void fragment() {
 		brillo *= 1.0 - pen * 0.8;
 		ALBEDO = base;
 		AO = hueco;
-		ROUGHNESS = clamp(mix(1.0 - lisura * 0.75, 0.10, clamp(moja, 0.0, 1.0)), 0.10, 1.0);
+		ROUGHNESS = clamp(mix(1.0 - lisura * 0.75, 0.14, clamp(moja, 0.0, 1.0)), 0.10, 1.0);
 		EMISSION = base * emision + brillo;
+		if (patron == 18) {
+			// ventana encendida: la vela está adentro, no pintada en el vidrio
+			float vel = texture(macro, vec2(pos_mundo.x + pos_mundo.z, pos_mundo.y * 0.7) * 0.31).g;
+			EMISSION = vec3(1.0, 0.56, 0.22) * mix(0.55, 2.3, smoothstep(0.3, 0.75, vel)) * mix(1.0, 0.45, smoothstep(1.0, 2.3, pos_mundo.y));
+			ALBEDO = vec3(0.02);
+			ROUGHNESS = 0.2;
+		}
 		if (es_nivel < 0.5) {
 			// luz de borde de luna y un relleno suave: de noche los personajes se despegan del fondo
 			float canto = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);

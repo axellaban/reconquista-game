@@ -35,6 +35,9 @@ func _armar(e: String) -> void:
 	juego.poner_nivel(0)
 	juego.hud.visible = OS.get_environment("SIN_HUD") != "1"
 	b.agachado = false
+	juego.clima.automatico = false
+	juego.clima.fuerza = 0.0
+	juego.clima._meta = 0.0
 	b.tendido = false
 	b.detener()
 	n.detener()
@@ -61,6 +64,24 @@ func _armar(e: String) -> void:
 			juego._ganar()
 		"general":
 			cam.plano(Vector3(18, 0, 13), 26.0, 45.0, 0.0)
+		"aguacero", "rayo":
+			juego.clima.fuerza = 1.0
+			juego.clima._meta = 1.0
+			juego.clima._t_rayo = 99.0
+			if e == "rayo":
+				juego.clima._rayo = 0.98
+			cam.plano(Vector3(17, 0, 13), 15.0, 45.0, 0.0)
+		"fila":
+			# los personajes de cuerpo entero, sin muros adelante
+			var fila: Array = [b, n, juego.guardias[0]]
+			for g in juego.guardias:
+				if g.oficial:
+					fila.append(g)
+			fila.append(juego.sereno)
+			for k in fila.size():
+				_poner(fila[k], 11.0 + k * 1.15, 0, 11.6 - k * 0.0, 60.0)
+				fila[k].modelo.rotation.y = 0.75
+			cam.plano(Vector3(13.3, 0.9, 11.6), 4.2, 45.0, 0.0)
 		"calle":
 			_poner(b, 8.5, 0, 14.4)
 			_poner(n, 10.0, 0, 13.6)

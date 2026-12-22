@@ -6,17 +6,18 @@ stencil_mode write, compare_always, 3;   // la tinta no raya adentro de la copa,
 
 #include "res://shaders/cortes.gdshaderinc"
 global uniform vec4 mapa_caja;
+global uniform float viento;
 
 uniform vec4 color : source_color = vec4(0.3, 0.4, 0.2, 1.0);
 uniform sampler2D tex : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
-uniform float viento = 1.0;
+uniform float mecido = 1.0;
 
 varying vec3 pos_mundo;
 varying float tono;
 
 void vertex() {
 	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float f = COLOR.g * viento;
+	float f = COLOR.g * mecido * viento;
 	float rafaga = 0.6 + 0.4 * sin(TIME * 0.45 + p.x * 0.07 + p.z * 0.05);
 	vec3 d = vec3(sin(TIME * 1.3 + p.x * 0.8 + p.z * 0.5), 0.35 * sin(TIME * 2.1 + p.x * 1.7), cos(TIME * 1.05 + p.z * 0.9 + p.x * 0.3));
 	d += 0.35 * vec3(sin(TIME * 4.7 + p.x * 3.1 + p.y * 2.0), 0.0, cos(TIME * 5.3 + p.z * 3.7));
@@ -43,7 +44,8 @@ void fragment() {
 	}
 	ALBEDO = color.rgb * t.rgb * 2.0 * mix(0.30, 1.25, tono);
 	ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.33))) * vec3(0.19, 0.22, 0.31), penumbra_nivel(pos_mundo) * 0.85);
-	ROUGHNESS = 0.75;
+	ROUGHNESS = 0.6;
+	NORMAL = normalize(NORMAL + (t.rgb - 0.5) * vec3(0.5, 0.5, 0.0));
 }
 
 void light() {
@@ -53,5 +55,5 @@ void light() {
 	float tras = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * 0.5;
 	DIFFUSE_LIGHT += (banda + tras) * ATTENUATION * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
-	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 24.0) * 0.12 * ATTENUATION * LIGHT_COLOR;
+	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 30.0) * 0.022 * ATTENUATION * LIGHT_COLOR;
 }
