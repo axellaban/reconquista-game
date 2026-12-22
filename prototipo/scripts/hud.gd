@@ -682,12 +682,12 @@ func mostrar_titulo() -> void:
 	capa_titulo.visible = true
 	var degrade := TextureRect.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.015, 0.02, 0.03, 0.88))
+	g.set_color(0, Color(0.015, 0.02, 0.03, 0.80))
 	g.set_color(1, Color(0.015, 0.02, 0.03, 0.0))
 	var tg := GradientTexture2D.new()
 	tg.gradient = g
 	tg.fill_from = Vector2(0.0, 0.75)
-	tg.fill_to = Vector2(0.85, 0.30)
+	tg.fill_to = Vector2(0.66, 0.36)
 	degrade.texture = tg
 	degrade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	degrade.stretch_mode = TextureRect.STRETCH_SCALE
@@ -702,7 +702,7 @@ func mostrar_titulo() -> void:
 	s.text = "BUENOS AIRES, 1806"
 	s.add_theme_font_override("font", Letra.rotulo())
 	v.add_child(s)
-	var t := _etiqueta_clara(112)
+	var t := _etiqueta_clara(94)
 	t.text = "RECONQUISTA"
 	t.remove_theme_color_override("font_shadow_color")
 	t.add_theme_font_override("font", Letra.titulo(-1))

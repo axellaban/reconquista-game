@@ -608,7 +608,7 @@ func oir(pos: Vector3, tipo: String) -> void:
 		return
 	var nuevo := estado != Estado.INVESTIGAR or foco.distance_to(pos) > 2.0
 	if nuevo:
-		juego.registrar_oido(self)
+		juego.registrar_oido(self, tipo)
 		_investigar(pos, estado != Estado.INVESTIGAR)
 	else:
 		t_estado = minf(t_estado, 0.7)
@@ -936,6 +936,8 @@ func _pasos(delta: float, se_movio: bool) -> void:
 	if _t_paso <= 0.0:
 		_t_paso = 0.4 if estado == Estado.BUSCAR or estado == Estado.ALARMA else 0.62
 		juego.sonido.efecto("paso_%d" % randi_range(1, 4), global_position, -9.0, 0.12)
+		if not juego.clima.escampa and capa_guardia == Mision.Capa.SUPERFICIE and not juego.mision.techada(celda().x, celda().y):
+			juego.efectos.salpicar(global_position, 0.8)
 
 
 func perfil_nav() -> String:

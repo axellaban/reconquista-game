@@ -84,8 +84,10 @@ void fragment() {
 	float camino = smoothstep(0.55, 0.92, ruido(p * 0.035 + vec2(t * 0.01, 0.0)));
 	ALBEDO = mix(base, vec3(0.55, 0.54, 0.49), espuma * 0.75);
 	EMISSION = cielo * (fres * 0.5 + cara * cara * 0.20) + vec3(0.5, 0.55, 0.7) * anillo * 0.08
-			+ vec3(0.85, 0.9, 1.0) * destello * mix(0.9, 0.10, moderno) * camino * (1.0 - espuma);
+			+ vec3(0.85, 0.9, 1.0) * destello * mix(0.9, 0.55, moderno) * camino * (1.0 - espuma);
 	EMISSION *= mix(1.0, 0.55, moderno);
+	// el barro en suspensión devuelve la poca luz del cielo: color de león también de noche
+	EMISSION += moderno * mix(base * vec3(0.20, 0.185, 0.17), vec3(0.030, 0.034, 0.042), espuma) * (0.55 + 0.9 * smoothstep(0.5, 1.1, h0));
 	ROUGHNESS = mix(mix(0.08, 0.20, moderno), 0.9, espuma);
 }
 

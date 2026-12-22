@@ -386,6 +386,8 @@ func _velas_interiores() -> void:
 			l.omni_range = 5.0
 			l.omni_attenuation = 1.6
 			l.position = Vector3(x + 1.0, 1.35, y + 0.5)
+			if Entorno.moderno():
+				Entorno.calida(l)
 			add_child(l)
 			_velas.append(l)
 
@@ -650,6 +652,30 @@ func _rio() -> void:
 			g.position = Vector3(-9.0, 7.4, 1.6) if f[0] == "fragata" else Vector3(-6.0, 4.8, 1.2)
 			b.add_child(g)
 	_carretas_del_rio()
+	if Entorno.moderno():
+		# la luz de cada farol cae de verdad sobre el paseo, las tablas y el agua (sin sombra: son muchos)
+		for y in range(-44, mision.alto + 18, 8):
+			if y > -34 and y < -10 or y % 8 != 0:
+				continue
+			_luz_de_costa(self, Vector3(39.6, 3.05, y + 2.0), 2.6, 9.0)
+		for e in _barcos:
+			if e[0].scene_file_path.ends_with("bote.glb"):
+				_luz_de_costa(e[0], Vector3(-3.4, 2.0, 0), 2.4, 7.0)
+
+
+func _luz_de_costa(donde: Node3D, pos: Vector3, fuerza: float, alcance: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.76, 0.50)
+	l.light_energy = fuerza
+	l.omni_range = alcance
+	l.omni_attenuation = 1.1
+	l.light_size = 0.1
+	l.light_volumetric_fog_energy = 1.6
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 90.0
+	l.distance_fade_length = 25.0
+	l.position = pos
+	donde.add_child(l)
 
 
 ## Lecho de la orilla: la tosca que baja mansa (la misma pendiente que en construir_nivel.py).
@@ -668,6 +694,8 @@ func _carretas_del_rio() -> void:
 		c.rotation.y = giro
 		add_child(c)
 		Estilo.aplicar_barco(c)
+		if Entorno.moderno():
+			_luz_de_costa(c, Vector3(2.15, 2.3, 0.55), 2.0, 6.5)
 		for s: float in [-1.0, 1.0]:
 			var b: Node3D = (load("res://assets/barcos/buey_%s.glb" % ("a" if s < 0.0 else "b")) as PackedScene).instantiate()
 			var p := c.position + Vector3(3.55 + s * 0.08, 0, s * 0.56).rotated(Vector3.UP, giro)
@@ -757,7 +785,12 @@ func _comando(id: String) -> Comando:
 func _modo_titulo() -> void:
 	fase = "titulo"
 	camara.bloqueada = true
-	camara.plano(Vector3(17, 0, 12), 30.0, 45.0, 0.0)
+	# a ras de la calle, con la ronda de a caballo pasando por delante; la cámara avanza muy despacio
+	RenderingServer.global_shader_parameter_set("cine", 1.0)
+	camara.plano(Vector3(18.0, 0, 13.0), 8.8, 87.0, 0.0, -12.5)
+	camara.tam = 8.8
+	camara.giro = 87.0
+	camara.plano(Vector3(12.0, 0, 13), 7.6, 85.0, 0.022, -10.0)
 	hud.mostrar_titulo()
 	sonido.musica("titulo", 1.5, -2.0)
 
@@ -770,16 +803,20 @@ func _jugar() -> void:
 	_saltar = false
 	hud.modo_cine(true, true)
 	var planos := [
-		["intro_1", Vector3(16, 0, 5), 24.0, 30.0, false],
-		["intro_2", Vector3(9, 0, 12), 15.0, 70.0, false],
-		["intro_3", Vector3(12.5, 0, 17.5), 13.0, 125.0, false],
-		["intro_4", Vector3(12, 0, 15), 13.0, 140.0, true],
-		["intro_5", Vector3(16, 0, 12), 27.0, 45.0, false],
+		["intro_1", Vector3(16, 0, 5), 24.0, 30.0, false, -30.0],
+		["intro_2", Vector3(9, 0, 13), 10.0, 82.0, false, -20.0],
+		["intro_3", Vector3(12.5, 0, 17.5), 13.0, 125.0, false, -46.0],
+		["intro_4", Vector3(12, 0, 15), 13.0, 140.0, true, -46.0],
+		["intro_5", Vector3(16, 0, 12), 27.0, 45.0, false, -34.0],
 	]
 	for p in planos:
 		if _saltar:
 			break
-		camara.plano(p[1], p[2], p[3], 0.45)
+		# cada plano entra por corte y después respira: un avance lento
+		camara.plano(p[1], p[2], p[3], 0.0, p[5])
+		camara.tam = p[2] * 1.12
+		camara.giro = p[3] - 5.0
+		camara.suavidad = 0.16
 		poner_vista(p[4])
 		var d := sonido.voz(p[0], "narrador")
 		if p[0] == "intro_5":
@@ -805,6 +842,8 @@ func _esperar_fijo(seg: float) -> void:
 func _briefing() -> void:
 	fase = "briefing"
 	camara.plano(Vector3(13, 0, 16), 22.0, 45.0, 0.0)
+	camara.tam = 22.0
+	camara.giro = 45.0
 	camara.bloqueada = false
 	get_tree().paused = true
 	hud.mostrar_briefing()
@@ -1513,8 +1552,10 @@ func ruidos_subterraneos_activos() -> Array:
 	return r
 
 
-func registrar_oido(_g: Guardia) -> void:
-	veces_oido += 1
+## Los señuelos (piedra, silbido) y los ruidos ajenos no cuentan contra el puntaje: solo lo que hacen los comandos sin querer.
+func registrar_oido(_g: Guardia, tipo := "cavar") -> void:
+	if not tipo in ["piedra", "silbido", "gallina", "perro", "grito"]:
+		veces_oido += 1
 	if _t_aviso_oido <= 0.0:
 		hud.aviso("Un soldado oyó algo y viene a ver. ¡Quietos!", 2.5)
 		_t_aviso_oido = 4.0

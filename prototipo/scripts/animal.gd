@@ -26,7 +26,7 @@ func armar(que: String) -> void:
 	modelo = (load("res://assets/animales/%s.glb" % que) as PackedScene).instantiate()
 	modelo.rotation_degrees.y = -90.0
 	add_child(modelo)
-	Estilo.aplicar_barco(modelo)
+	Estilo.aplicar_barco(modelo, true, true)
 	anim = modelo.find_child("AnimationPlayer", true, false)
 	esqueleto = modelo.find_child("Skeleton3D", true, false)
 	for n in anim.get_animation_list():

@@ -69,3 +69,5 @@ func cascos(delta: float, vel: float, juego: Node) -> void:
 		return
 	_t_casco = clampf(0.44 / maxf(vel, 0.5), 0.115, 0.42)
 	juego.sonido.efecto("casco_%d" % randi_range(1, 3), global_position, -5.0 if vel > 2.3 else -9.0, 0.10)
+	if not juego.clima.escampa:
+		juego.efectos.salpicar(global_position + global_transform.basis.z.normalized() * randf_range(-0.7, 0.7), 1.3 if vel < 2.3 else 2.1)

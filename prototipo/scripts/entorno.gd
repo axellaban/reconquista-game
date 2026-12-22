@@ -114,11 +114,17 @@ static func luna(l: DirectionalLight3D) -> void:
 
 static func farol(l: OmniLight3D) -> void:
 	l.light_size = 0.16
+	calida(l)
 	l.shadow_bias = 0.05
 	l.shadow_normal_bias = 1.4
 	l.shadow_blur = 1.0
 	l.light_volumetric_fog_energy = 2.2
 	l.light_specular = 1.0
+
+
+## La llama es cálida, no naranja: con el tonemap de cine un color muy saturado se va al rojo.
+static func calida(l: Light3D) -> void:
+	l.light_color = l.light_color.lerp(Color(1.0, 0.85, 0.68), 0.5)
 
 
 static func calidad(e: Environment, n: int) -> void:

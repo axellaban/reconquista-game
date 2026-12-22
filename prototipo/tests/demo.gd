@@ -39,7 +39,7 @@ func _ir(p: int) -> void:
 func _guardia_cerca(radio: float) -> bool:
 	var p := _b().global_position
 	for g in juego.guardias:
-		if g.activo() and g.capa_guardia == Mision.Capa.SUPERFICIE and Vector2(g.global_position.x - p.x, g.global_position.z - p.z).length() < radio:
+		if g.activo() and g.capa_guardia == Mision.Capa.SUPERFICIE and Vector2(g.global_position.x - p.x, g.global_position.z - p.z).length() < radio + (1.6 if g.a_caballo() else 0.0):
 			return true
 	return false
 

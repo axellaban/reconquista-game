@@ -49,6 +49,17 @@ func _armar(e: String) -> void:
 	juego.hud.capa_fin.visible = false
 	juego.hud.capa_titulo.visible = false
 	juego.hud.menu.visible = false
+	juego.empezado = true
+	juego.fase = "juego"
+	if e.begins_with("plano:"):      # plano:x:z:tamaño:giro:inclinación, como en las cinemáticas
+		var v := e.split(":")
+		juego.fase = "intro"
+		RenderingServer.global_shader_parameter_set("cine", 1.0)
+		juego.empezado = false
+		cam.plano(Vector3(float(v[1]), 0, float(v[2])), float(v[3]), float(v[4]), 0.0, float(v[5]))
+		cam.tam = float(v[3])
+		cam.giro = float(v[4])
+		return
 	match e:
 		"apagado":
 			juego.apagar_farol(2, false)
@@ -61,8 +72,8 @@ func _armar(e: String) -> void:
 		"plano":
 			juego.hud.alternar_plano()
 		"titulo":
-			juego.hud.mostrar_titulo()
-			juego.hud.juego_ui.visible = false
+			juego.empezado = false
+			juego._modo_titulo()
 		"menu":
 			juego.hud.mostrar_menu()
 		"cine":
@@ -72,6 +83,7 @@ func _armar(e: String) -> void:
 			juego.hud.aviso("Un soldado oyó la pala: quedate quieto hasta que se aleje.", 99.0)
 			cam.plano(Vector3(16, 0, 13), 16.0, 45.0, 0.0)
 		"briefing":
+			juego.empezado = false
 			juego.hud.mostrar_briefing()
 		"fin":
 			juego._ganar()

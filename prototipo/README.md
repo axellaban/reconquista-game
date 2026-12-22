@@ -39,6 +39,13 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   ventanas y ciudad de fondo con iglesia y campanario.
 - **Personajes con anatomía real**: cuerpo y rostro distintos para cada uno (hay dos infantes que se alternan),
   ropa cortada sobre ese cuerpo, piel que deja pasar la luz, esperas naturales y retratos sacados del mismo modelo.
+- **Render actual (escritorio, Forward+)**: luz rebotada, niebla con volumen, reflejos en lo mojado, antialias
+  temporal, profundidad de campo al acercarse y cámara con perspectiva. La versión web usa Compatibility.
+- **Mundo vivo**: una patrulla de dragones a caballo (no se la voltea de un golpe, pero una piedra a los pies del
+  caballo o un estallido lo encabrita, tira al jinete y el animal dispara calle abajo; el dragón va a buscarlo y
+  vuelve a montar), perro, gatos, ratas, gallinas que cacarean si las espantás y palomas que levantan vuelo.
+  Las puertas se abren y se cierran solas, y cerradas tapan la vista. Los soldados siguen con la mirada lo que
+  les llama la atención; los estallidos tiran cuerpos, tablas y cascotes con física.
 - **Clima**: garúa, aguacero, relámpagos, viento en los árboles, niebla baja, charcos y paredes mojadas.
   La lluvia fuerte tapa el ruido de los pasos y de la pala.
 - **Máquinas y pólvora de 1806**: el carro del aguatero se empuja y sirve de cobertura móvil, los barriles de pólvora
@@ -64,13 +71,13 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   deja la ronda para volver a encenderlos, y mientras Benito manipula un farol el disfraz no alcanza.
 - **Azoteas vivas**: medianeras, ropa tendida, tinajas, malvones, claraboyas, un palomar.
 - **Seis desafíos** opcionales por misión, para volver a jugarla de otra manera.
-- **Interfaz ilustrada**: retratos grabados, íconos y cursores propios, plano de la misión (M).
+- **Interfaz actual**: paneles de vidrio oscuro, retratos en 3D, íconos y cursores propios, plano de la misión (M).
 - **Calidad gráfica** alta, media o baja; en automático baja sola si la máquina no llega.
 - **Movimiento realista**: aceleración y frenado, caminos suavizados, tres posturas (de pie,
   agachado, cuerpo a tierra: casi invisible pero lentísimo) y animación al ritmo de la velocidad.
 
 ## Jugar
-- Abrí el proyecto con Godot 4.7 (renderer Compatibility) y apretá F5.
+- Abrí el proyecto con Godot 4.7 (renderer Forward+; pide Vulkan, D3D12 o Metal) y apretá F5.
 - Controles: clic elige y mueve (doble clic corre) · arrastrar elige a los dos · Ctrl+clic suma ·
   clic sobre un soldado: golpear, atar o cargar · clic derecho cancela · 1/2 personaje ·
   Tab cambia de nivel (azoteas, calle y casas, sótano y túnel; el corte de la derecha muestra quién está en cada uno) · **Bautista**: F cavar, G pólvora, X golpear, V cargar/soltar,
@@ -92,7 +99,8 @@ la lógica: cambiás una pared y se actualizan las dos cosas.
 ```
 blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
 blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
-blender -b --python blender/retratos.py -- assets/personajes assets/ui
+blender -b --python blender/animales.py -- assets/animales
+python3 audio/animales.py assets/audio/sfx            # caballo, gallina, gato, palomas y puertas, sintetizados
 blender -b --python blender/carro.py -- assets/piezas assets/texturas
 python3 herramientas/texturas_foto.py                # texturas fotográficas CC0
 python3 herramientas/humano.py                       # datos anatómicos CC0 -> blender/fuente/humano_cc0.npz
@@ -108,6 +116,7 @@ RECONQUISTA_SIN_INTRO=1 PRUEBA=ruido    godot --headless --path . --script res:/
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_sistemas.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_morral.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_vivo.gd
 RECONQUISTA_SIN_INTRO=1 CAPTURAS_DIR=/tmp/tactica xvfb-run godot --path . --audio-driver Dummy --script res://tests/galeria_tactica.gd
 CAPTURAS_DIR=/tmp/capturas xvfb-run godot --path . --resolution 1600x900 --script res://tests/capturas.gd
 CAPTURAS_DIR=/tmp/galeria xvfb-run godot --path . --audio-driver Dummy --resolution 1600x900 --script res://tests/galeria.gd
@@ -143,7 +152,7 @@ el hosting de artifacts; la página los rearma en el navegador.
 ## Estructura
 - `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil), geometria (línea de
   visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
-  camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
+  animal, caballo, dragon, bicho, bandada, puerta, mirada, escombros, camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
 - `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, lluvia, niebla, fuego,
   hojas, cono, anillo de ruido, papel (gradación nocturna), bandera.
 - `audio/` — guion de voces y prompts de efectos/música, y el script de normalización.

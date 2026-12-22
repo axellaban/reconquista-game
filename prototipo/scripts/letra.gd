@@ -18,6 +18,7 @@ static func _variante(f: Font, peso: int, ancho := 100, espacio := 0) -> Font:
 		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1, ts.name_to_tag("kern"): 1}
 		v.variation_opentype = {ts.name_to_tag("wght"): peso, ts.name_to_tag("wdth"): ancho}
 		v.spacing_glyph = espacio
+		v.spacing_space = 1 + espacio      # con el interletrado parejo, las palabras chicas se pegaban
 		_hechas[clave] = v
 	return _hechas[clave]
 

@@ -39,7 +39,11 @@ void fragment() {
 		float fw = clamp(fwidth(q), 0.001, 0.6);
 		float raya = 1.0 - smoothstep(0.10, 0.10 + fw, abs(fract(q) - 0.5));
 		a *= mix(0.36, 0.56, raya * (1.0 - smoothstep(0.25, 0.5, fw)));
+		a *= mix(1.0, 0.45, smoothstep(cerca, 1.0, d));      // se va apagando con la distancia
 	}
+	// la vista barre el terreno: un frente suave que sale del soldado, no una mancha quieta
+	float barrido = fract(d - TIME * 0.22);
+	a *= mix(0.62, 1.0, pow(barrido, 5.0)) * mix(1.0, 0.72, smoothstep(0.0, cerca, d));
 	a *= visto;
 	// contorno: el límite de la zona cercana y el final del alcance se leen de un vistazo
 	float borde = (1.0 - smoothstep(0.0, 0.003 + w, abs(d - cerca))) * 0.7;

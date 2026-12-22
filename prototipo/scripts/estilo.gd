@@ -67,7 +67,7 @@ const BARCO := {
 }
 
 
-static func aplicar_barco(raiz: Node, sombras := true) -> void:
+static func aplicar_barco(raiz: Node, sombras := true, vivo := false) -> void:
 	for mi: MeshInstance3D in raiz.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombras else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mi.mesh.get_surface_count():
@@ -76,9 +76,13 @@ static func aplicar_barco(raiz: Node, sombras := true) -> void:
 				mi.set_surface_override_material(i, material_acuarela(Color(1.0, 0.72, 0.36), true, false, EMISIVOS["luz"], "luz", true))
 				continue
 			var b: Array = BARCO[nombre]
-			if not _cache.has(nombre):
+			# los animales van con el sombreador de personajes: su plantilla evita que la silueta se dibuje sobre ellos
+			var clave := ("vivo|" if vivo else "") + nombre
+			if not _cache.has(clave):
 				var m := ShaderMaterial.new()
-				m.shader = SHADER_ACUARELA
+				m.shader = SHADER_PERSONAJE if vivo else SHADER_ACUARELA
+				if vivo:
+					m.set_shader_parameter("es_nivel", 0.0)
 				m.set_shader_parameter("color", b[0])
 				m.set_shader_parameter("usar_color_vertice", true)
 				m.set_shader_parameter("doble_cara", true)
@@ -89,8 +93,8 @@ static func aplicar_barco(raiz: Node, sombras := true) -> void:
 					m.set_shader_parameter("tex_relieve", _tex(b[1] + "_relieve"))
 					m.set_shader_parameter("metros", b[2])
 					m.set_shader_parameter("relieve", b[3])
-				_cache[nombre] = m
-			mi.set_surface_override_material(i, _cache[nombre])
+				_cache[clave] = m
+			mi.set_surface_override_material(i, _cache[clave])
 
 
 const SHADER_SILUETA := preload("res://shaders/silueta.gdshader")

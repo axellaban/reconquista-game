@@ -31,7 +31,7 @@ func configurar(recorrido: Array[Vector3i]) -> void:
 	velocidad_base = 1.05
 	global_position = Mision.celda_a_mundo(puntos[0])
 	farol = OmniLight3D.new()
-	farol.light_color = Color(1.0, 0.74, 0.42)
+	farol.light_color = Color(1.0, 0.78, 0.52)
 	farol.light_energy = 1.7
 	farol.omni_range = RADIO_FAROL + 1.2
 	farol.position = Vector3(-0.42, 1.05, 0.62)      # el que lleva en la mano, un poco adelantado

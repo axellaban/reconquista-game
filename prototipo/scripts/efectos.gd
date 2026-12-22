@@ -78,6 +78,42 @@ func polvo(pos: Vector3, piedra := false) -> void:
 	get_tree().create_timer(1.5).timeout.connect(p.queue_free)
 
 
+var _salpicaduras: Array[CPUParticles3D] = []
+var _sig_salpicadura := 0
+
+
+## Gotas que salta el pie (o el casco) al pisar la calle mojada. Se reciclan doce emisores.
+func salpicar(pos: Vector3, k := 1.0) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_to(pos) > 60.0:
+		return
+	if _salpicaduras.size() < 12:
+		var n := CPUParticles3D.new()
+		n.one_shot = true
+		n.emitting = false
+		n.amount = 9
+		n.explosiveness = 0.95
+		n.lifetime = 0.42
+		var q := QuadMesh.new()
+		q.size = Vector2(0.028, 0.055)
+		q.material = material_particula(Color(0.62, 0.68, 0.78, 0.55))
+		n.mesh = q
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.direction = Vector3.UP
+		n.spread = 52.0
+		n.gravity = Vector3(0, -9.8, 0)
+		n.scale_amount_min = 0.5
+		n.scale_amount_max = 1.2
+		add_child(n)
+		_salpicaduras.append(n)
+	var p := _salpicaduras[_sig_salpicadura % _salpicaduras.size()]
+	_sig_salpicadura += 1
+	p.position = pos + Vector3(0, 0.03, 0)
+	p.initial_velocity_min = 0.7 * k
+	p.initial_velocity_max = 1.9 * k
+	p.restart()
+
+
 ## Humo lento de una chimenea (queda encendido).
 func humo(pos: Vector3) -> Node3D:
 	var p := _particulas(18, 0.9, Color(0.62, 0.64, 0.72, 0.42))

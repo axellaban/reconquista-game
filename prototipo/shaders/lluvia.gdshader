@@ -38,5 +38,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = vec3(0.70, 0.78, 0.95);
-	ALPHA = claro * smoothstep(0.0, 0.4, UV.y) * smoothstep(1.0, 0.75, UV.y) * (1.0 - abs(UV.x * 2.0 - 1.0) * 0.6);
+	// las agujas finitas de lejos extrapolan las UV en el antialias: sin el tope restaban luz (rayitas negras)
+	vec2 q = clamp(UV, 0.0, 1.0);
+	ALPHA = clamp(claro * smoothstep(0.0, 0.4, q.y) * (1.0 - smoothstep(0.75, 1.0, q.y)) * (1.0 - abs(q.x * 2.0 - 1.0) * 0.6), 0.0, 1.0);
 }

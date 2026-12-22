@@ -1029,6 +1029,8 @@ func _pasos(delta: float, se_movio: bool) -> void:
 	var db := -24.0 if tendido else (-16.0 if agachado else (-2.0 if corriendo else -8.0))
 	var charco := corriendo and capa() == Mision.Capa.SUPERFICIE and randf() < 0.35
 	juego.sonido.efecto("lluvia_charco" if charco else "paso_%d" % randi_range(1, 4), global_position, db, 0.12)
+	if not juego.clima.escampa and not tendido and capa() == Mision.Capa.SUPERFICIE and not juego.mision.techada(celda().x, celda().y):
+		juego.efectos.salpicar(global_position, 1.5 if corriendo else (0.5 if agachado else 0.8))
 
 
 ## En el barro de la calle quedan huellas (las de un aguatero no llaman la atención).
