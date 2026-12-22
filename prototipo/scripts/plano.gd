@@ -57,7 +57,19 @@ func _draw() -> void:
 			var ch: String = m.sup(x, y)
 			var r := Rect2(_p(x, y), Vector2(_k, _k))
 			if m.techada(x, y):
-				draw_rect(r, Color(0.90, 0.42, 0.34, 0.13) if y < 11 else Color(0.62, 0.72, 0.82, 0.12))
+				draw_rect(r, Color(0.90, 0.42, 0.34, 0.13) if y < 11 or not juego.guion.hay_campanas() else Color(0.62, 0.72, 0.82, 0.12))
+			elif Entorno.de_dia and ch not in "~jqX#W":
+				draw_rect(r, Color(0.72, 0.60, 0.40, 0.17))          # la playa
+			if ch in "~jqX":
+				draw_rect(r, Color(0.16, 0.30, 0.38, 0.55) if ch != "X" else Color(TINTA, 0.30))
+				if ch == "j":
+					for i in 3:
+						var q := r.position + Vector2(_k * (0.2 + i * 0.3), _k * 0.85)
+						draw_line(q, q + Vector2((i - 1) * _k * 0.12, -_k * 0.65), Color(0.55, 0.72, 0.42, 0.75), 1.2, true)
+				elif ch == "q":
+					draw_circle(r.get_center(), _k * 0.42, Color(0.45, 0.47, 0.50))
+			if ch == "v":
+				draw_line(r.get_center() + Vector2(0, _k * 0.6), r.get_center() - Vector2(0, _k * 1.1), TINTA, 2.0)
 			if ch in "#W":
 				for tr: Rect2 in m.partes_de_muro(x, y):
 					draw_rect(Rect2(_p(tr.position.x, tr.position.y), tr.size * _k), Color(TINTA, 0.55 if ch == "#" else 0.30))
@@ -71,35 +83,9 @@ func _draw() -> void:
 				draw_arc(r.get_center(), _k * 0.4, 0, TAU, 14, TINTA, 1.5)
 			elif ch in "P" and (x + y) % 3 == 0:
 				draw_line(r.position + r.size * 0.35, r.position + r.size * 0.55, Color(0.5, 0.7, 0.45, 0.35), 1.3)
-	for i in range(0, m.ancho + m.alto, 1):
-		if i >= 4 + 7 and i < 4 + 28 + 10:
-			var a := Vector2(clampf(i - 7, 4, 32), 0)
-			a.y = i - a.x
-			var b := Vector2(clampf(i - 11, 4, 32), 0)
-			b.y = i - b.x
-			if a.y >= 7 and b.y <= 11:
-				draw_line(_p(a.x, a.y), _p(b.x, b.y), Color(ROJO, 0.10), 1.0)
-	_texto("RANCHERÍA", _p(18, 5.0), 19, Color(TINTA, 0.9), true, Letra.rotulo())
-	_texto("cuartel del 71º", _p(18, 6.3), 14, Color(TINTA, 0.65), true)
-	_texto("Calle de la Ranchería", _p(26.5, 13.3), 14, Color(TINTA, 0.6), true)
-	_texto("pulpería", _p(30.4, 17.1), 14, Color(TINTA, 0.75), true)
-	# el objetivo: la cuadra
-	var ob := Rect2(_p(11, 8), Vector2(4, 2) * _k)
-	draw_rect(ob, Color(ROJO, 0.28 + 0.10 * sin(t * 3.0)))
-	draw_rect(ob, ROJO, false, 2.5)
-	_nota("1 · túnel hasta la cuadra", ob.get_center() + Vector2(-_k * 6.2, -_k * 4.3), ob.get_center())
-	_otros_caminos(m)
-	# la casa alquilada y el túnel
-	var z := m.zona_inicio
-	var casa := Rect2(_p(z.position.x, z.position.y), Vector2(z.size) * _k)
-	draw_rect(casa, Color(AZUL, 0.22))
-	draw_rect(casa, AZUL, false, 2.5)
-	_nota("casa alquilada", casa.get_center() + Vector2(-_k * 3.0, _k * 6.3), casa.get_center())
-	var y0 := 18.0
-	while y0 > 10.2:
-		draw_line(_p(12, y0), _p(12, y0 - 0.45), AZUL, 3.0)
-		y0 -= 0.85
-	draw_colored_polygon(PackedVector2Array([_p(12, 9.7), _p(11.6, 10.6), _p(12.4, 10.6)]), AZUL)
+	for r: Array in juego.guion.rotulos_plano():
+		_texto(r[0], _p(r[1], r[2]), r[3], Color(TINTA, r[4]), true, Letra.rotulo() if r[0] == String(r[0]).to_upper() else null)
+	juego.guion.dibujar_plano(self)
 	if vivo:
 		for y in m.alto:
 			for x in m.ancho:
@@ -140,35 +126,16 @@ func _draw() -> void:
 		draw_circle(q, _k * 0.50, AZUL)
 		_texto("B" if c.perfil == "pocero" else "N", q + Vector2(0, 5), 14, PAPEL, true, Letra.negrita())
 	# título, rosa de los vientos y referencias
-	_texto("MANZANA DE LA RANCHERÍA", Vector2(24, 36), 15, Ui.ACENTO, false, Letra.rotulo())
+	_texto(juego.guion.titulo_plano(), Vector2(24, 36), 15, Ui.ACENTO, false, Letra.rotulo())
 	_rosa(Vector2(size.x - 34, 32), 12.0)
 	var y := size.y - 13.0
 	var x := 26.0
-	for par in [[ROJO, "soldado"], [Color(0.86, 0.62, 0.30), "sereno"], [AZUL, "los nuestros"], [Ui.ACENTO, "farol"]]:
+	for par in ([[ROJO, "soldado"], [Color(0.86, 0.62, 0.30), "sereno"], [AZUL, "los nuestros"], [Ui.ACENTO, "farol"]] if juego.sereno else [[ROJO, "soldado o lancha"], [AZUL, "los nuestros"]]):
 		draw_circle(Vector2(x, y - 5), 5.0, par[0], true, -1.0, true)
 		_texto(par[1], Vector2(x + 12, y), 14, Color(TINTA, 0.8), false)
 		x += 34.0 + fuente.get_string_size(par[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	if vivo and not juego.orden_leida:
 		_texto("Las rondas figuran en la orden de guardia del oficial.", Vector2(x + 8, y), 14, Color(TINTA, 0.6), false)
-
-
-## Por arriba (la soga y la claraboya) y por la puerta (el carro).
-func _otros_caminos(m: Mision) -> void:
-	for s: Array in m.sogas:
-		var a := _p(s[0].x + 0.5, s[0].y + 0.5)
-		var b := _p(s[1].x + 0.5, s[1].y + 0.5)
-		draw_line(a, b, Ui.ACENTO, 2.5, true)
-		for q: Vector2 in [a, b]:
-			draw_circle(q, 4.0, Ui.ACENTO, true, -1.0, true)
-	if m.claraboya.size != Vector2i.ZERO:
-		var r := Rect2(_p(m.claraboya.position.x, m.claraboya.position.y), Vector2(m.claraboya.size) * _k)
-		draw_rect(r, Color(Ui.ACENTO, 0.55))
-		draw_rect(r, Ui.ACENTO, false, 2.0)
-		_nota("2 · soga y claraboya", r.get_center() + Vector2(_k * 6.5, -_k * 4.6), r.get_center())
-	for g in m.portones():
-		var p := _p(g.x + 1.0, g.y + 0.5)
-		_nota("3 · en el carro, por el portón", p + Vector2(_k * 6.4, _k * 1.2), p)
-		break
 
 
 func _texto(s: String, p: Vector2, tam: int, c: Color, centrado: bool, f: Font = null) -> void:

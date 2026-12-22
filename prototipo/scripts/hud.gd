@@ -230,6 +230,7 @@ func _panel_objetivos(r: Control) -> void:
 	campana_lbl.add_theme_color_override("font_color", Ui.TENUE)
 	campana_lbl.add_theme_font_override("font", fuente)
 	campana_ic.modulate = Ui.TENUE
+	campana_ic.get_parent().get_parent().visible = juego.guion.hay_campanas()
 
 
 func _linea_estado(caja: Control, icono: String, tam: int) -> Array:
@@ -310,7 +311,9 @@ func _panel_inferior(r: Control) -> void:
 	r.add_child(niveles)
 	mapita = MiniMapa.new()
 	mapita.preparar(juego, fuente)
-	_anclar(mapita, Control.PRESET_BOTTOM_RIGHT, Rect2(-24 - mapita.size.x, -100 - niveles.size.y - mapita.size.y, mapita.size.x, mapita.size.y))
+	niveles.visible = juego.guion.hay_pisos()          # sin azoteas ni sótano no hay nada que elegir
+	var alto_n := niveles.size.y + 10.0 if niveles.visible else 0.0
+	_anclar(mapita, Control.PRESET_BOTTOM_RIGHT, Rect2(-24 - mapita.size.x, -90 - alto_n - mapita.size.y, mapita.size.x, mapita.size.y))
 	r.add_child(mapita)
 	_boton_extra(extra, "mapa", "Plano", "M", alternar_plano)
 	_boton_extra(extra, "pausa", "Pausa", "Esp", func(): alternar_pausa.emit())
@@ -590,7 +593,7 @@ func alternar_plano() -> void:
 	var esp := Control.new()
 	esp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(esp)
-	_texto(v, "[i]A la luz de un farol te ven de lejos. A oscuras, la mitad. Benito los apaga (L), una piedra los rompe y el sereno los vuelve a encender.[/i]", 19)
+	_texto(v, "[i]%s[/i]" % juego.guion.consejo_plano(), 19)
 	_boton(v, "Volver  [M]", alternar_plano, 24)
 
 
@@ -703,7 +706,7 @@ func mostrar_titulo() -> void:
 	v.add_theme_constant_override("separation", 10)
 	capa_titulo.add_child(v)
 	var s := _etiqueta_clara(17, Ui.ACENTO)
-	s.text = "BUENOS AIRES, 1806"
+	s.text = juego.guion.bajada().to_upper()
 	s.add_theme_font_override("font", Letra.rotulo())
 	v.add_child(s)
 	var t := _etiqueta_clara(94)
@@ -720,6 +723,24 @@ func mostrar_titulo() -> void:
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 12)
 	v.add_child(fila)
+	# las misiones: cada una se elige y el fondo pasa a ser su lugar
+	var fila_m := HBoxContainer.new()
+	fila_m.add_theme_constant_override("separation", 8)
+	v.add_child(fila_m)
+	v.move_child(fila_m, fila.get_index())
+	for i in juego.MISIONES.size():
+		var clave: String = juego.MISIONES[i]
+		var bm := Button.new()
+		var est := int(Ajustes.resultado(clave).get("estrellas", 0))
+		bm.text = "%d · %s%s" % [i + 1, Guion.de(clave).nombre(), "   %d/3" % est if est > 0 else ""]
+		bm.toggle_mode = true
+		bm.button_pressed = clave == juego.cual
+		bm.disabled = clave == juego.cual
+		bm.focus_mode = Control.FOCUS_NONE
+		bm.add_theme_font_size_override("font_size", 18)
+		bm.add_theme_color_override("font_disabled_color", Ui.ACENTO)
+		bm.pressed.connect(func(): juego.ir_a_mision(clave))
+		fila_m.add_child(bm)
 	var bj := _boton(fila, "Jugar: %s" % juego.guion.nombre(), func(): jugar.emit(), 22, true)
 	bj.custom_minimum_size = Vector2(250, 56)
 	if FileAccess.file_exists(juego.RUTA_GUARDADO):
@@ -768,7 +789,7 @@ func _titulo_oculto() -> void:
 func mostrar_creditos() -> void:
 	var caja := _panel_centrado(menu, 760, 0.7)
 	_titulo(caja, "Créditos", 40)
-	_texto(caja, "[b]Reconquista[/b] · prototipo de la misión «Las minas».\n\n"
+	_texto(caja, "[b]Reconquista[/b] · prototipo con las misiones «Las minas» y «La seña del río».\n\n"
 		+ "Hecho con [b]Godot Engine[/b] (MIT) y [b]Blender[/b]. Personajes sobre la Universal Animation Library "
 		+ "de [b]Quaternius[/b] (CC0). Tipografía [b]Archivo[/b] de Omnibus-Type, Buenos Aires (OFL). "
 		+ "Voces, efectos y música generados con [b]ElevenLabs[/b].\n\n"
@@ -897,12 +918,11 @@ func ocultar_menu() -> void:
 	menu.visible = false
 
 
-func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats: Dictionary = {}) -> void:
+func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats: Dictionary = {}, titulo := "") -> void:
 	var caja := _panel_centrado(capa_fin, 960)
 	caja.add_theme_constant_override("separation", 8)
-	var titulo: String = juego.guion.titulo_victoria()
-	if not victoria:
-		titulo = "¡Los atraparon!" if texto.contains("rodearon") else "¡Descubrieron la mina!"
+	if victoria:
+		titulo = juego.guion.titulo_victoria()
 	_titulo(caja, titulo, 40)
 	(caja.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if victoria and not puntaje.is_empty():
@@ -962,7 +982,10 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 	fila.alignment = BoxContainer.ALIGNMENT_CENTER
 	fila.add_theme_constant_override("separation", 16)
 	caja.add_child(fila)
-	_boton(fila, "Jugar de nuevo  [R]", func(): reintentar.emit(), 19, true)
+	var sig: int = juego.MISIONES.find(juego.cual) + 1
+	if victoria and sig < juego.MISIONES.size():
+		_boton(fila, "Siguiente: %s" % Guion.de(juego.MISIONES[sig]).nombre(), func(): juego.ir_a_mision(juego.MISIONES[sig], true), 19, true)
+	_boton(fila, "Jugar de nuevo  [R]", func(): reintentar.emit(), 19, not (victoria and sig < juego.MISIONES.size()))
 	if not victoria and FileAccess.file_exists(juego.RUTA_GUARDADO):
 		_boton(fila, "Cargar partida  [F9]", juego.cargar_partida)
 
@@ -1114,6 +1137,7 @@ func mostrar_ayuda() -> void:
 		+ "1 / 2: Bautista / Benito · C: postura (agachado / cuerpo a tierra) · Tab: cambiar de nivel (azoteas, calle, sótano) · Espacio: pausa táctica\n"
 		+ "[b]Bautista:[/b] F cavar · G pólvora (en la calle: mecha o cañón) · X golpear · N al acecho · V cargar/soltar · Z esconderse\n"
 		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · L apagar un farol · N llevar o soltar el carro · Z esconderse\n"
+		+ "[b]El bote (en el río):[/b] clic en el bote o B: subir y bajar · clic en el agua: remar en silencio, doble clic: rápido y con ruido · C: echarse en el fondo · clic en la playa: arrimar y bajar\n"
 		+ "M: plano y desafíos · T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
 		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco · clic en lo que dejaste: lo vuelve a levantar\n"
 		+ "[i]El soldado que ve el tabaco va a buscarlo y se queda fumando sin mirar nada; con la ginebra queda borracho: ve y oye poco. El oficial no cae, pero lleva la orden de guardia: leerla muestra todas las rondas.[/i]\n"

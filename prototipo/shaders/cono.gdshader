@@ -10,6 +10,8 @@ global uniform vec4 mapa_caja;
 global uniform float vista_azotea;
 global uniform float vista_subsuelo;
 global uniform float cine;
+global uniform float dia;
+global uniform sampler2D mapa_orilla : filter_linear, repeat_disable;
 uniform vec4 color : source_color = vec4(0.45, 0.75, 0.35, 1.0);
 uniform float cerca = 0.5;     // proporción del alcance que es zona cercana
 uniform float opacidad = 0.55;
@@ -20,6 +22,11 @@ varying vec3 pos_mundo;
 
 void vertex() {
 	pos_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (dia > 0.5 && pos_mundo.y < 1.0) {
+		// sobre el río baja hasta el agua: así pasa por debajo del piso de los botes
+		vec2 m = (pos_mundo.xz - mapa_caja.xy) / (mapa_caja.zw - mapa_caja.xy);
+		VERTEX.y -= 0.29 * smoothstep(0.2, 1.1, textureLod(mapa_orilla, m, 0.0).r * 16.0 - 8.0);
+	}
 }
 
 void fragment() {

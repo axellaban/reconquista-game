@@ -760,6 +760,88 @@ def bote():
     return m.objetos("bote")
 
 
+def bote_remo():
+    """El bote que se maneja: liviano, sin carga; los remos van aparte (se mueven)."""
+    m = Malla()
+    bote_en(m, Matrix.Identity(4), 6.3, 1.80, .66, remos=False)
+    m.viga("b_madera", (-3.16, 0, -.30), (-3.16, 0, .74), .26, .05, arriba=(0, 1, 0))      # timón y caña
+    m.palo("b_madera_clara", (-3.14, 0, .74), (-2.42, -.27, .66), .032, .024, 7)
+    for s in (-1, 1):                                                                      # toletes
+        for d in (-.05, .05):
+            m.palo("b_madera", (-.22 + d, s * .86, .60), (-.22 + d, s * .86, .80), .016, .014, 5)
+    m.palo("b_madera", (1.3, -.32, .03), (1.3, -.32, .42), .17, .17, 12, cortes=3, radio=lambda f: .15 + .05 * math.sin(math.pi * f))
+    m.caja("b_paja", (1.9, .22, .20), (.55, .42, .30))
+    return m.objetos("bote_remo")
+
+
+def lancha():
+    """La lancha de ronda de la escuadra: más larga, pintada a la inglesa y con farol a popa."""
+    m = Malla()
+    bote_en(m, Matrix.Identity(4), 7.8, 2.10, .74, remos=False, farolito=True, mat="b_negro")
+    for lado in (-1, 1):                                                                   # la franja ocre
+        c = Casco(7.8, 2.10, .74, .32, popa=.55, lanz=.25, tumba=0.0)
+        for i in range(20):
+            t0, t1 = -1 + 2 * i / 20, -1 + 2 * (i + 1) / 20
+            m.viga("b_ocre", c.p(t0, .60, lado, .035), c.p(t1, .60, lado, .035), .02, .13)
+    m.viga("b_negro", (-3.92, 0, -.32), (-3.92, 0, .84), .28, .05, arriba=(0, 1, 0))
+    m.palo("b_madera_clara", (-3.9, 0, .84), (-3.0, -.2, .74), .034, .026, 7)
+    for s in (-1, 1):
+        for x in (-1.48, -.16):
+            for d in (-.05, .05):
+                m.palo("b_madera", (x + d, s * .98, .64), (x + d, s * .98, .80), .016, .014, 5)
+    m.palo("b_mastil", (-3.7, 0, .5), (-4.35, 0, 2.6), .035, .025, 7)
+    m.viga("b_hierro", (2.9, 0, .74), (2.9, 0, 1.0), .05, .05)                             # el pedrero de proa
+    m.palo("b_bronce", (2.55, 0, 1.02), (3.45, 0, 1.08), .085, .06, 10)
+    return m.objetos("lancha")
+
+
+def remo():
+    """Un remo a lo largo de +x: el puño en el origen y la pala en la otra punta."""
+    m = Malla()
+    m.palo("b_madera_clara", (0, 0, 0), (.22, 0, 0), .020, .024, 7)
+    m.palo("b_madera_clara", (.22, 0, 0), (2.55, 0, 0), .034, .024, 7)
+    m.palo("b_cuero", (.72, 0, 0), (1.02, 0, 0), .040, .039, 8)
+    m.viga("b_madera_clara", (2.5, 0, 0), (3.25, 0, 0), .17, .024)
+    return m.objetos("remo")
+
+
+def sumaca():
+    """La sumaca del río: casco panzón, dos palos cortos y velas cargadas, sin cañones a la vista."""
+    m = Malla()
+    zb = 1.85
+    c = Casco(16.5, 5.2, zb, .75, popa=.62, lanz=1.0)
+    forrar(m, c, [(-.7, .30, "b_negro", 0), (.30, .50, "b_ocre", .05), (.50, 1.35, "b_madera", .0), (1.35, zb, "b_madera_clara", .03)])
+    z = 1.05
+    cubierta(m, c, z, zb, grueso=.16)
+    amurada(m, c, z, zb, dentro="b_madera", regala="b_madera_clara", grueso=.16)
+    enjaretado(m, .4, 0, z + .10, 2.0, 1.5)
+    m.caja("b_madera", (-5.4, 0, z + .55), (2.0, 1.9, 1.1))
+    m.viga("b_madera_clara", (-6.5, 0, z + 1.14), (-4.3, 0, z + 1.14), 2.1, .07)
+    m.palo("b_madera", (3.4, 0, z), (3.4, 0, z + .8), .26, .20, 10)
+    for i in range(7):
+        x = -6 + i * 2.0
+        t = c.t_de(x)
+        rollo(m, x, (-1) ** i * (c.w(t, z) - .5), c.z(t, z) + .03, .24)
+    for x, y in ((1.9, .9), (2.5, .7), (2.2, -1.0), (-1.4, 1.1), (-1.9, .8)):
+        m.palo("b_madera", (x, y, z + .05), (x, y, z + .8), .24, .24, 12, cortes=4, radio=lambda f: .23 + .06 * math.sin(math.pi * f))
+    b, f = tajamar(m, c, zb, 5.0, .18, 2.6)
+    mayor = arboladura(m, c, -2.6, z, 7.6, 4.8, 2.6, [(6.0, 7.2), (10.2, 5.4)], .10, zb, 4, popa=-7)
+    tr = arboladura(m, c, 3.8, z, 7.0, 4.4, 2.4, [(5.6, 7.2), (9.6, 5.2)], -.08, zb, 4)
+    m.cabo(tr["macho"], b, .028); m.cabo(tr["cruceta"], f, .022)
+    m.cabo(mayor["macho"], (3.9, 0, z + 1.0), .028)
+    m.palo("b_mastil", (-2.9, 0, z + 1.6), (-9.4, 0, z + 2.3), .12, .07, 8)
+    m.palo("b_mastil", (-2.9, 0, z + 5.6), (-7.4, 0, z + 7.9), .09, .05, 8)
+    vela_aferrada(m, (-3.2, .01, z + 1.75), (-8.8, -.01, z + 2.35), .22, seno=.0)
+    q = c.p(-1, zb)
+    m.palo("b_mastil", (q.x + .1, .3, q.z - .3), (q.x - 1.0, .3, q.z + 3.2), .05, .03, 7)
+    # la escala de gato por la que se sube
+    for s in (-.18, .18):
+        m.cabo((-.6 + s, -2.66, zb), (-.6 + s, -2.78, .1), .02)
+    for k in range(6):
+        m.palo("b_madera_clara", (-.82, -2.70 - .012 * k, zb - .25 - k * .3), (-.38, -2.70 - .012 * k, zb - .25 - k * .3), .022, .022, 5)
+    return m.objetos("sumaca")
+
+
 # ---------------------------------------------------------------- carreta y bueyes
 def carreta():
     """La carreta que se metía en el río a buscar gente y carga. El tiro va hacia +X; z = 0 es el suelo."""
@@ -933,6 +1015,7 @@ def buey(paso=0.0, tono=(.36, .22, .13), manchas=(.62, .56, .47), umbral=.12, se
 
 FORMAS = {
     "fragata": fragata, "bergantin": bergantin, "bote": bote, "carreta": carreta,
+    "bote_remo": bote_remo, "lancha": lancha, "remo": remo, "sumaca": sumaca,
     "buey_a": lambda: buey(.10, sem=0.0),
     "buey_b": lambda: buey(-.07, (.12, .09, .075), (.55, .50, .43), .22, 9.0),
 }

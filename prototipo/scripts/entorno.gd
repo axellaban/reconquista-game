@@ -5,6 +5,8 @@ extends RefCounted
 ## En el navegador (Compatibility) queda la versión liviana.
 
 static var _moderno := -1
+static var de_dia := false            # lo pone juego.gd según la misión
+const SOL := Vector3(0.60, 0.70, -0.52)   # de dónde viene el sol de la mañana
 
 
 static func moderno() -> bool:
@@ -36,7 +38,7 @@ static func crear() -> Environment:
 		e.fog_height = -6.5
 		e.fog_height_density = 0.12
 		e.fog_sky_affect = 0.0
-		return e
+		return _manana(e) if de_dia else e
 	# cielo encapotado con luna detrás de las nubes: es lo que se refleja en la piedra mojada
 	var cielo := ShaderMaterial.new()
 	cielo.shader = preload("res://shaders/cielo.gdshader")
@@ -83,7 +85,56 @@ static func crear() -> Environment:
 	e.volumetric_fog_anisotropy = 0.35
 	e.volumetric_fog_ambient_inject = 0.35
 	e.volumetric_fog_sky_affect = 0.0
+	return _manana(e) if de_dia else e
+
+
+## La misma escena a las nueve de la mañana: manda el sol y el cielo rellena las sombras de celeste.
+static func _manana(e: Environment) -> Environment:
+	e.fog_light_color = Color(0.72, 0.80, 0.86)
+	e.fog_sun_scatter = 0.12
+	e.glow_intensity = 0.30
+	e.glow_hdr_threshold = 1.25
+	if not moderno():
+		e.background_mode = Environment.BG_SKY
+		e.background_color = Color(0.66, 0.76, 0.84)
+		e.sky = Sky.new()
+		e.sky.sky_material = _cielo_dia()
+		e.sky.radiance_size = Sky.RADIANCE_SIZE_64
+		e.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		e.ambient_light_color = Color(0.58, 0.70, 0.92)
+		e.ambient_light_energy = 0.54
+		e.tonemap_white = 5.0
+		e.fog_density = 0.0022
+		e.fog_height = -3.0
+		e.fog_height_density = 0.0
+		return e
+	e.sky.sky_material = _cielo_dia()
+	e.ambient_light_energy = 0.95
+	e.tonemap_exposure = 1.10
+	e.fog_density = 0.0016
+	e.fog_aerial_perspective = 0.5
+	e.ssao_intensity = 2.2
+	e.volumetric_fog_albedo = Color(0.95, 0.96, 1.0)
 	return e
+
+
+static func _cielo_dia() -> ShaderMaterial:
+	var c := ShaderMaterial.new()
+	c.shader = preload("res://shaders/cielo_dia.gdshader")
+	c.set_shader_parameter("sol", SOL)
+	return c
+
+
+static func sol(l: DirectionalLight3D) -> void:
+	l.look_at_from_position(SOL * 50.0, Vector3.ZERO)
+	l.light_color = Color(1.0, 0.885, 0.70)
+	l.light_energy = 2.5 if moderno() else 1.75
+	l.shadow_opacity = 0.94
+	l.shadow_blur = 0.9
+	if moderno():
+		l.light_angular_distance = 0.55
+		l.light_volumetric_fog_energy = 0.8
 
 
 ## El aire húmedo está sobre la ciudad, no delante de la cámara.

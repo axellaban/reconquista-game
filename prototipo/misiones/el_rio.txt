@@ -1,0 +1,121 @@
+# RECONQUISTA - Mision 2: La seña del rio
+# Cada celda = 1 metro. x crece hacia el este (el rio), y hacia el sur.
+# SUPERFICIE: . playa y muelle  ~ agua (solo en bote)  j juncal (en bote, tapa)  q rocas  X casco de un barco fondeado
+#             # muro  W ventana  D puerta  _ interior  m mesa  u baul  a aparador
+#             b barriles  cc carreta de heno  p polvora  n canon de la playa  v mastil de señales
+# AZOTEA:     = techo de la casilla  ~ sin techo
+
+[superficie]
+...............~~~~~~~~~~XXXXXXXXXXXXXXXXXXXXX
+...............~~~~~~~~~~XXXXXXXXXXXXXXXXXXXXX
+............q...~~~~~~~~~XXXXXXXXXXXXXXXXXXXXX
+...q............~~~~~~~~~XXXXXXXXXXXXXXXXXXXXX
+................~~~~~~~~~XXXXXXXXXXXXXXXXXXXXX
+........b.......~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+...............~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+............b..~~~~jjj~~~~~~~~~~~~~~~~~~~~~~~~
+....######.....~~~jjj~~q~~~~~~~~~~~~~~~~~XXXXX
+....#m__u#..p..~~~~jj~~~~~~~~~~~~~~~~~~~~XXXXX
+....W____D.....~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+....#__a_#.....~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+....##D###.....~~~~~~~~~~~~~~q~~~~~~~~~~~XXXXX
+...................~~~~~~~~~~~~~~~~~~~~~~XXXXX
+..b................~~~~~~~~~~~~~~~~~~~~~~XXXXX
+...............~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+.........v..b..~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+.............n.~~~~~~~~qq~~~~~q~~~~~~~~~~XXXXX
+......cc......~~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+..............~~~~~~~~~~~~~~~~~~~~~~~~~~~XXXXX
+..........b...~~~jj~~~~~~~~~~~~~~~~~~~~~~XXXXX
+....b..........~jjjj~~~~~~~~~~~~~~jjj~~~~XXXXX
+...............~jjjjj~~~~~jjjj~~~jjjj~~~~XXXXX
+................~~jjjj~~~jjjjjj~~~jj~~~~~XXXXX
+............b...~~~jjjj~~~jjjjj~~~~~~~~~~XXXXX
+.................~~~jjj~~~~~jjj~~~~~~~~~~~~~~~
+.................~~~~~~~~~~~~~~~~~~~q~~~~~~~~~
+........cc......~~~~~~~~~~~~~~~~jjjj~~~~~~~~~~
+.............q..~jj~~jjjjj~~~~~jjjjjj~~~~~~~~~
+................~jjjjjjjjj~~~~~jjjjj~~~~~~~~~~
+
+[azotea]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~======~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~======~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~======~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~======~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~======~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+[subsuelo]
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+[entidades]
+comando bautista 2 26 superficie
+comando benito 3 27 superficie
+inicio 0 24 4 29
+bote escondido 19 23 186
+bote guardia 18 16 175
+libro 5 9
+senal 9 16
+llegada 36 12 40 19
+sumaca 43.6 16 -90
+bergantin 37.5 0.6 0
+guardia g1 superficie patrulla 3,15:3 11,14:3 11,21:3 3,19:2
+guardia g2 superficie centinela 11,11 70 60
+guardia g3 superficie centinela 14,12 60 70
+guardia g4 superficie patrulla 13,19:4 13,24:3 8,22:3 11,15:4
+oficial o1 superficie patrulla 7,10:7 10,13:4 13,5:5 10,7:2
+lancha l1 superficie patrulla 22,11:3 34,8:3 33,19:2 26,19:2
+lancha l2 superficie patrulla 38,6:4 38,26:5

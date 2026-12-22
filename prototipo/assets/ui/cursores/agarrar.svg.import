@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g0d23t736ilp"
-path="res://.godot/imported/retrato_oficial.png-5d696fb0f715f80ba0ba1d2639fdbc21.ctex"
+uid="uid://c8s7ayptpvr8d"
+path="res://.godot/imported/agarrar.svg-481f9a178b1a6f152393bf5bb1301cba.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/retrato_oficial.png"
-dest_files=["res://.godot/imported/retrato_oficial.png-5d696fb0f715f80ba0ba1d2639fdbc21.ctex"]
+source_file="res://assets/ui/cursores/agarrar.svg"
+dest_files=["res://.godot/imported/agarrar.svg-481f9a178b1a6f152393bf5bb1301cba.ctex"]
 
 [params]
 
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

@@ -53,6 +53,9 @@ var t_gracia := 0.0                  # tras una herida, unos segundos para reacc
 var cargando: Guardia = null
 var escondite := Vector2i(-1, -1)
 var carro: Carro = null              # el carro que lleva Benito
+var bote: Bote = null                # en el que va embarcado
+var _salto := {}                     # entre la orilla y el bote: {desde, medio, bote, celda, correr, t}
+var _uso := {}                       # lo que va a hacer con una cosa de la misión (el libro, el mástil)
 var cosa: Node3D = null              # carro, barril de pólvora o cañón hacia el que va
 var _blanco := Vector3.ZERO
 var _desde_acecho := false
@@ -120,6 +123,15 @@ func puede(habilidad: String) -> bool:
 
 ## [clave, texto del botón, tecla]
 func habilidades() -> Array:
+	if bote:
+		return [["bote", "Bajar", "B"]] if perfil == "pocero" else [["piedra", "Piedra", "G"], ["bote", "Bajar", "B"]]
+	if not juego.botes.is_empty():
+		var al_bote := ["bote", "Al bote", "B"]
+		if perfil == "pocero":
+			return [["golpear", "Golpear", "X"], ["cargar", "Soltar" if cargando else "Cargar", "V"], ["plantar", "Cañón", "G"],
+					["acechar", "Al acecho", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"], al_bote]
+		return [["silbar", "Silbar", "F"], ["piedra", "Piedra", "G"], ["agua", "Agua", "H"],
+				["atar", "Atar", "X"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"], al_bote]
 	if perfil == "pocero":
 		return [["cavar", "Cavar", "F"], ["plantar", "Pólvora", "G"], ["golpear", "Golpear", "X"],
 				["cargar", "Soltar" if cargando else "Cargar", "V"], ["acechar", "Al acecho", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
@@ -155,6 +167,10 @@ func _decir_una_vez(clave: String, voz: String) -> void:
 
 ## Orden de movimiento: cancela lo que estuviera haciendo.
 func ordenar_ir(destino: Vector3i, correr: bool) -> bool:
+	if not _salto.is_empty():
+		return false
+	if bote:
+		return _ir_en_bote(destino, correr)
 	cancelar_accion()
 	if carro and destino.z != Mision.Capa.SUPERFICIE and not juego.nav.camino(perfil, celda(), destino).is_empty():
 		soltar_carro()          # con el carro a cuestas no se trepa
@@ -170,6 +186,10 @@ func ordenar_ir(destino: Vector3i, correr: bool) -> bool:
 
 func cancelar_accion() -> void:
 	_soltar_tiro()
+	if bote:
+		bote.detener()
+		bote.desembarcan.erase(self)
+	_uso = {}
 	accion = ""
 	_desde_acecho = false
 	cosa = null
@@ -184,7 +204,10 @@ func cancelar_accion() -> void:
 
 ## C alterna la postura: de pie → agachado → cuerpo a tierra → de pie.
 func alternar_agachado() -> void:
-	if cargando or escondido():
+	if cargando or escondido() or not _salto.is_empty():
+		return
+	if bote:
+		bote.echar(not bote.echados)
 		return
 	if carro and not soltar_carro().is_empty():
 		return
@@ -199,7 +222,7 @@ func alternar_agachado() -> void:
 
 
 func ocupa_lugar() -> bool:
-	return modelo.visible and not escondido()
+	return modelo.visible and not escondido() and bote == null and _salto.is_empty()
 
 
 func cede_el_lugar() -> bool:
@@ -215,7 +238,7 @@ func perfil_nav() -> String:
 
 
 func pose_tendida() -> bool:
-	return tendido and accion in ["", "acercarse", "esconderse"] and not escondido() and cargando == null and heridas > 0
+	return bote == null and tendido and accion in ["", "acercarse", "esconderse"] and not escondido() and cargando == null and heridas > 0
 
 
 # ------------------------------------------------------------------ cavar
@@ -651,6 +674,8 @@ func ordenar_mecha(p: Polvora) -> String:
 	if perfil != "pocero":
 		return "De la pólvora se ocupa Bautista."
 	if p == null:
+		if juego.mision.objetivo.is_empty():
+			return "No hay ningún cañón cargado ni barriles de pólvora cerca."
 		return "La pólvora va en el sótano, justo debajo de la cuadra. En la calle, solo si hay barriles del regimiento cerca."
 	if cargando:
 		return "Primero tiene que soltar el cuerpo (V)."
@@ -696,6 +721,178 @@ func _ir_a_cosa(que_cosa: Node3D, donde: Vector2i, que: String) -> String:
 	return ""
 
 
+## Algo propio de la misión: {nodo, celda, texto, anim, dura, puede: Callable -> String, hacer: Callable}.
+func ordenar_usar(u: Dictionary) -> String:
+	var e: String = u.puede.call(self)
+	if not e.is_empty():
+		return e
+	if cargando:
+		return "Primero tiene que soltar el cuerpo (V)."
+	e = _ir_a_cosa(u.nodo, u.celda, "usar")
+	if e.is_empty():
+		_uso = u
+	return e
+
+
+func _procesar_usar(delta: float) -> void:
+	agachado = false
+	animar(_uso.anim)
+	progreso += delta
+	if progreso >= _uso.dura:
+		var u := _uso
+		accion = ""
+		_uso = {}
+		cosa = null
+		u.hacer.call(self)
+
+
+# ------------------------------------------------------------------ el bote
+func _ir_en_bote(destino: Vector3i, correr: bool) -> bool:
+	accion = ""
+	if destino.z == Mision.Capa.SUPERFICIE and (juego.mision.es_agua(destino.x, destino.y) or not juego.nav.transitable_para(perfil, destino)):
+		bote.desembarcan.clear()
+		return bote.ir(destino, correr)
+	# a tierra: el bote arrima en el lugar más cómodo y desde ahí sigue a pie
+	var orilla: Variant = bote.orilla_para(destino, perfil)
+	if orilla == null:
+		return false
+	var cerca: Variant = bote.tierra(perfil)
+	if cerca != null and Vector2(cerca.x - destino.x, cerca.y - destino.y).length() < Vector2(orilla.x - destino.x, orilla.y - destino.y).length() + 2.5:
+		return saltar_a_tierra(destino, correr).is_empty()
+	if not bote.ir(orilla, correr):
+		return false
+	bote.desembarcan[self] = [destino, correr]
+	return true
+
+
+func ordenar_embarcar(b: Bote) -> String:
+	if bote == b:
+		return ""
+	if b == null:
+		return "No hay ningún bote cerca."
+	if cargando:
+		return "Con un cuerpo a cuestas no se sube al bote. Soltalo (V)."
+	if capa() != Mision.Capa.SUPERFICIE:
+		return "El bote está en el río."
+	var donde: Variant = b.tierra(perfil)
+	if donde == null:
+		return "El bote está lejos de la orilla: que lo arrimen."
+	cancelar_accion()
+	if escondido():
+		salir_del_escondite()
+	if celda() != donde and global_position.distance_to(b.cerca_del_casco(global_position)) > 1.6:
+		var puntos: PackedVector3Array = juego.nav.camino(perfil, celda(), donde)
+		if puntos.is_empty():
+			return "%s no puede llegar hasta el bote." % nombre
+		ir_por(puntos)
+	cosa = b
+	_que_hara = "embarcar"
+	accion = "ir_cosa"
+	return ""
+
+
+## Baja a la arena de un salto y sigue hasta `destino` (o se queda ahí si es null).
+func saltar_a_tierra(destino: Variant, correr: bool) -> String:
+	if bote == null:
+		return ""
+	var c: Variant = bote.tierra(perfil)
+	if c == null:
+		return "La orilla queda lejos para saltar: hay que arrimar el bote."
+	var b := bote
+	var desde := global_position
+	b.bajar(self)
+	agachado = false
+	detener()
+	accion = ""
+	_salto = {"desde": desde, "medio": b.cerca_del_casco(juego.lugar_en(c)), "fin": juego.lugar_en(c), "sube": false, "bote": b, "destino": destino, "correr": correr, "t": 0.0}
+	return ""
+
+
+func _saltar_al_bote(b: Bote) -> void:
+	accion = ""
+	tendido = false                 # si venía agachado, sube agachado
+	_ver_aro(false)
+	_salto = {"desde": global_position, "medio": Vector3.ZERO, "fin": Vector3.ZERO, "sube": true, "bote": b, "destino": null, "correr": false, "t": 0.0}
+
+
+## El salto y los dos pasos por adentro del bote hasta la bancada (o al revés).
+func _saltar(delta: float) -> void:
+	var s := _salto
+	var b: Bote = s.bote
+	s.t += delta
+	if s.sube:
+		s.medio = b.cerca_del_casco(s.desde)
+		s.fin = b.asiento(self)
+	const SALTA := 0.55
+	var adentro: float = maxf(0.25, Vector2(s.fin.x - s.medio.x, s.fin.z - s.medio.z).length() / 1.9) if s.sube else maxf(0.2, Vector2(s.desde.x - s.medio.x, s.desde.z - s.medio.z).length() / 1.9)
+	var antes: float = 0.0 if s.sube else adentro
+	var pos: Vector3
+	var hacia: Vector3
+	if s.t < antes:                                   # camina por el bote
+		pos = (s.desde as Vector3).lerp(s.medio, s.t / antes)
+		hacia = s.medio - s.desde
+		animar("Crouch_Fwd_Loop", 1.6)
+	elif s.t < antes + SALTA:
+		var k: float = (s.t - antes) / SALTA
+		var a: Vector3 = s.desde if s.sube else s.medio
+		var z: Vector3 = s.medio if s.sube else s.fin
+		pos = a.lerp(z, k) + Vector3(0, sin(k * PI) * 0.42, 0)
+		hacia = z - a
+		animar("Jog_Fwd_Loop", 0.9)
+	else:
+		if s.sube and not s.has("toco"):
+			s["toco"] = true
+			juego.sonido.efecto("trampilla", global_position, -9.0, 0.2)
+			b.casco.gira += 0.10
+		var k: float = (s.t - antes - SALTA) / (adentro if s.sube else 0.01)
+		if k >= 1.0:
+			_salto = {}
+			_anim_actual = ""
+			if s.sube:
+				b.subir(self)
+				sentar(delta)
+			else:
+				global_position = Vector3(s.fin.x, 0, s.fin.z)
+				_ver_aro(true)
+				if Vector2(s.fin.x - s.medio.x, s.fin.z - s.medio.z).length() > 0.9:
+					juego.efectos.salpicar(global_position, 1.4)
+				juego.sonido.efecto("paso_barro", global_position, -6.0, 0.1)
+				if s.destino != null:
+					ordenar_ir(s.destino, s.correr)
+			return
+		pos = (s.medio as Vector3).lerp(s.fin, k)
+		hacia = s.fin - s.medio
+		animar("Crouch_Fwd_Loop", 1.6)
+	global_position = pos
+	mirar_hacia(Vector3(hacia.x, 0, hacia.z), delta, 12.0)
+
+
+## Lo llama el bote cada cuadro, ya movido: así no se despega de la bancada.
+func sentar(delta: float) -> void:
+	global_position = bote.asiento(self)
+	_ver_aro(false)
+	if heridas <= 0:
+		animar("Death01")
+		return
+	if accion == "tirar":
+		_procesar_tirar(delta)
+		return
+	var rumbo := bote.casco.rumbo
+	if bote.echados:
+		modelo.rotation = Vector3(0, rumbo + PI * (0.5 if perfil == "pocero" else -0.5), 0)
+		animar("Arrastrar_Quieto_Loop")
+		return
+	# Bautista rema de espaldas a la proa; Benito, a popa, mira para adelante
+	modelo.rotation = Vector3(bote.casco.rotation.x, rumbo + PI * (-0.5 if perfil == "pocero" else 0.5), 0)
+	if perfil == "pocero":
+		if bote.moviendose() or absf(bote.casco.gira) > 0.15:
+			animar("Remar", 1.45 if bote.corriendo else 0.85)
+		else:
+			animar("Remar_Quieto")
+	else:
+		animar("Popa")
+
+
 func _procesar_ir_cosa(delta: float) -> bool:
 	if moviendose():
 		var movio := mover(delta)
@@ -708,6 +905,13 @@ func _procesar_ir_cosa(delta: float) -> bool:
 	mirar_hacia(cosa.global_position - global_position, 1.0, 100.0)
 	progreso = 0.0
 	match _que_hara:
+		"embarcar":
+			var b := cosa as Bote
+			cancelar_accion()
+			if global_position.distance_to(b.cerca_del_casco(global_position)) > Bote.SALTO:
+				juego.hud.aviso("El bote ya se alejó de la orilla.", 2.5)
+			else:
+				_saltar_al_bote(b)
 		"carro":
 			var c := cosa as Carro
 			cancelar_accion()
@@ -783,6 +987,8 @@ func ordenar_golpear(g: Guardia) -> String:
 		return "Benito es chico para pelear: que lo haga Bautista."
 	if g == null or not g.activo():
 		return "Ese ya no molesta."
+	if g.en_el_agua():
+		return "A la lancha no se llega a los golpes: con una piedra en el agua (Benito, G) se la lleva para otro lado, y el cañón de la playa la hunde."
 	if g.a_caballo():
 		return "Montado no lo alcanza. Que Benito le tire una piedra al caballo (G): se espanta y lo tira."
 	if cargando:
@@ -1120,6 +1326,13 @@ func _process(delta: float) -> void:
 		return
 	if accion != "" or not _trepa.is_empty():
 		_dejar_la_pared()
+	if not _salto.is_empty():
+		_saltar(delta)
+		_pos_antes = global_position
+		return
+	if bote:
+		_pos_antes = global_position
+		return
 	if not _trepa.is_empty():
 		_trepar(delta)
 		_llevar_cuerpo()
@@ -1172,6 +1385,8 @@ func _process(delta: float) -> void:
 			_procesar_tirar(delta)
 		"levantar":
 			_procesar_levantar(delta)
+		"usar":
+			_procesar_usar(delta)
 		_:
 			if escondido():
 				pass
@@ -1191,7 +1406,7 @@ const CAIDA_ESC := 0.059              # cuánto se recuesta la escalera por metr
 
 
 func moviendose() -> bool:
-	return not _trepa.is_empty() or super.moviendose()
+	return not _trepa.is_empty() or super.moviendose() or (bote != null and bote.moviendose())
 
 
 func trepando() -> bool:
@@ -1604,6 +1819,8 @@ func progreso_accion() -> float:
 		return progreso / TIEMPO_REVISAR
 	if accion == "apagar":
 		return progreso / TIEMPO_APAGAR
+	if accion == "usar":
+		return progreso / float(_uso.dura)
 	return -1.0
 
 
@@ -1633,13 +1850,21 @@ func texto_estado() -> String:
 		"acechar":
 			hace = "al acecho"
 		"ir_cosa":
-			hace = {"carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón", "levantar": "va a buscar lo que dejó", "polvora_carro": "va al carro con la pólvora"}.get(_que_hara, "")
+			hace = {"embarcar": "va al bote", "carro": "va al carro", "mecha": "va a prender la mecha", "canon": "va al cañón", "levantar": "va a buscar lo que dejó", "polvora_carro": "va al carro con la pólvora"}.get(_que_hara, "")
 		"mecha":
 			hace = "prendiendo la mecha"
 		"canon":
 			hace = "cargando y apuntando el cañón"
 		"levantar":
 			hace = "levantando algo del piso"
+	if bote:
+		if bote.en_juncal():
+			return "echado entre los juncos: no se lo ve" if bote.echados else "entre los juncos"
+		if bote.echados:
+			return "echado en el fondo del bote"
+		return ("remando fuerte" if bote.corriendo else "remando en silencio") if perfil == "pocero" and bote.moviendose() else "en el bote"
+	if accion == "usar" or (accion == "ir_cosa" and _que_hara == "usar"):
+		return String(_uso.get("haciendo", ""))
 	if escondido():
 		return "al acecho, escondido" if accion == "acechar" else "escondido"
 	if carro:
@@ -1659,7 +1884,7 @@ func texto_estado() -> String:
 		partes.append("agachado")
 	var lugar: String = ["en el subsuelo", "en la calle", "en las azoteas"][capa() + 1]
 	if juego.mision.en_inicio(celda()):
-		lugar = "en la casa"
+		lugar = juego.guion.lugar_refugio()
 	elif juego.disfrazado_para_soldados(self):
 		lugar = "pasa por aguatero"
 	partes.append(lugar)
@@ -1669,6 +1894,9 @@ func texto_estado() -> String:
 # ------------------------------------------------------------------ guardado
 func estado_guardado() -> Dictionary:
 	var aca := Mision.celda_a_mundo(celda()) if trepando() else global_position
+	if not _salto.is_empty():
+		var c: Variant = (_salto.bote as Bote).tierra(perfil)
+		aca = juego.lugar_en(c) if c != null else aca
 	return {"id": id, "pos": [aca.x, aca.y, aca.z], "agachado": agachado,
 			"tendido": tendido,
 			"heridas": heridas, "escondite": [escondite.x, escondite.y], "quemado": quemado,
@@ -1678,6 +1906,8 @@ func estado_guardado() -> Dictionary:
 
 func restaurar(e: Dictionary) -> void:
 	_trepa = {}
+	_salto = {}
+	_ver_aro(true)
 	_ver_aro(true)
 	cancelar_accion()
 	global_position = Vector3(e.pos[0], e.pos[1], e.pos[2])

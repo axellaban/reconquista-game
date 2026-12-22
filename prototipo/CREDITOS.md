@@ -19,6 +19,7 @@
 - Algoritmo de línea en grilla según el artículo "Line drawing on a grid" de Red Blob Games.
 
 - **Animales** (caballo, perro, gatos, gallinas, ratas, palomas), **barcos** y sus animaciones: modelado propio con
-  `blender/animales.py` y `blender/barcos.py`. Los sonidos de animales y puertas están sintetizados en `audio/animales.py`.
+  `blender/animales.py` y `blender/barcos.py`. Las rocas del río, `blender/roca.py`. Los sonidos del río están
+  sintetizados en `audio/rio.py`. Los sonidos de animales y puertas están sintetizados en `audio/animales.py`.
 
 Todo el resto (código, shaders, mapa, generadores de Blender y textos) es original del proyecto.

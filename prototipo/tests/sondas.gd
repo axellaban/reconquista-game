@@ -12,6 +12,8 @@ var espera := 0
 func _initialize() -> void:
 	lista = OS.get_environment("SONDAS").split(",")
 	salida = OS.get_environment("SALIDA")
+	if OS.get_environment("MISION"):
+		load("res://scripts/juego.gd").cual = OS.get_environment("MISION")
 	juego = load("res://escenas/principal.tscn").instantiate()
 	root.add_child(juego)
 	juego.cursor_activo = false
@@ -46,8 +48,9 @@ func _armar(e: String) -> void:
 	for u: Comando in [b, n]:
 		u.process_mode = Node.PROCESS_MODE_INHERIT
 		u._trepa = {}
-	_poner(b, 11.5, 0, 17.5)
-	_poner(n, 13.5, 0, 18.5)
+	if juego.cual == "las_minas":
+		_poner(b, 11.5, 0, 17.5)
+		_poner(n, 13.5, 0, 18.5)
 	cam.limites = Rect2(-100, -100, 400, 400)
 	if juego.hud.plano_caja:
 		juego.hud.alternar_plano()
@@ -64,6 +67,67 @@ func _armar(e: String) -> void:
 		cam.plano(Vector3(float(v[1]), 0, float(v[2])), float(v[3]), float(v[4]), 0.0, float(v[5]))
 		cam.tam = float(v[3])
 		cam.giro = float(v[4])
+		return
+	if juego.cual == "el_rio" and e.begins_with("rio"):
+		var bo: Bote = juego.botes[0]
+		var la: Array = juego.guardias.filter(func(g): return g is Lancha)
+		for g in juego.guardias:
+			g.process_mode = Node.PROCESS_MODE_INHERIT
+		match e:
+			"rio_remar", "rio_popa", "rio_echados", "rio_juncos":
+				for c: Comando in [b, n]:
+					if c.bote == null:
+						bo.subir(c)
+				bo.echar(false)
+				bo.global_position = Vector3(26.0, 0, 14.5) if e != "rio_juncos" else Vector3(19.0, 0, 21.5)
+				bo.casco.rumbo = deg_to_rad(12)
+				if e in ["rio_remar", "rio_popa"]:
+					b.ordenar_ir(Vector3i(38, 13, 0), true)
+				else:
+					bo.echar(true)
+				var g := {"rio_remar": 300.0, "rio_popa": 60.0, "rio_echados": 300.0, "rio_juncos": 60.0}[e] as float
+				cam.plano(bo.global_position + (Vector3(3.5, 0, -0.6) if e in ["rio_remar", "rio_popa"] else Vector3.ZERO), 7.5 if e != "rio_juncos" else 10.0, g, 0.0)
+			"rio_lancha":
+				la[0].global_position = Vector3(28.5, 0, 9.5)
+				la[0].casco.rumbo = 0.2
+				la[0].ir_por(juego.nav.camino("bote", Vector3i(28, 9, 0), Vector3i(36, 9, 0)))
+				cam.plano(Vector3(30.5, 0, 9.4), 8.5, 300.0, 0.0)
+			"rio_estela":
+				for c: Comando in [b, n]:
+					if c.bote == null:
+						bo.subir(c)
+				for g in juego.guardias:
+					if g is Lancha:
+						g.global_position = Vector3(40, 0, 27)
+					g.borracho = 99.0
+				bo.global_position = Vector3(25.0, 0, 13.5)
+				bo.casco.rumbo = 0.05
+				bo.casco.vel = 2.5
+				bo.casco.agitado = 1.0
+				b.ordenar_ir(Vector3i(38, 13, 0), true)
+				cam.plano(Vector3(27, 0, 13.0), 12.0, 300.0, 0.0)
+			"rio_final":
+				for k in 5:
+					juego.poner_barco("sumaca", Vector3(62.0 + k * 21.0, -0.3, 112.0 + k * 3.0 + (9.0 if k % 2 else 0.0)), 172.0 + k * 3.0)
+				juego.fase = "intro"
+				RenderingServer.global_shader_parameter_set("cine", 1.0)
+				cam.plano(Vector3(70, 0, 112), 22.0, 256.0, 0.0, -10.0)
+				cam.tam = 22.0
+				cam.giro = 256.0
+			"rio_sena":
+				juego.guion._tomar_libro(n)
+				juego.guion._izar(n)
+				juego.guion.banderas.position.y = 0.0
+				cam.plano(Vector3(11, 0, 15), 13.0, 330.0, 0.0, -30.0)
+			"rio_libro":
+				_poner(n, 5.5, 0, 10.4)
+				juego.guion.con_libro = null
+				juego.guion.libro.visible = true
+				n.ordenar_usar(juego.guion.cosas()[0])
+				cam.plano(Vector3(6.4, 0, 10.4), 7.5, 235.0, 0.0)
+			"rio_todo":
+				cam.plano(Vector3(20, 0, 17), 27.0, 250.0, 0.0)
+		cam.tam = cam.objetivo_tam if "objetivo_tam" in cam else cam.tam
 		return
 	match e:
 		"apagado":

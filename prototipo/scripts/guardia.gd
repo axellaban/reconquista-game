@@ -141,6 +141,11 @@ func activo() -> bool:
 	return estado != Estado.INCONSCIENTE and estado != Estado.ATADO
 
 
+## ¿Va embarcado? (las lanchas)
+func en_el_agua() -> bool:
+	return false
+
+
 ## ¿Está montado? (solo los dragones): no lo alcanza un palazo.
 func a_caballo() -> bool:
 	return false
@@ -364,7 +369,8 @@ func _process(delta: float) -> void:
 	if juego.terminado and estado != Estado.ALARMA:
 		animar("Firme_Loop")
 		return
-	_percibir(delta)
+	if juego.empezado:          # en el título y la intro hacen su ronda, pero todavía no ven a nadie
+		_percibir(delta)
 	var se_movio := false
 	match estado:
 		Estado.RUTINA:
@@ -921,7 +927,9 @@ func ve_a(c: Comando, en_alarma := false) -> bool:
 		alcance = CERCA
 	if c.tendido:
 		alcance = CERCA * (0.8 if en_alarma else 0.55)
-	return _ve_punto(c.global_position, c.agachado, alcance)
+	if c.bote:
+		alcance = c.bote.alcance(alcance)
+	return _ve_punto(c.global_position, c.agachado or c.bote != null, alcance)
 
 
 ## 0 si no lo ve; si lo ve, qué tan rápido se alarma (más cerca, más rápido).
@@ -941,6 +949,8 @@ func factor_vision(c: Comando) -> float:
 		limite = CERCA * 0.55   # cuerpo a tierra solo lo descubren casi encima
 	if c.colgado() and capa_guardia == Mision.Capa.SUPERFICIE:
 		limite = CERCA          # nadie mira para arriba, salvo que lo tenga casi encima
+	if c.bote:
+		limite = c.bote.alcance(limite)
 	# la luz manda: en la oscuridad ven menos lejos y dudan más
 	var luz: float = juego.luz_en(c.global_position)
 	limite *= Luces.alcance(luz) * juego.clima.tapa_vista()
@@ -958,10 +968,10 @@ func factor_vision(c: Comando) -> float:
 	if capa_guardia == Mision.Capa.AZOTEA:
 		if cc.z == Mision.Capa.SUPERFICIE and m.techada(cc.x, cc.y):
 			return 0.0
-	elif not Geometria.visible(m, Mision.Capa.SUPERFICIE, a, b, c.agachado):
+	elif not Geometria.visible(m, Mision.Capa.SUPERFICIE, a, b, c.agachado or c.bote != null):
 		return 0.0
 	var f := (2.4 if d < CERCA else 1.1) * Luces.rapidez(luz)
-	if c.corriendo and c.moviendose():
+	if (c.corriendo or (c.bote and c.bote.corriendo)) and c.moviendose():
 		f *= 1.4
 	if c.cargando:
 		f *= 1.5

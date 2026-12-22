@@ -15,6 +15,7 @@ const TEXTURAS := {
 	"cornisa": [2, "revoque", 2.2, 0.8],
 	"ladrillo": [2, "ladrillo", 2.4, 1.0], "vereda": [2, "vereda", 2.2, 1.0], "baldosa": [2, "baldosa", 1.9, 1.0],
 	"azotea": [2, "azotea", 2.1, 1.0], "barro": [4, "barro", 2.4, 1.0], "tierra": [2, "tierra", 2.4, 1.0],
+	"arena": [5, "tierra", 3.1, 0.55], "limo": [5, "tierra", 3.1, 0.55],
 	"piedra": [2, "piedra", 2.6, 1.0], "tosca": [2, "tosca", 4.0, 1.2],
 	"madera": [2, "madera", 1.5, 1.0], "madera_clara": [2, "mueble", 0.9, 1.0], "verde_puerta": [2, "madera", 1.5, 0.8],
 	"cubierta": [2, "madera", 1.8, 0.8], "casco": [2, "madera", 1.8, 0.8], "ocre": [2, "madera", 1.8, 0.8],
@@ -42,6 +43,7 @@ const COLOR_REAL := {
 	"pasto": Color(0.30, 0.33, 0.19), "paja": Color(0.60, 0.50, 0.32), "terracota": Color(0.55, 0.33, 0.22),
 	"hojas": Color(0.225, 0.235, 0.195), "hojas_ombu": Color(0.205, 0.225, 0.18), "hojas_sauce": Color(0.25, 0.25, 0.19),
 	"hojas_parra": Color(0.27, 0.31, 0.21), "hojas_malvon": Color(0.28, 0.31, 0.24), "pastito": Color(0.34, 0.34, 0.25),
+	"junco": Color(0.235, 0.235, 0.125), "arena": Color(0.60, 0.50, 0.36), "limo": Color(0.60, 0.50, 0.36), "tierra": Color(0.42, 0.33, 0.24),
 	"casaca": Color(0.44, 0.10, 0.08), "casaca_azul": Color(0.115, 0.15, 0.27), "piel_oso": Color(0.055, 0.045, 0.040), "blanco": Color(0.64, 0.60, 0.52), "vivos": Color(0.62, 0.51, 0.33),
 	"capote": Color(0.24, 0.26, 0.32), "esclavina": Color(0.29, 0.31, 0.37), "azul": Color(0.25, 0.32, 0.42), "chaleco": Color(0.24, 0.28, 0.27),
 	"camisa": Color(0.66, 0.61, 0.52), "camisa_ocre": Color(0.58, 0.46, 0.30), "calzon": Color(0.37, 0.30, 0.22), "faja": Color(0.46, 0.11, 0.12),
@@ -87,6 +89,7 @@ static func aplicar_barco(raiz: Node, sombras := true, vivo := false) -> void:
 				m.set_shader_parameter("usar_color_vertice", true)
 				m.set_shader_parameter("doble_cara", true)
 				m.set_shader_parameter("sombra_pie", 0.0)
+				m.set_shader_parameter("aparejo", not vivo)
 				if b[1] != "":
 					m.set_shader_parameter("patron", 16)
 					m.set_shader_parameter("tex_color", _tex(b[1] + "_color"))
@@ -115,7 +118,7 @@ const SHADER_HOJAS := preload("res://shaders/hojas.gdshader")
 const SHADER_FRUTA := preload("res://shaders/fruta.gdshader")
 ## follaje: material -> [atlas, viento]
 const FOLLAJE := {"hojas": ["hojas", 0.6], "hojas_ombu": ["hojas", 1.0], "hojas_sauce": ["sauce", 1.3],
-		"hojas_parra": ["parra", 0.6], "hojas_malvon": ["parra", 0.4], "pastito": ["pastito", 0.9], "naranja": ["", 0.0]}
+		"hojas_parra": ["parra", 0.6], "hojas_malvon": ["parra", 0.4], "pastito": ["pastito", 0.9], "junco": ["pastito", 0.8], "naranja": ["", 0.0]}
 
 
 static func material_hojas(nombre: String, color: Color) -> ShaderMaterial:
@@ -217,4 +220,4 @@ static func aplicar(raiz: Node, es_nivel: bool, doble := false) -> void:
 			var vertice: bool = nombre in CON_COLOR_VERTICE if es_nivel else bool(mi.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR)
 			mi.set_surface_override_material(i, material_acuarela(color, es_nivel, vertice, EMISIVOS.get(nombre, 0.0), nombre if es_nivel or vertice else "", doble))
 		# los yuyos no proyectan sombra (son cientos y no se nota); el armazón del farol tampoco: taparía su propia llama
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if "pastito" in mi.name or "_farol_" in mi.name else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if "pastito" in mi.name or "junco" in mi.name or "_farol_" in mi.name else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

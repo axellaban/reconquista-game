@@ -13,14 +13,16 @@ const PERFILES := {
 	"guardia_azotea": [Mision.Capa.AZOTEA],
 	"carro": [Mision.Capa.SUPERFICIE],
 	"jinete": [Mision.Capa.SUPERFICIE],
+	"bote": [Mision.Capa.SUPERFICIE],
 }
 const VECINOS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
-const RADIOS := {"persona": 0.26, "jinete": 0.42, "carro": 0.60}
+const RADIOS := {"persona": 0.26, "jinete": 0.42, "carro": 0.60, "bote": 0.85}
 const FINO := 0.2                 # lado de la grilla fina
 const POR_CELDA := 5
 
 var mision: Mision
+var hay_agua := false             # sin botes no hace falta la grilla del agua
 var grafos := {}
 var _pisable := {}                # "perfil|capa" -> bytes por celda
 var _finas := {}                  # "perfil|capa" -> AStarGrid2D
@@ -30,6 +32,7 @@ var _puntas := {}                 # celdas de escalera: ahí siempre se para en 
 
 func _init(m: Mision) -> void:
 	mision = m
+	hay_agua = not mision.botes.is_empty()
 	for s: Array in mision.subidas:
 		_puntas[s[0]] = true
 		_puntas[s[1]] = true
@@ -37,6 +40,8 @@ func _init(m: Mision) -> void:
 		_puntas[s[0]] = true
 		_puntas[s[1]] = true
 	for perfil in PERFILES:
+		if perfil == "bote" and not hay_agua:
+			continue
 		grafos[perfil] = _construir(perfil)
 	for i in mision.sogas.size():
 		unir_soga("pocero", i)          # la soga la lleva Bautista: si va para allá, la tira
@@ -333,7 +338,7 @@ func rehacer_zona(zona: Rect2i) -> void:
 	zona = zona.intersection(mapa)
 	var capa := Mision.Capa.SUPERFICIE
 	for perfil: String in PERFILES:
-		if not capa in PERFILES[perfil]:
+		if not capa in PERFILES[perfil] or not grafos.has(perfil):
 			continue
 		var a: AStar3D = grafos[perfil]
 		var clave := "%s|%d" % [perfil, capa]

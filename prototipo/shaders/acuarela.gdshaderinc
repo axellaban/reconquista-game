@@ -2,6 +2,8 @@
 #include "res://shaders/cortes.gdshaderinc"
 global uniform vec4 mapa_caja;        // rectángulo jugable (xmin, zmin, xmax, zmax)
 global uniform float lluvia;
+global uniform float dia;
+global uniform sampler2D mapa_orilla : filter_linear, repeat_disable;
 global uniform float moderno;         // 1: Forward+ (reflejos y rebotes de verdad); 0: navegador
 global uniform sampler2D mapa_cielo : filter_nearest, repeat_disable;
 global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
@@ -24,6 +26,9 @@ uniform float piel = 0.0;           // la luz se mete en la piel y sale rojiza
 uniform float pliegues = 0.0;        // ropa: cuánto se arruga la tela
 uniform bool bajo_tierra = false;    // piezas del sótano: no se esconden al mirar el subsuelo
 uniform bool doble_cara = false;     // barcos y utilería abierta: se ven las dos caras
+uniform bool aparejo = false;       // barcos: los palos y las velas que se meten delante de la cámara se deshacen
+global uniform float foco_dist;
+global uniform float cine;
 uniform vec4 surcos = vec4(12.1, 13.4, 10.8, 15.2);  // surcos de carreta: z1, z2, desde z, hasta z
 
 varying vec3 pos_mundo;
@@ -41,6 +46,12 @@ void vertex() {
 }
 
 void fragment() {
+	if (aparejo && cine < 0.5 && !IN_SHADOW_PASS && pos_mundo.y > 2.4) {
+		float cerca = smoothstep(foco_dist * 0.78, foco_dist * 0.94, distance(pos_mundo, CAMERA_POSITION_WORLD));
+		if (cerca < fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
+	}
 	bool caja_sel = es_nivel > 0.5 && pos_mundo.x > corte_caja.x && pos_mundo.x < corte_caja.z
 			&& pos_mundo.z > corte_caja.y && pos_mundo.z < corte_caja.w;
 	bool cortado = caja_sel;
@@ -69,7 +80,7 @@ void fragment() {
 		float gr = texture(macro, q.xz * 0.21).g;
 		// tapa oscura y lisa con la textura apenas insinuada: el corte se lee sin robar la vista
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(9.0, 1.3, moderno);
+		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(9.0, 1.3, moderno) * mix(1.0, 5.0, dia);
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -194,6 +205,14 @@ void fragment() {
 				moja = mix(mix(moja * 0.75 + orilla * 0.45, moja * 0.42 + orilla * 0.18, moderno), 0.93, charco);
 			} else {
 				base *= pig;
+				if (patron == 5) {
+					// playa: seca y clara arriba, oscura y lisa donde llega la ola, con el borde comido por la resaca
+					float o = texture(mapa_orilla, mc_).r * 16.0 - 8.0 + (mg.g - 0.5) * 2.6 + (mc.r - 0.5) * 0.9;
+					float moj = smoothstep(-2.1, -0.7, o);
+					base *= mix(vec3(1.0), vec3(0.56, 0.52, 0.47), moj) * mix(1.0, 1.06, smoothstep(-6.0, -3.0, -o));
+					nt *= mix(1.0, 0.45, moj);
+					lisura = mix(lisura, 0.62, moj * smoothstep(-1.3, 0.2, o));
+				}
 				if (patron < 16) {
 					base *= mix(0.72, 1.2, mg.r) * mix(0.88, 1.08, mc.g);
 				}
@@ -247,7 +266,7 @@ void fragment() {
 			// luz de borde de luna y un relleno suave: de noche los personajes se despegan del fondo
 			float canto = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 			float arriba = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.5 + 0.5, 0.0, 1.0);
-			EMISSION += (vec3(0.16, 0.20, 0.27) * pow(canto, 3.0) * arriba + base * mix(0.06, 0.17, arriba)) * (1.0 - pen * 0.8) * mix(1.0, 0.55, moderno);
+			EMISSION += (vec3(0.16, 0.20, 0.27) * pow(canto, 3.0) * arriba + base * mix(0.06, 0.17, arriba)) * (1.0 - pen * 0.8) * mix(1.0, 0.55, moderno) * mix(1.0, 0.45, dia);
 		}
 	}
 }

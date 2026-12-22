@@ -12,7 +12,7 @@ const COLORES_RUIDO := {
 	"cavar": Color(0.95, 0.75, 0.35), "plantar": Color(0.95, 0.45, 0.25),
 	"silbido": Color(0.7, 0.85, 1.0), "piedra": Color(0.85, 0.85, 0.8),
 	"perro": Color(1.0, 0.55, 0.4), "gallina": Color(1.0, 0.75, 0.45), "grito": Color(1.0, 0.4, 0.3),
-	"explosion": Color(1.0, 0.62, 0.25),
+	"explosion": Color(1.0, 0.62, 0.25), "remo": Color(0.55, 0.85, 0.95),
 	"golpe": Color(0.95, 0.6, 0.45), "disparo": Color(1.0, 0.3, 0.2),
 }
 const DUR_ALARMA := 45.0
@@ -26,6 +26,8 @@ const DIFICULTADES := [
 
 static var dificultad := 1
 static var cual := "las_minas"          # la misión que se juega
+static var _directo := false            # viene de ganar la anterior: sin pasar por el título
+const MISIONES := ["las_minas", "el_rio"]
 static var _pendiente := {}            # partida a restaurar después de recargar la escena
 
 var guion: Guion
@@ -91,6 +93,7 @@ var campana_pedida := false
 var stats := {"noqueados": 0, "atados": 0, "cuerpos_escondidos": 0, "cuerpos_descubiertos": 0,
 		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0, "explosiones": 0}
 var carros: Array[Carro] = []
+var botes: Array[Bote] = []
 var polvorines: Array[Polvora] = []
 var canones: Array[Canon] = []
 var t_aturdidos := 0.0                # después de una explosión zumban los oídos: se oye la mitad
@@ -119,6 +122,8 @@ func _ready() -> void:
 	mision = Mision.cargar("res://misiones/%s.txt" % cual)
 	guion = Guion.de(cual)
 	guion.juego = self
+	Entorno.de_dia = guion.de_dia()
+	RenderingServer.global_shader_parameter_set("dia", 1.0 if Entorno.de_dia else 0.0)
 	cuadrilla = Cuadrilla.new(self)
 	nav = Navegacion.new(mision)
 	sonido = Sonido.new()
@@ -142,7 +147,7 @@ func _ready() -> void:
 	efectos.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(efectos)
 	camara = CamaraTactica.new()
-	camara.limites = Rect2(-4, -14, mision.ancho + 20, mision.alto + 16)   # hasta el río y el Fuerte
+	camara.limites = guion.limites()
 	add_child(camara)
 	camara.hay_panel = func() -> bool: return hud != null and (hud.menu.visible or hud.plano_caja != null or hud.ayuda_visible)
 	var gestos := Gestos.new()
@@ -183,7 +188,8 @@ func _ready() -> void:
 	hud.jugar.connect(_jugar)
 	hud.continuar.connect(_cerrar_menu)
 	seleccionar(comandos[0])
-	camara.centrar_en(Vector3(15, 0, 15))
+	camara.centrar_en(guion.centro_inicio())
+	sonido.juego_ambiente = guion.ambiente()
 	sonido.ambiente()
 	clima = Clima.new()
 	add_child(clima)
@@ -196,6 +202,9 @@ func _ready() -> void:
 		_empezar()
 	else:
 		_modo_titulo()
+		if _directo:
+			_directo = false
+			_jugar.call_deferred()
 
 
 static func ruta_nivel() -> String:
@@ -221,7 +230,9 @@ func _piezas_del_nivel() -> void:
 			var origen := escena.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 			var malla := origen.mesh.duplicate() as Mesh
 			for i in malla.get_surface_count():
-				malla.surface_set_material(i, Estilo.material_foto(malla.surface_get_material(i)))
+				var mo := malla.surface_get_material(i) as BaseMaterial3D
+				# las modeladas acá usan la textura del mismo material que el nivel; las escaneadas traen la suya
+				malla.surface_set_material(i, Estilo.material_foto(mo) if mo.albedo_texture else Estilo.material_acuarela((Estilo.COLOR_REAL.get(mo.resource_name, mo.albedo_color) as Color).darkened(0.30), true, false, 0.0, mo.resource_name))
 			mallas[nombre] = malla
 			escena.free()
 		var ts: Array = grupos[clave]
@@ -243,7 +254,8 @@ func _entorno() -> void:
 	add_child(we)
 	if Entorno.moderno():
 		RenderingServer.global_shader_parameter_set("moderno", 1.0)
-		Entorno.bruma(self)
+		if not Entorno.de_dia:
+			Entorno.bruma(self)
 	_luna = DirectionalLight3D.new()
 	_luna.light_color = Color(0.70, 0.81, 1.0)
 	_luna.light_energy = 0.72
@@ -261,6 +273,8 @@ func _entorno() -> void:
 	if Entorno.moderno():
 		Entorno.luna(_luna)
 	add_child(_luna)
+	if Entorno.de_dia:
+		Entorno.sol(_luna)
 	for f in mision.faroles:
 		_crear_farol(f)
 	_velas_interiores()
@@ -469,12 +483,24 @@ func _crear_unidades() -> void:
 		c.fijar_heridas(dif("heridas"))
 		comandos.append(c)
 		c.add_child(_anillo_seleccion())
-	for d in mision.guardias:
+	for d in mision.botes:
+		var b := Bote.new()
+		b.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(b)
+		b.configurar(self, d)
+		b.casco.add_child(_anillo_seleccion())
+		var aro := b.casco.get_node("Seleccion") as MeshInstance3D
+		aro.mesh = _aro_de_bote()
+		aro.scale = Vector3.ONE
+		(aro.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+		aro.position.y = 0.06
+		botes.append(b)
+	for d in guion.dotacion(mision.guardias):
 		_crear_guardia(d)
 
 
 func _crear_guardia(d: Dictionary) -> Guardia:
-	var g: Guardia = Dragon.new() if d.get("jinete", false) else Guardia.new()
+	var g: Guardia = Lancha.new() if d.get("lancha", false) else (Dragon.new() if d.get("jinete", false) else Guardia.new())
 	g.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(g)
 	# dos infantes distintos que se alternan: la guarnición no es un ejército de clones
@@ -653,26 +679,31 @@ func _vecindario() -> void:
 		_humos.append(efectos.humo(Vector3(c.x + 0.5, Mision.ALTURA[Mision.Capa.AZOTEA] + 1.25, c.y + 0.5)))
 	for b in mision.banderas:
 		_bandera(Vector3(b.x + 0.5, 0, b.y + 0.5))
-	_bandera(Vector3(38.7, 5.9, -22.2))     # la del Fuerte, izada el 27 de junio
-	_rio()
+	guion.armar_mundo()
 
 
-## El Río de la Plata a pocas cuadras: agua, la flota británica fondeada y los botes.
 const NIVEL_RIO := -3.25
 var _barcos: Array = []          # [nodo, altura, fase]
 
 
-func _rio() -> void:
+## Un espejo de agua del tamaño y a la altura que pida la misión.
+func poner_agua(centro: Vector3, tam: Vector2) -> ShaderMaterial:
 	var agua := MeshInstance3D.new()
 	var plano := PlaneMesh.new()
-	plano.size = Vector2(300, 320)
+	plano.size = tam
 	agua.mesh = plano
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/agua.gdshader")
 	agua.material_override = mat
-	agua.position = Vector3(46.0 + 150.0, NIVEL_RIO, 20.0)
+	agua.position = centro
 	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(agua)
+	return mat
+
+
+## El Río de la Plata a pocas cuadras: agua, la flota británica fondeada y los botes.
+func poner_rio() -> void:
+	poner_agua(Vector3(46.0 + 150.0, NIVEL_RIO, 20.0), Vector2(300, 320))
 	var flota := [
 		["fragata", Vector3(104, 0, 4), 200.0, true],
 		["fragata", Vector3(134, 0, 40), 190.0, true],
@@ -685,15 +716,7 @@ func _rio() -> void:
 	]
 	for i in flota.size():
 		var f: Array = flota[i]
-		var escena: PackedScene = load("res://assets/barcos/%s.glb" % f[0])
-		var b: Node3D = escena.instantiate()
-		b.position = f[1] + Vector3(0, NIVEL_RIO, 0)
-		b.rotation_degrees.y = f[2]
-		add_child(b)
-		Estilo.aplicar_barco(b, f[1].x < 110.0)
-		if f[0] != "bote":
-			_ensena(b, Vector3(-21.6, 11.4, -0.6) if f[0] == "fragata" else Vector3(-15.1, 7.6, -0.5), 3.6 if f[0] == "fragata" else 2.6)
-		_barcos.append([b, b.position.y, i * 1.7])
+		var b := poner_barco(f[0], f[1] + Vector3(0, NIVEL_RIO, 0), f[2], f[1].x < 110.0)
 		if f[3]:
 			# el farol de popa se refleja en el agua
 			var l := OmniLight3D.new()
@@ -733,6 +756,21 @@ func _luz_de_costa(donde: Node3D, pos: Vector3, fuerza: float, alcance: float) -
 	l.distance_fade_length = 25.0
 	l.position = pos
 	donde.add_child(l)
+
+
+## Un barco fondeado que se mece. Los de guerra llevan la enseña inglesa a popa.
+func poner_barco(clase: String, pos: Vector3, giro: float, sombras := true) -> Node3D:
+	var b: Node3D = (load("res://assets/barcos/%s.glb" % clase) as PackedScene).instantiate()
+	b.position = pos
+	b.rotation_degrees.y = giro
+	add_child(b)
+	Estilo.aplicar_barco(b, sombras)
+	if clase == "fragata":
+		_ensena(b, Vector3(-21.6, 11.4, -0.6), 3.6)
+	elif clase == "bergantin":
+		_ensena(b, Vector3(-15.1, 7.6, -0.5), 2.6)
+	_barcos.append([b, b.position.y, _barcos.size() * 1.7])
+	return b
 
 
 ## Lecho de la orilla: la tosca que baja mansa (la misma pendiente que en construir_nivel.py).
@@ -831,6 +869,30 @@ func _anillo_seleccion() -> MeshInstance3D:
 	return mi
 
 
+func aros_de_botes() -> void:
+	for b in botes:
+		if b.casco.has_node("Seleccion"):
+			b.casco.get_node("Seleccion").visible = b.gente_a_bordo.any(func(q): return q in grupo)
+
+
+## Una línea fina con la forma del bote, un poco más grande que el casco.
+func _aro_de_bote() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 72
+	for i in N:
+		var q: Array[Vector3] = []
+		for k: Vector2 in [Vector2(i, 0), Vector2(i + 1, 0), Vector2(i + 1, 1), Vector2(i, 1)]:
+			var a := k.x / N * TAU
+			var x := cos(a)
+			var y := sin(a) * pow(maxf(1.0 - pow(maxf(x, 0.0), 2.6), 0.0), 0.35) if x > 0.0 else sin(a)
+			q.append(Vector3(x * (3.44 + k.y * 0.10), 0, y * (1.18 + k.y * 0.10)))
+		for t: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(q[t])
+	return st.commit()
+
+
 func _comando(id: String) -> Comando:
 	for c in comandos:
 		if c.id == id:
@@ -844,10 +906,11 @@ func _modo_titulo() -> void:
 	camara.bloqueada = true
 	# a ras de la calle, con la ronda de a caballo pasando por delante; la cámara avanza muy despacio
 	RenderingServer.global_shader_parameter_set("cine", 1.0)
-	camara.plano(Vector3(18.0, 0, 13.0), 8.8, 87.0, 0.0, -12.5)
-	camara.tam = 8.8
-	camara.giro = 87.0
-	camara.plano(Vector3(12.0, 0, 13), 7.6, 85.0, 0.022, -10.0)
+	var p := guion.planos_titulo()
+	camara.plano(p[0][0], p[0][1], p[0][2], 0.0, p[0][3])
+	camara.tam = p[0][1]
+	camara.giro = p[0][2]
+	camara.plano(p[1][0], p[1][1], p[1][2], 0.022, p[1][3])
 	hud.mostrar_titulo()
 	sonido.musica("titulo", 1.5, -2.0)
 
@@ -909,10 +972,10 @@ func _empezar() -> void:
 	camara.bloqueada = false
 	get_tree().paused = false
 	hud.capa_fin.visible = false
-	sonido.musica("noche", 3.0, -3.0)
+	sonido.musica(guion.musica(), 3.0, -3.0)
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1":
-		sonido.voz("b_inicio", "bautista")
-		sonido.voz("n_inicio", "benito")
+		for v: Array in guion.voces_inicio():
+			sonido.voz(v[0], v[1])
 	guion.al_empezar()
 	if OS.get_environment("RECONQUISTA_SIN_INTRO") != "1" and not _consejos.has("inicio"):
 		guia.empezar()
@@ -922,6 +985,13 @@ func _empezar() -> void:
 func reiniciar() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## Pasa a otra misión: se arma todo de nuevo desde el título (o directo al plan, si viene de ganar la anterior).
+func ir_a_mision(otra: String, directo := false) -> void:
+	cual = otra
+	_directo = directo
+	reiniciar()
 
 
 func alternar_pausa() -> void:
@@ -979,6 +1049,7 @@ func seleccionar(c: Comando, sumar := false) -> void:
 		grupo = [c]
 	seleccionado = c
 	modo = ""
+	aros_de_botes()
 	for x in comandos:
 		x.get_node("Seleccion").visible = x in grupo
 	hud.refrescar_habilidades(c)
@@ -1008,7 +1079,8 @@ func poner_nivel(n: int) -> void:
 	if _luna:
 		# bajo tierra no llega la luna: mandan las velas
 		_luna.visible = not vista_sub
-		_env.ambient_light_energy = 0.55 if vista_sub else 0.40
+		if not Entorno.de_dia:
+			_env.ambient_light_energy = 0.55 if vista_sub else 0.40
 		camara.bajo_tierra(vista_sub)
 
 
@@ -1129,6 +1201,8 @@ func ocultos_por_nivel() -> Array:
 func disfrazado(c: Comando, g: Guardia = null) -> bool:
 	if g != null and g.oficial and c.carro == null:
 		return false              # al oficial solo lo convence el carro
+	if g != null and not guion.disfraz_sirve(g, c):
+		return false
 	return disfrazado_para_soldados(c)
 
 
@@ -1153,7 +1227,13 @@ func usar_habilidad(nombre: String) -> void:
 	var error := ""
 	match nombre:
 		"agacharse":
-			seleccionado.alternar_agachado()
+			_agachar_grupo()
+		"bote":
+			for c in grupo.duplicate():
+				if c.bote:
+					error = c.saltar_a_tierra(null, false)
+				else:
+					error = _ordenar(c, "embarcar", bote_cerca(c.global_position))
 		"cavar":
 			if seleccionado.capa() != Mision.Capa.SUBSUELO:
 				error = "Bautista tiene que bajar al sótano por la trampilla para cavar."
@@ -1239,6 +1319,39 @@ func usar_habilidad(nombre: String) -> void:
 		hud.aviso(error)
 
 
+## Los que van en el mismo bote se echan juntos: una sola orden por bote.
+func _agachar_grupo() -> void:
+	var vistos: Array = []
+	for c in grupo:
+		if c.bote:
+			if c.bote in vistos:
+				continue
+			vistos.append(c.bote)
+		c.alternar_agachado()
+
+
+func bote_cerca(p: Vector3, radio := 14.0) -> Bote:
+	return _mas_cerca(botes, p, radio) as Bote
+
+
+func _bote_en(pos: Vector2) -> Bote:
+	for b in botes:
+		var f := b.casco.proa() * 2.4
+		var a := camara.a_pantalla(b.casco.global_position - f + Vector3(0, 0.4, 0))
+		var z := camara.a_pantalla(b.casco.global_position + f + Vector3(0, 0.4, 0))
+		if Geometry2D.get_closest_point_to_segment(pos, a, z).distance_to(pos) < 26.0:
+			return b
+	return null
+
+
+## Lo propio de la misión que se puede tocar (el libro, el mástil), bajo el mouse.
+func _cosa_en(pos: Vector2) -> Dictionary:
+	for u: Dictionary in guion.cosas():
+		if camara.a_pantalla((u.nodo as Node3D).global_position + Vector3(0, u.get("alto", 0.2), 0)).distance_to(pos) < 34.0:
+			return u
+	return {}
+
+
 func confirmar(c: Comando) -> void:
 	if _t_confirmar > 0.0 or sonido.hablando() or randf() > 0.5:
 		return
@@ -1315,12 +1428,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE:
 				alternar_pausa()
 			KEY_C:
-				for c in grupo:
-					c.alternar_agachado()
+				_agachar_grupo()
 			KEY_T:
 				dar_sena()
 			KEY_B:
-				pedir_campanas()
+				if guion.hay_campanas():
+					pedir_campanas()
+				else:
+					usar_habilidad("bote")
 			KEY_F1:
 				hud.mostrar_ayuda()
 			KEY_F5:
@@ -1464,6 +1579,11 @@ func _cursor_segun() -> String:
 		return "subir"
 	if seleccionado and not senuelo_en(pos).is_empty():
 		return String(senuelo_en(pos).tipo)
+	if seleccionado and seleccionado.bote == null:
+		if not _cosa_en(pos).is_empty():
+			return "agarrar"
+		if _bote_en(pos):
+			return "bote"
 	if seleccionado and seleccionado.perfil == "aguatero":
 		var i := _farol_en(pos)
 		if i >= 0 and faroles[i].encendido:
@@ -1477,6 +1597,8 @@ func _cursor_segun() -> String:
 			return "esconder"
 		if mision.sup(cel.x, cel.y) == "T":
 			return "subir"
+	if seleccionado.bote and mision.es_agua(cel.x, cel.y):
+		return "bote" if seleccionado.bote.remero() else "no"
 	return "normal" if nav.transitable_para(seleccionado.perfil, cel) else "no"
 
 
@@ -1520,6 +1642,26 @@ func _clic(pos: Vector2) -> void:
 				confirmar(seleccionado)
 			else:
 				hud.aviso(err_l)
+			return
+	if modo.is_empty() and seleccionado and seleccionado.bote == null:
+		var u := _cosa_en(pos)
+		if not u.is_empty():
+			var err_u := _ordenar(seleccionado, "usar", u, planear)
+			if err_u.is_empty():
+				confirmar(seleccionado)
+			else:
+				hud.aviso(err_u, 3.5)
+			return
+		var bo := _bote_en(pos)
+		if bo:
+			var err_b := ""
+			for x in grupo.duplicate():
+				if x.bote != bo:
+					err_b = _ordenar(x, "embarcar", bo, planear)
+			if err_b.is_empty():
+				confirmar(seleccionado)
+			else:
+				hud.aviso(err_b, 3.0)
 			return
 	if modo.is_empty() and seleccionado and seleccionado.perfil == "aguatero":
 		var fi := _farol_en(pos)
@@ -1565,7 +1707,7 @@ func _clic(pos: Vector2) -> void:
 		_:
 			# clic en un barril o una carreta: a esconderse ahí
 			var esc := Vector2i(cel.x, cel.y)
-			if cel.z == Mision.Capa.SUPERFICIE and escondite_libre(esc) and seleccionado.capa() == Mision.Capa.SUPERFICIE and not planear:
+			if cel.z == Mision.Capa.SUPERFICIE and escondite_libre(esc) and seleccionado.bote == null and seleccionado.capa() == Mision.Capa.SUPERFICIE and not planear:
 				var err_e: String = seleccionado.ordenar_esconderse_en(esc)
 				if err_e.is_empty():
 					confirmar(seleccionado)
@@ -1611,6 +1753,10 @@ func _por_que_no(c: Comando, cel: Vector3i) -> String:
 		return "Primero Bautista tiene que tirar la soga desde las azoteas de las casas."
 	if cel.z == Mision.Capa.SUBSUELO and c.perfil != "pocero":
 		return "Al sótano y al túnel baja Bautista (1)."
+	if c.bote:
+		return "%s no sabe remar: hace falta Bautista a bordo." % c.nombre if c.bote.remero() == null else "Ahí el bote no llega: hay poca agua o piedras."
+	if mision.es_agua(cel.x, cel.y):
+		return "Al río se entra en bote: clic en uno, o B si están cerca."
 	if c.carro:
 		return "Con el carro no pasa: que lo deje primero (N)."
 	return "%s no puede llegar ahí." % c.nombre
@@ -1695,6 +1841,8 @@ func ruidos_subterraneos_activos() -> Array:
 func registrar_oido(_g: Guardia, tipo := "cavar") -> void:
 	if not tipo in ["piedra", "silbido", "gallina", "perro", "grito"]:
 		veces_oido += 1
+	if tipo == "remo":
+		stats.remos_oidos = int(stats.get("remos_oidos", 0)) + 1
 	if _t_aviso_oido <= 0.0:
 		hud.aviso("Un soldado oyó algo y viene a ver. ¡Quietos!", 2.5)
 		_t_aviso_oido = 4.0
@@ -1898,6 +2046,13 @@ func _piedra_cayo(donde: Vector3) -> void:
 		if not f.roto and Vector2(donde.x - f.celda.x - 0.5, donde.z - f.celda.y - 0.5).length() < 0.8:
 			apagar_farol(i, true)
 			return
+	if mision.es_agua(floori(donde.x), floori(donde.z)):
+		donde.y = Casco.AGUA
+		for i in 3:
+			efectos.salpicar(donde + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15)), 2.4)
+		sonido.efecto("chapuzon", donde, 2.0)
+		emitir_ruido(Vector3(donde.x, 0, donde.z), Comando.RUIDO_PIEDRA * 2.0, "piedra", false)      # en el agua se oye de lejos
+		return
 	sonido.efecto("piedra", donde, 2.0)
 	emitir_ruido(donde, Comando.RUIDO_PIEDRA, "piedra", false)
 
@@ -2029,7 +2184,7 @@ func _calmar_alarma() -> void:
 	alarma_activa = false
 	for c in comandos:
 		c.quemado = false
-	sonido.musica("noche", 3.0, -3.0)
+	sonido.musica(guion.musica(), 3.0, -3.0)
 	hud.aviso("La alarma se calmó. Pero quedaron más soldados en la calle.", 4.0)
 
 
@@ -2041,12 +2196,12 @@ func perder(motivo: String) -> void:
 	fase = "fin"
 	sonido.parar_musica(1.0)
 	var texto := guion.texto_derrota(motivo)
-	var voz := "derrota" if motivo == "mina" else "capturado"
+	var voz := guion.voz_derrota(motivo)
 	camara.sacudir(0.4)
 	sonido.efecto("tambores", null, 2.0, 0.0)
 	await _esperar_fijo(1.8)
 	sonido.voz(voz, "narrador")
-	hud.mostrar_fin(false, texto, {}, stats)
+	hud.mostrar_fin(false, texto, {}, stats, guion.titulo_derrota(motivo))
 
 
 var cursor_activo := true       # el video de demostración lo apaga (no hay mouse)
@@ -2218,7 +2373,7 @@ func _process(delta: float) -> void:
 	_t_voz_aviso -= delta
 	if campanas > 0.0:
 		campanas -= delta
-	else:
+	elif guion.hay_campanas():
 		t_campana -= delta
 		if t_campana <= 0.0:
 			_tocar_campanas()
@@ -2315,11 +2470,19 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			_consejos["sena"] = true
 			sonido.voz("n_sena", "benito")
 		return ""
+	if c.bote and not tipo in ["ir", "piedra", "embarcar"]:
+		return "Primero hay que bajar del bote (B)."
+	if not c._salto.is_empty():
+		return "Que termine de subir."
 	if c.carro and not tipo in ["ir", "silbar", "agua", "carro"]:
 		var e := c.soltar_carro()          # para lo demás hacen falta las manos
 		if not e.is_empty():
 			return e
 	match tipo:
+		"embarcar":
+			return c.ordenar_embarcar(arg)
+		"usar":
+			return c.ordenar_usar(arg)
 		"acechar":
 			return c.acechar()
 		"carro":
@@ -2395,6 +2558,11 @@ func _marca_plan(c: Comando, tipo: String, arg: Variant) -> Node3D:
 			donde = arg[1]
 		"levantar":
 			donde = arg.pos
+		"usar":
+			donde = (arg.nodo as Node3D).global_position
+		"embarcar":
+			if arg:
+				donde = (arg as Bote).casco.global_position
 		"mecha":
 			if arg:
 				donde = (arg as Node3D).position
@@ -2523,7 +2691,7 @@ func dejar_huella(pos: Vector3, giro: float, honda: bool) -> void:
 	if huellas.size() > 160:
 		huellas.pop_front()
 	if not _consejos.has("huellas"):
-		_consejo("huellas", "Con la garúa, el barro guarda las huellas. Si un soldado las ve, las sigue.", 5.0)
+		_consejo("huellas", ("La arena mojada" if guion.de_dia() else "Con la garúa, el barro") + " guarda las huellas. Si un soldado las ve, las sigue.", 5.0)
 
 
 # ------------------------------------------------------------------ marcas (Alt) y rutas
@@ -2538,7 +2706,9 @@ func _preparar_marcas() -> void:
 	for esc in mision.escaleras:
 		var b: Vector2i = esc[0]
 		_marca(Mision.celda_a_mundo(Vector3i(b.x, b.y, Mision.Capa.SUPERFICIE)) + Vector3(0, 2.2, 0), "escalera a la azotea", Color(1.0, 0.85, 0.5))
-	_marca(Vector3(mision.zona_inicio.get_center().x, 2.6, mision.zona_inicio.get_center().y), "casa alquilada", Color(0.95, 0.95, 0.85))
+	for u: Dictionary in guion.cosas():
+		_marca((u.nodo as Node3D).global_position + Vector3(0, u.get("alto", 0.2) + 0.5, 0), u.texto, Color(1.0, 0.85, 0.5))
+	_marca(Vector3(mision.zona_inicio.get_center().x, 2.6, mision.zona_inicio.get_center().y), guion.rotulo_refugio(), Color(0.95, 0.95, 0.85))
 	_ruta_mat = StandardMaterial3D.new()
 	_ruta_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ruta_mat.vertex_color_use_as_albedo = true
@@ -2730,6 +2900,7 @@ func guardar_partida() -> void:
 		"faroles": faroles.map(func(f): return [f.encendido, f.roto]),
 		"senuelos": senuelos.map(func(x): return [x.tipo, x.pos.x, x.pos.y, x.pos.z]),
 		"carros": carros.map(func(x): return x.estado_guardado()),
+		"botes": botes.map(func(x): return x.estado_guardado()),
 		"polvorines": polvorines.map(func(x): return [x.gastada, x.t if x.encendida else 0.0]),
 		"canones": canones.map(func(x): return [x.gastado, x.rotation.y]),
 	}
@@ -2832,6 +3003,9 @@ func _aplicar_guardado(d: Dictionary) -> void:
 		if quien:
 			quien.carro = carros[i]
 			carros[i].tomar(quien)
+	var bs: Array = d.get("botes", [])
+	for i in mini(bs.size(), botes.size()):
+		botes[i].restaurar(bs[i])
 	if d.carga_lista:
 		var pc: Array = d.get("pos_carga", [12.5, -3.0, 9.5])
 		plantar_carga(Vector3(pc[0], pc[1], pc[2]), d.get("via", "mina"))

@@ -9,8 +9,9 @@ const ALTURA := {Capa.SUBSUELO: -3.0, Capa.SUPERFICIE: 0.0, Capa.AZOTEA: 4.02}
 const NOMBRES_CAPA := {"subsuelo": Capa.SUBSUELO, "superficie": Capa.SUPERFICIE, "azotea": Capa.AZOTEA}
 
 const SUP_TRANSITABLE := "._PDGT"
-const SUP_BLOQUEA_VISION := "#W"
-const SUP_COBERTURA_BAJA := "cbpnAkmualro"     # tapa a quien va agachado detrás (también los muebles)
+const SUP_AGUA := "~j"                         # por acá solo se anda en bote (la j es juncal)
+const SUP_BLOQUEA_VISION := "#WX"             # la X es el casco de un barco grande
+const SUP_COBERTURA_BAJA := "cbpnAkmualrojq"      # tapa a quien va agachado detrás (también los muebles)
 const SUP_MUEBLES := "kmualro"
 const SUP_TECHADA := "_TDG#Wkmualro"         # celdas con techo encima (nadie las ve desde arriba)
 
@@ -37,6 +38,11 @@ var sogas: Array = []                 # [Vector3i de donde se tira, Vector3i ado
 var claraboya := Rect2i()             # por acá se baja la pólvora a la cuadra
 var cuartel := Rect2i()               # adentro del cuartel: el carro del aguatero también entra
 var sereno: Array[Vector3i] = []      # recorrido del sereno
+var botes: Array = []                 # [{id, pos, angulo}]
+var barcos := {}                      # barcos grandes fondeados: nombre -> {pos, angulo}
+var libro := Vector2i(-1, -1)         # el libro de señales
+var senal := Vector2i(-1, -1)         # el mástil de señales
+var llegada := Rect2i()               # adonde hay que llevar el bote
 
 
 static func cargar(ruta: String) -> Mision:
@@ -132,7 +138,13 @@ func _entidad(p: PackedStringArray) -> void:
 			escaleras.append([Vector2i(int(p[1]), int(p[2])), Vector2i(int(p[3]), int(p[4]))])
 		"soga":
 			sogas.append([Vector3i(int(p[1]), int(p[2]), Capa.AZOTEA), Vector3i(int(p[3]), int(p[4]), Capa.AZOTEA)])
-		"claraboya", "cuartel":
+		"bote":
+			botes.append({"id": p[1], "pos": Vector3(float(p[2]), 0, float(p[3])), "angulo": deg_to_rad(float(p[4]))})
+		"sumaca", "bergantin":
+			barcos[p[0]] = {"pos": Vector3(float(p[1]), 0, float(p[2])), "angulo": deg_to_rad(float(p[3]))}
+		"libro", "senal":
+			set(p[0], Vector2i(int(p[1]), int(p[2])))
+		"claraboya", "cuartel", "llegada":
 			var a := Vector2i(int(p[1]), int(p[2]))
 			set(p[0], Rect2i(a, Vector2i(int(p[3]) + 1, int(p[4]) + 1) - a))
 		"gallina", "gato", "rata":
@@ -153,8 +165,9 @@ func _entidad(p: PackedStringArray) -> void:
 				sereno.append(Vector3i(int(xy[0]), int(xy[1]), Capa.SUPERFICIE))
 		"inicio":
 			zona_inicio = Rect2i(int(p[1]), int(p[2]), int(p[3]) - int(p[1]) + 1, int(p[4]) - int(p[2]) + 1)
-		"guardia", "oficial", "dragon":
-			var g := {"id": p[1], "capa": NOMBRES_CAPA[p[2]], "tipo": p[3], "oficial": p[0] == "oficial", "jinete": p[0] == "dragon"}
+		"guardia", "oficial", "dragon", "lancha":
+			var g := {"id": p[1], "capa": NOMBRES_CAPA[p[2]], "tipo": p[3], "oficial": p[0] == "oficial",
+					"jinete": p[0] == "dragon", "lancha": p[0] == "lancha"}
 			if p[3] == "patrulla":
 				var puntos: Array = []
 				for i in range(4, p.size()):
@@ -225,6 +238,8 @@ func transitable(capa: int, x: int, y: int, perfil: String = "") -> bool:
 		return false
 	match capa:
 		Capa.SUPERFICIE:
+			if perfil == "bote":
+				return sup(x, y) in SUP_AGUA
 			if perfil == "carro" or perfil == "jinete":          # los caballos no salen de la calle; el carro entra al cuartel
 				return sup(x, y) == "." or (perfil == "carro" and cuartel.has_point(Vector2i(x, y)) and sup(x, y) in "_PGD")
 			# la casa alquilada es el refugio: los soldados no entran a las casas de los vecinos
@@ -267,6 +282,10 @@ func soga_entre(a: Vector3i, b: Vector3i) -> int:
 		if (sogas[i][0] == a and sogas[i][1] == b) or (sogas[i][0] == b and sogas[i][1] == a):
 			return i
 	return -1
+
+
+func es_agua(x: int, y: int) -> bool:
+	return sup(x, y) in SUP_AGUA
 
 
 ## La calle pública: ahí un aguatero no llama la atención.

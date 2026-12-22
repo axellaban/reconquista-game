@@ -47,6 +47,77 @@ func consignas() -> Array:
 	]
 
 
+func armar_mundo() -> void:
+	juego._bandera(Vector3(38.7, 5.9, -22.2))     # la del Fuerte, izada el 27 de junio
+	juego.poner_rio()
+
+
+func meta() -> Rect2:
+	var m: Mision = juego.mision
+	return Rect2(m.zona_inicio) if juego.carga_lista else Rect2(11, 8, 4, 2)
+
+
+func titulo_derrota(motivo: String) -> String:
+	return "¡Descubrieron la mina!" if motivo == "mina" else "¡Los atraparon!"
+
+
+func titulo_plano() -> String:
+	return "MANZANA DE LA RANCHERÍA"
+
+
+func rotulos_plano() -> Array:
+	return [["RANCHERÍA", 18.0, 5.0, 19, 0.9], ["cuartel del 71º", 18.0, 6.3, 14, 0.65], ["Calle de la Ranchería", 26.5, 13.3, 14, 0.6], ["pulpería", 30.4, 17.1, 14, 0.75]]
+
+
+func dibujar_plano(p: Plano) -> void:
+	var m: Mision = juego.mision
+	var k := p._k
+	var t := Time.get_ticks_msec() * 0.001
+	for i in range(11, 42):
+		var a := Vector2(clampf(i - 7, 4, 32), 0)
+		a.y = i - a.x
+		var b := Vector2(clampf(i - 11, 4, 32), 0)
+		b.y = i - b.x
+		if a.y >= 7 and b.y <= 11:
+			p.draw_line(p._p(a.x, a.y), p._p(b.x, b.y), Color(Plano.ROJO, 0.10), 1.0)
+	# el objetivo: la cuadra
+	var ob := Rect2(p._p(11, 8), Vector2(4, 2) * k)
+	p.draw_rect(ob, Color(Plano.ROJO, 0.28 + 0.10 * sin(t * 3.0)))
+	p.draw_rect(ob, Plano.ROJO, false, 2.5)
+	p._nota("1 · túnel hasta la cuadra", ob.get_center() + Vector2(-k * 6.2, -k * 4.3), ob.get_center())
+	# por arriba (la soga y la claraboya) y por la puerta (el carro)
+	for s: Array in m.sogas:
+		var a := p._p(s[0].x + 0.5, s[0].y + 0.5)
+		var b := p._p(s[1].x + 0.5, s[1].y + 0.5)
+		p.draw_line(a, b, Ui.ACENTO, 2.5, true)
+		for q: Vector2 in [a, b]:
+			p.draw_circle(q, 4.0, Ui.ACENTO, true, -1.0, true)
+	if m.claraboya.size != Vector2i.ZERO:
+		var r := Rect2(p._p(m.claraboya.position.x, m.claraboya.position.y), Vector2(m.claraboya.size) * k)
+		p.draw_rect(r, Color(Ui.ACENTO, 0.55))
+		p.draw_rect(r, Ui.ACENTO, false, 2.0)
+		p._nota("2 · soga y claraboya", r.get_center() + Vector2(k * 6.5, -k * 4.6), r.get_center())
+	for g in m.portones():
+		var q := p._p(g.x + 1.0, g.y + 0.5)
+		p._nota("3 · en el carro, por el portón", q + Vector2(k * 6.4, k * 1.2), q)
+		break
+	# la casa alquilada y el túnel
+	var z := m.zona_inicio
+	var casa := Rect2(p._p(z.position.x, z.position.y), Vector2(z.size) * k)
+	p.draw_rect(casa, Color(Plano.AZUL, 0.22))
+	p.draw_rect(casa, Plano.AZUL, false, 2.5)
+	p._nota("casa alquilada", casa.get_center() + Vector2(-k * 3.0, k * 6.3), casa.get_center())
+	var y0 := 18.0
+	while y0 > 10.2:
+		p.draw_line(p._p(12, y0), p._p(12, y0 - 0.45), Plano.AZUL, 3.0)
+		y0 -= 0.85
+	p.draw_colored_polygon(PackedVector2Array([p._p(12, 9.7), p._p(11.6, 10.6), p._p(12.4, 10.6)]), Plano.AZUL)
+
+
+func voces_inicio() -> Array:
+	return [["b_inicio", "bautista"], ["n_inicio", "benito"]]
+
+
 # ------------------------------------------------------------------ la guía
 func pasos_guia() -> Array:
 	var j := juego

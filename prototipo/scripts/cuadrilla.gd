@@ -59,7 +59,7 @@ func entrada(g: Guardia, donde: Vector3, orden: int) -> Vector3:
 ## El próximo lugar para revisar: primero los escondites pegados a donde los vieron, después lo que nadie pisó.
 ## Devuelve {p, escondite (o null)} o vacío.
 func siguiente(g: Guardia, foco: Vector3) -> Dictionary:
-	if g.capa_guardia == Mision.Capa.SUPERFICIE and juego.dificultad > 0:
+	if g.capa_guardia == Mision.Capa.SUPERFICIE and juego.dificultad > 0 and not g.en_el_agua():
 		var mejor: Variant = null
 		var cerca := 4.6
 		for e: Vector2i in juego.escondites:

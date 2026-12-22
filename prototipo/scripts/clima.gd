@@ -41,6 +41,14 @@ func preparar(juego: Node) -> void:
 	_sonido = juego.sonido
 	_t = randf_range(GARUA_MIN, GARUA_MAX)
 	_mapa(juego.mision)
+	if Entorno.de_dia:
+		# mañana despejada: ni lluvia ni niebla, solo la brisa del río
+		escampa = true
+		automatico = false
+		RenderingServer.global_shader_parameter_set("lluvia", 0.0)
+		RenderingServer.global_shader_parameter_set("viento", 1.4)
+		set_process(false)
+		return
 	_mat_lluvia = _tarjetas(3200, preload("res://shaders/lluvia.gdshader"))
 	_mat_salpica = _tarjetas(1100, preload("res://shaders/salpicadura.gdshader"))
 	for i in (0 if Entorno.moderno() else 3):
@@ -128,6 +136,8 @@ func _foco() -> Vector3:
 
 ## Empieza el aguacero o vuelve la garúa.
 func poner(fuerte: bool) -> void:
+	if Entorno.de_dia:
+		return
 	_meta = 1.0 if fuerte else 0.0
 	_t = AGUACERO if fuerte else randf_range(GARUA_MIN, GARUA_MAX)
 	_t_rayo = randf_range(4.0, 8.0)

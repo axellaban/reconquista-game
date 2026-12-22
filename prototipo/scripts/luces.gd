@@ -7,6 +7,7 @@ extends Node
 const POR_METRO := 4
 const LUNA_CALLE := 0.10
 const LUNA_AZOTEA := 0.42
+const SOL := 0.85                      # de día no hay dónde esconderse, salvo atrás de algo
 const INTERIOR := 0.50
 const RADIO_FAROL := 7.0
 const RADIO_ANTORCHA := 6.0
@@ -36,7 +37,7 @@ func preparar(j: Node) -> void:
 	for y in alto:
 		for x in ancho:
 			var c := Vector2i(x / POR_METRO, y / POR_METRO)
-			_fijo[y * ancho + x] = INTERIOR if m.sup(c.x, c.y) in "_kmualroT" else LUNA_CALLE
+			_fijo[y * ancho + x] = INTERIOR if m.sup(c.x, c.y) in "_kmualroT" else (SOL if Entorno.de_dia else LUNA_CALLE)
 	for a in juego._antorchas:
 		var p: Vector3 = (a[0] as Node3D).position
 		_sumar(_fijo, Vector2(p.x, p.z), RADIO_ANTORCHA, 0.75)
@@ -125,7 +126,7 @@ func en(p: Vector3) -> float:
 	if c.z == Mision.Capa.SUBSUELO:
 		return 0.0
 	if c.z == Mision.Capa.AZOTEA:
-		return LUNA_AZOTEA
+		return SOL if Entorno.de_dia else LUNA_AZOTEA
 	var x := clampi(int(p.x * POR_METRO), 0, ancho - 1)
 	var y := clampi(int(p.z * POR_METRO), 0, alto - 1)
 	var l := _estatico[y * ancho + x]

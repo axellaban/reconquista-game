@@ -30,6 +30,113 @@ func planos_intro() -> Array:
 	return []
 
 
+## Lo que se ve de fondo en el título: [desde, hasta], cada uno [centro, tamaño, giro, inclinación].
+func planos_titulo() -> Array:
+	return [[Vector3(18, 0, 13), 8.8, 87.0, -12.5], [Vector3(12, 0, 13), 7.6, 85.0, -10.0]]
+
+
+func de_dia() -> bool:
+	return false
+
+
+## Lo que rodea al nivel y es propio de esta misión (el río, los barcos, las banderas).
+func armar_mundo() -> void:
+	pass
+
+
+## Hasta dónde se puede llevar la vista y dónde arranca.
+func limites() -> Rect2:
+	return Rect2(-4, -14, juego.mision.ancho + 20, juego.mision.alto + 16)
+
+
+func centro_inicio() -> Vector3:
+	return Vector3(15, 0, 15)
+
+
+## Qué suena mientras se juega.
+func musica() -> String:
+	return "noche"
+
+
+func ambiente() -> String:
+	return "ambiente_noche"
+
+
+func voz_derrota(motivo: String) -> String:
+	return "derrota" if motivo == "mina" else "capturado"
+
+
+func titulo_derrota(_motivo: String) -> String:
+	return "¡Los atraparon!"
+
+
+func voces_inicio() -> Array:
+	return []
+
+
+## Los soldados que hay esta vez: la misión anterior puede sumar o sacar alguno.
+func dotacion(guardias: Array) -> Array:
+	return guardias
+
+
+## Lo que se puede tocar y es propio de la misión: {nodo, celda, texto, anim, dura, haciendo, puede, hacer}.
+func cosas() -> Array:
+	return []
+
+
+## ¿Le creen el disfraz a esa distancia? (null: cualquiera)
+func disfraz_sirve(_g: Guardia, _c: Comando) -> bool:
+	return true
+
+
+## A cuánto está la orilla de `p`: positivo en el agua.
+func a_la_orilla(_p: Vector3) -> float:
+	return 8.0
+
+
+## ¿Se anda por las azoteas y el sótano?
+func hay_pisos() -> bool:
+	return true
+
+
+func hay_campanas() -> bool:
+	return true
+
+
+## El cartel del refugio en el piso.
+func rotulo_refugio() -> String:
+	return "casa alquilada"
+
+
+## Cómo se dice que alguien está ahí.
+func lugar_refugio() -> String:
+	return "en la casa"
+
+
+## La luz de la que hay que cuidarse, para la ayuda del plano.
+func consejo_plano() -> String:
+	return "A la luz de un farol te ven de lejos. A oscuras, la mitad. Benito los apaga (L), una piedra los rompe y el sereno los vuelve a encender."
+
+
+## Adónde hay que ir ahora, para el mapita (coordenadas del mapa).
+func meta() -> Rect2:
+	return Rect2()
+
+
+## Nombres sobre el plano: [texto, x, y, tamaño, fuerza]
+func rotulos_plano() -> Array:
+	return []
+
+
+func titulo_plano() -> String:
+	return ""
+
+
+## Lo que hay que saber del plan, dibujado sobre el plano.
+func dibujar_plano(_p: Plano) -> void:
+	pass
+
+
 func plano_briefing() -> Array:
 	return [Vector3(13, 0, 16), 22.0, 45.0]
 

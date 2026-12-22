@@ -1178,11 +1178,11 @@ def remar(e, t, quieto=False):
     """Sentado de espaldas a la proa: estira los brazos, clava las palas y tira con la espalda."""
     p = Pose(e)
     k = 0.35 if quieto else clave(t, (0.0, 0.0), (0.45, 1.0), (0.55, 1.0), (1.0, 0.0))
-    sale = 0.0 if quieto else (0.0 if t < 0.5 else math.sin((t - 0.5) * 2 * math.pi))
+    sale = 0.75 if quieto else (0.0 if t < 0.5 else math.sin((t - 0.5) * 2 * math.pi))
     _sentado(p, x=18 - 32 * k)
     p.torso(x=16 - 20 * k + (1.0 * onda(t, 1) if quieto else 0))
     for l, s in (("L", 1), ("R", -1)):
-        p.agarrar(l, (s * 0.21, -0.68 + 0.42 * k, 0.80 - 0.07 * sale), (-s, 0, 0), (0, 0.15, -1), codo=(s * 0.7, 0.8, -0.6))
+        p.agarrar(l, (s * 0.21, -0.68 + 0.42 * k, 0.97 - 0.20 * sale), (-s, 0, 0), (0, 0.15, -1), codo=(s * 0.7, 0.8, -0.6))
     p.mirar((0.35 * onda(t) if quieto else 0.0, -1, 0.05), 0.85)
     return p
 
@@ -1225,7 +1225,7 @@ AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Lo
             "Soga_Loop": (soga_benito, 1.0), "Trepar_Loop": (trepar_benito, 1.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
 DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
-DE = {"dragon": DRAGON, "soldado": SOLDADO, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}
+DE = {"dragon": DRAGON, "soldado": {**SOLDADO, "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0)}, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}
 
 
 def grabar(arm, nombre, poses):

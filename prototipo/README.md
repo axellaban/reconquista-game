@@ -1,13 +1,20 @@
-# Reconquista · prototipo "Las minas"
+# Reconquista · prototipo de dos misiones
 
 Sigilo táctico en el Buenos Aires de 1806. Bautista (el Pocero) cava desde el sótano
 de una casa alquilada hasta debajo de la cuadra de la Ranchería y coloca la pólvora;
-Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hecho con
+Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. En la segunda misión,
+de día, los dos roban un libro de señas y cruzan el río en bote. Hecho con
 **Godot 4.7**, **Blender 5.3** y audio generado con **ElevenLabs**.
 
 ## Qué hay en esta versión
 - **Flujo completo**: título → intro narrada (5 planos) → briefing → misión → final
   cinemático (alba del 12 de agosto, campanas y voladura) → puntaje con estrellas y nota histórica.
+- **Dos misiones**: "Las minas" (noche, ciudad, lluvia) y "La seña del río" (día, playa y fondeadero). Se eligen en el
+  título y al ganar la primera se pasa a la segunda, que recuerda cómo se ganó: por el techo hay un centinela más,
+  con la mina falta el oficial y con el carro a Benito lo reconocen de cerca.
+- **El río**: un bote que se maneja remando. Despacio no se oye; apurado, los remos hacen ruido. Echados en el fondo o entre
+  los juncos no los ven. Dos lanchas inglesas patrullan y persiguen; se las desvía con una piedra o con una seña falsa en
+  el mástil, y se las hunde con el cañón de la playa. Tres maneras de cruzar: con la seña, por los juncos o a remo abierto.
 - **Sigilo sistémico**: las campanas de la iglesia tapan el ruido de la pala (cada 38 s,
   durante 8 s); el sereno recorre la calle con su farol y canta la hora; un perro duerme en
   el patio vecino y ladra si te acercás; Benito, vestido de aguatero, es invisible para los
@@ -94,6 +101,8 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
   Z esconderse · **Benito**: F silbar, G piedra, H agua, X atar, Z esconderse · los dos: N al acecho · Shift+orden
   prepara, T da la seña · R revisar bolsillos · J ginebra · K tabaco · B campanas · L apagar farol (Benito) · M plano · Alt ver todo · F1 controles · F5/F9 guardar/cargar ·
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
+- En el río: B (o clic en el bote) sube y baja · clic en el agua rema, doble clic rema fuerte · C se echan en el fondo ·
+  clic en el libro, el mástil o el cañón los usa.
 - Cámara: mouse contra el borde, WASD o flechas desplazan (Shift, más rápido) · arrastrar con el botón derecho agarra
   el mapa · rueda acerca hacia el mouse ·
   en Mac, con el trackpad: dos dedos mueven el mapa y el pellizco acerca (se puede cambiar en el menú) · Ctrl apretado y mover el mouse gira libre en 360° e inclina
@@ -102,17 +111,20 @@ Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. Hech
 - Visualización: los edificios se abren por nivel como una casa de muñecas y el que taparía la calle baja sus muros
   (se ve el ladrillo del corte); siluetas de soldados tapados (rojas), comandos (celestes) y sereno (ámbar).
 
-## Un solo archivo manda: `misiones/las_minas.txt`
-El mapa (superficie, azotea, subsuelo y entidades) está escrito como texto legible.
+## Un solo archivo manda: `misiones/las_minas.txt` y `misiones/el_rio.txt`
+Cada mapa (superficie, azotea, subsuelo y entidades) está escrito como texto legible.
 Blender construye el arte del nivel con ese archivo y Godot usa el mismo archivo para
 la lógica: cambiás una pared y se actualizan las dos cosas.
 
 ## Reconstruir el arte con Blender
 ```
 blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
+blender -b --python blender/construir_rio.py -- misiones/el_rio.txt assets/niveles/el_rio.glb
+blender -b --python blender/roca.py -- assets/piezas/roca.glb
 blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
 blender -b --python blender/animales.py -- assets/animales
 python3 audio/animales.py assets/audio/sfx            # caballo, gallina, gato, palomas y puertas, sintetizados
+python3 audio/rio.py                                 # ambiente del río, remos y chapuzón, sintetizados
 blender -b --python blender/carro.py -- assets/piezas assets/texturas
 python3 herramientas/texturas_foto.py                # texturas fotográficas CC0
 python3 herramientas/humano.py                       # datos anatómicos CC0 -> blender/fuente/humano_cc0.npz
@@ -131,6 +143,8 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --script res://tests/test_luz.
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_vivo.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_camara.gd
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_rio.gd        # la misión del río, sistemas y partida entera
+godot --headless --path . --fixed-fps 30 --script res://tests/test_recorrido.gd                          # de una misión a la otra, con intro y final
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_choques.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_rutas.gd      # techo, carro y guía
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_cuadrilla.gd  # soldados coordinados
@@ -171,15 +185,15 @@ el hosting de artifacts; la página los rearma en el navegador.
 ## Estructura
 - `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil y, adentro
   de cada nivel, grilla de 20 cm sobre `las_minas_huella.json`, lo que ocupa cada cosa medido al armar el nivel), geometria (línea de
-  visión), unidad, comando, guardia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
+  visión), unidad, comando, guardia, casco, bote, lancha, guion (y guion_minas, guion_rio: lo propio de cada misión), cuadrilla, guia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
   animal, caballo, dragon, bicho, bandada, puerta, mirada, escombros, camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
-- `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, lluvia, niebla, fuego,
+- `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, estela, gallardete, cielo_dia, lluvia, niebla, fuego,
   hojas, cono, anillo de ruido, papel (gradación nocturna), bandera.
 - `audio/` — guion de voces y prompts de efectos/música, y el script de normalización.
 - `blender/` — generadores del nivel y de los personajes.
 
 ## Créditos de material libre (CC0, sin obligación de atribución)
-- **Poly Haven**: texturas de muros, pisos, maderas y tierra, y piezas 3D (muebles, rocas, plantas, cañón).
+- **Poly Haven**: texturas de muros, pisos, maderas y tierra, y piezas 3D (muebles, plantas, cañón).
 - **ambientCG**: hojas y pastos.
 - **Quaternius**, Universal Animation Library: esqueleto y parte de las animaciones de los comandos (las de soldados, oficial y sereno, y las de pala, atar y cargar, son propias).
 - **MakeHuman / MPFB2**: malla humana, variaciones anatómicas y pesos base de los personajes.

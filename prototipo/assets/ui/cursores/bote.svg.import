@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://btqhp2yel54ci"
-path="res://.godot/imported/retrato_sereno.png-082081704b83b839a33cee6dfa8bf530.ctex"
+uid="uid://cp75ifux6dqdm"
+path="res://.godot/imported/bote.svg-c37ebef3782f608c2dab04470518c671.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/retrato_sereno.png"
-dest_files=["res://.godot/imported/retrato_sereno.png-082081704b83b839a33cee6dfa8bf530.ctex"]
+source_file="res://assets/ui/cursores/bote.svg"
+dest_files=["res://.godot/imported/bote.svg-c37ebef3782f608c2dab04470518c671.ctex"]
 
 [params]
 
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

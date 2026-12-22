@@ -58,10 +58,23 @@ const TEXTOS := {
 	"b_herido": "¡Me dieron! ¡Sigo de pie!", "b_esconder": "Acá no me ve nadie.",
 	"n_atar_1": "Bien atadito, y calladito.", "n_atar_2": "Quieto, que es por tu bien.",
 	"n_herido": "¡Ay! ¡Me rozó!", "n_sena": "Cuando des la seña, vamos.", "n_esconder": "Me meto acá.",
+	"rio_1": "Agosto de 1806. La escuadra inglesa cierra el Río de la Plata. Del otro lado, en Colonia, Liniers junta gente y barcos.",
+	"rio_2": "Los ingleses se hablan con banderas. En la casilla de la playa guardan el libro que dice qué significa cada una.",
+	"rio_3": "Una sumaca espera fondeada, con las velas bajas. Si el libro llega a bordo, la flotilla cruza como si fuera inglesa.",
+	"rio_4": "Bautista nunca vio el río tan cerca. Benito lo conoce desde chico: todas las mañanas le saca el agua.",
+	"rio_final_sena": "Las banderas inglesas les abrieron el paso. El bote cruzó entre las lanchas, y nadie preguntó nada.",
+	"rio_final_juncos": "Lo que se vio desde la playa fue un juncal moviéndose con el viento. Nada más.",
+	"rio_final_abierto": "Cruzaron por el medio del río, a remo limpio. A veces, lo que está a la vista es lo que nadie mira.",
+	"rio_final_2": "El 4 de agosto, con sudestada, la flotilla de Liniers pasó frente a los ingleses y desembarcó en Las Conchas. Buenos Aires ya no estaba sola.",
+	"capturado_rio": "Los rodearon en la arena, con el bote a la vista. El libro volvió a su mesa, y la flotilla siguió esperando.",
+	"rn_inicio": "El río está planchado. Vos remá, que yo te digo por dónde.", "rb_inicio": "Prefiero abajo de la tierra… pero vamos.",
+	"rn_libro": "Acá está. Pesa como un ladrillo.", "rb_libro": "Tiene plomo en las tapas. Por si hay que tirarlo.",
+	"rio_sena": "Volvé a tu barco, inglés… que te llaman.",
 	"agua_1": "Water? Aye, go on then. · ¿Agua? Bueno, dale.", "agua_2": "Cheers, lad. · Gracias, muchacho.",
 }
 
 var volumen := {"Musica": 0.8, "Efectos": 1.0, "Voces": 1.0, "Ambiente": 0.9}
+var juego_ambiente := "ambiente_noche"
 var _cache := {}
 var _musica: AudioStreamPlayer
 var _musica_sale: AudioStreamPlayer
@@ -214,7 +227,7 @@ func parar_musica(fundido := 2.0) -> void:
 
 
 func ambiente() -> void:
-	_amb_sup.stream = cargar("res://assets/audio/sfx/ambiente_noche.ogg", true)
+	_amb_sup.stream = cargar("res://assets/audio/sfx/%s.ogg" % juego_ambiente, true)
 	_amb_sub.stream = cargar("res://assets/audio/sfx/ambiente_subsuelo.ogg", true)
 	_amb_sub.volume_db = -60.0
 	_amb_sup.play()

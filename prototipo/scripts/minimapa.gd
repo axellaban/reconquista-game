@@ -59,6 +59,12 @@ func _pintar_base() -> void:
 				c = Color(0.34, 0.20, 0.18) if y < 11 else Color(0.20, 0.26, 0.33)
 			elif ch in "PAb":
 				c = Color(0.17, 0.21, 0.19)
+			elif ch in "~j":
+				c = Color(0.13, 0.24, 0.31) if ch == "~" else Color(0.26, 0.36, 0.20)
+			elif ch in "Xq":
+				c = Color(0.55, 0.50, 0.44) if ch == "X" else Color(0.40, 0.41, 0.42)
+			elif not m.barcos.is_empty():
+				c = Color(0.50, 0.45, 0.36)                      # la arena
 			img.set_pixel(x, y, c)
 	_tex = ImageTexture.create_from_image(img)
 
@@ -110,9 +116,15 @@ func _dibujar() -> void:
 				_capa.draw_rect(Rect2(x, y, 1, 1), Color(Ui.PROPIO, 0.85 if juego.vista_sub else 0.30))
 	_capa.draw_set_transform_matrix(Transform2D.IDENTITY)
 	# adónde hay que llegar
-	var ob := PackedVector2Array([t * Vector2(11, 8), t * Vector2(15, 8), t * Vector2(15, 10), t * Vector2(11, 10)])
+	var me: Rect2 = juego.guion.meta()
+	var ob := PackedVector2Array([t * me.position, t * Vector2(me.end.x, me.position.y), t * me.end, t * Vector2(me.position.x, me.end.y)])
 	var late := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)
-	_capa.draw_colored_polygon(ob, Color(Ui.PELIGRO, 0.30 + 0.25 * late))
+	if me.has_area():
+		_capa.draw_colored_polygon(ob, Color(Ui.PELIGRO, 0.30 + 0.25 * late))
+	for b in juego.botes:
+		var f := t.basis_xform(Vector2(cos(b.casco.rumbo), -sin(b.casco.rumbo))).normalized() * 9.0
+		var o := a_radar(b.global_position)
+		_capa.draw_colored_polygon(PackedVector2Array([o + f, o + f.orthogonal() * 0.36, o - f * 0.8, o - f.orthogonal() * 0.36]), Color(0.93, 0.86, 0.70))
 	# lo que se ve en pantalla
 	var v := juego.get_viewport().get_visible_rect().size as Vector2
 	var marco := PackedVector2Array()
