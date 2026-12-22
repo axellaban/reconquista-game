@@ -7,6 +7,7 @@ extends Node3D
 ##  · Alt + rueda: gira suave · Shift + rueda o RePág/AvPág: inclinación · Inicio: vista normal
 ##  · botón del medio: arrastrar el mapa · WASD/flechas: desplazar
 
+const INCL_TUNEL := -58.0
 const INCLINACION := -44.0       # la inclinación de siempre
 const INCL_MIN := -80.0          # casi cenital
 const INCL_MAX := -22.0          # rasante, de cine
@@ -65,6 +66,21 @@ func plano(p: Vector3, tamano: float, giro_grados := 45.0, lento := 0.35, incl :
 	tam_objetivo = tamano
 	giro_objetivo = giro_grados
 	suavidad = lento if lento > 0.0 else 1.0
+
+
+## Bajo tierra la cámara se acerca y mira más desde arriba: así se ve el fondo del túnel. Al volver, queda como estaba.
+var _antes_de_bajar := []
+
+
+func bajo_tierra(si: bool) -> void:
+	if si and _antes_de_bajar.is_empty():
+		_antes_de_bajar = [tam_objetivo, inclinacion_objetivo]
+		tam_objetivo = minf(tam_objetivo, 12.0)
+		inclinacion_objetivo = minf(inclinacion_objetivo, INCL_TUNEL)
+	elif not si and not _antes_de_bajar.is_empty():
+		tam_objetivo = _antes_de_bajar[0]
+		inclinacion_objetivo = _antes_de_bajar[1]
+		_antes_de_bajar = []
 
 
 func centrar_en(p: Vector3) -> void:

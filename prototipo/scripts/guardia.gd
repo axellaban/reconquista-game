@@ -193,6 +193,15 @@ func noquear() -> void:
 	juego.sonido.efecto("cuerpo", global_position, -2.0, 0.08)
 
 
+## En el final: deja la guardia y corre hacia el fuego.
+var _corre_final := false
+
+
+func correr_a(p: Vector3) -> void:
+	_corre_final = true
+	_ir_a(p)
+
+
 func atar() -> void:
 	estado = Estado.ATADO
 	t_estado = 0.0
@@ -244,6 +253,13 @@ func _process(delta: float) -> void:
 		_soltar_senuelo()
 	if neutralizado():
 		_procesar_neutralizado(delta)
+		return
+	if _corre_final:
+		if mover(delta):
+			animar("Jog_Fwd_Loop")
+			modelo.rotation.y = lerp_angle(modelo.rotation.y, atan2(cos(mirada), sin(mirada)), clampf(delta * 8.0, 0.0, 1.0))
+		else:
+			animar("Idle_Loop")
 		return
 	if juego.terminado and estado != Estado.ALARMA:
 		animar("Idle_Loop")
@@ -303,7 +319,7 @@ func _procesar_neutralizado(delta: float) -> void:
 		return
 	t_inconsciente -= delta
 	indicador.visible = escondido_en.x < 0
-	indicador.text = "z" if fmod(t_total, 1.6) < 0.8 else "zz"
+	indicador.text = "" if juego.fase == "final" else ("z" if fmod(t_total, 1.6) < 0.8 else "zz")
 	indicador.modulate = Color(0.8, 0.85, 1.0, 0.8)
 	if t_inconsciente <= 0.0:
 		_despertar()

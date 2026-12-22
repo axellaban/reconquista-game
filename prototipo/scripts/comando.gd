@@ -83,7 +83,7 @@ func configurar(datos: Dictionary) -> void:
 	inventario = {"tabaco": 1} if perfil == "pocero" else {"ginebra": 1}
 	if perfil == "pocero":
 		_vela = OmniLight3D.new()
-		_vela.light_color = Color(1.0, 0.72, 0.4)
+		_vela.light_color = Color(1.0, 0.78, 0.52)
 		_vela.light_energy = 2.2
 		_vela.omni_range = 5.0
 		_vela.position = Vector3(0.3, 1.6, 0.2)

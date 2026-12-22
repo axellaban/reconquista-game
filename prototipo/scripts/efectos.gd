@@ -193,8 +193,8 @@ func explosion(pos: Vector3, k := 1.0) -> void:
 	tw.tween_property(luz, "light_energy", 0.0, 1.6)
 	var t := lerpf(1.3, 3.6, k)           # tamaño de las bocanadas
 	var nodos: Array = [luz]
-	nodos.append(_bocanadas(pos + Vector3(0, t * 0.9, 0), int(26 * k) + 10, t * 1.25, 5.5, 0.0, Color(0.24, 0.225, 0.215), Vector2(1.0, 3.4) * sqrt(k)))
-	nodos.append(_bocanadas(pos + Vector3(0, t * 0.35, 0), int(26 * k) + 14, t, 1.9, 1.0, Color(0.10, 0.09, 0.085), Vector2(2.0, 6.5) * sqrt(k)))
+	nodos.append(_bocanadas(pos + Vector3(0, t * 0.9, 0), int(26 * k) + 10, t * 1.25, 5.5, 0.0, Color(0.58, 0.54, 0.50), Vector2(1.0, 3.4) * sqrt(k)))
+	nodos.append(_bocanadas(pos + Vector3(0, t * 0.35, 0), int(26 * k) + 14, t, 1.9, 1.0, Color(0.30, 0.265, 0.24), Vector2(2.0, 6.5) * sqrt(k)))
 	# el polvo que barre el piso
 	var piso := _bocanadas(pos + Vector3(0, 0.3, 0), int(16 * k) + 8, t * 0.8, 2.6, 0.0, Color(0.36, 0.29, 0.22), Vector2(4.0, 8.0) * sqrt(k))
 	piso.spread = 180.0
@@ -220,6 +220,76 @@ func explosion(pos: Vector3, k := 1.0) -> void:
 		for n: Node in nodos:
 			if is_instance_valid(n):
 				n.queue_free())
+
+
+## El agujero que deja la mina en la azotea: borde de ladrillo roto, vigas partidas, brasas y la columna de humo.
+func boquete(pos: Vector3, radio: float) -> void:
+	quemado(pos, radio * 1.9)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1808
+	# el hueco: un polígono negro de borde quebrado
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 22
+	var borde: Array[Vector3] = []
+	for i in n:
+		var a := TAU * i / n
+		borde.append(Vector3(cos(a) * 1.25, 0, sin(a) * 0.85) * radio * rng.randf_range(0.62, 0.92))
+	for i in n:
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(borde[i])
+		st.add_vertex(borde[(i + 1) % n])
+	var hueco := MeshInstance3D.new()
+	hueco.mesh = st.commit()
+	var negro := StandardMaterial3D.new()
+	negro.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	negro.cull_mode = BaseMaterial3D.CULL_DISABLED
+	negro.albedo_color = Color(0.022, 0.016, 0.013)
+	hueco.material_override = negro
+	hueco.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hueco.position = pos + Vector3(0, 0.06, 0)
+	add_child(hueco)
+	var ladrillo := Estilo.material_acuarela(Color(0.46, 0.29, 0.21), true, false, 0.0, "ladrillo")
+	var cal := Estilo.material_acuarela(Color(0.62, 0.57, 0.50), true, false, 0.0, "tosca")
+	var viga := Estilo.material_acuarela(Color(0.16, 0.11, 0.08), true, false, 0.0, "madera")
+	for i in 120:
+		var b: Vector3 = borde[rng.randi() % n]
+		var mi := MeshInstance3D.new()
+		var caja := BoxMesh.new()
+		var g := rng.randf()
+		caja.size = Vector3(0.30, 0.09, 0.15) * rng.randf_range(0.7, 1.3) if g < 0.7 else Vector3(0.42, 0.20, 0.34) * rng.randf_range(0.5, 1.2)
+		mi.mesh = caja
+		mi.material_override = ladrillo if g < 0.7 else cal
+		mi.position = pos + b * rng.randf_range(0.92, 1.0 + 0.9 * rng.randf() * rng.randf()) + Vector3(0, rng.randf_range(0.05, 0.26), 0)
+		mi.rotation = Vector3(rng.randf_range(-0.7, 0.7), rng.randf() * TAU, rng.randf_range(-0.7, 0.7))
+		add_child(mi)
+	for i in 9:
+		var b: Vector3 = borde[(i * 5 + 1) % n]
+		var mi := MeshInstance3D.new()
+		var caja := BoxMesh.new()
+		caja.size = Vector3(0.16, 0.16, rng.randf_range(1.2, 2.3))
+		mi.mesh = caja
+		mi.material_override = viga
+		mi.position = pos + b * 0.86 + Vector3(0, 0.18, 0)
+		mi.rotation = Vector3(rng.randf_range(-0.55, -0.12), atan2(-b.x, -b.z) + rng.randf_range(-0.5, 0.5), 0)
+		add_child(mi)
+	# fuego adentro y la columna que se lleva el viento
+	for k in 2:
+		var p := _bocanadas(pos + Vector3(0, 0.5 + k * 1.2, 0), 26 if k == 0 else 34, 1.5 if k == 0 else 3.2, 1.3 if k == 0 else 7.0,
+				1.0 if k == 0 else 0.0, Color(0.20, 0.17, 0.15) if k == 0 else Color(0.56, 0.52, 0.49), Vector2(0.8, 2.2) if k == 0 else Vector2(1.6, 3.4))
+		p.one_shot = false
+		p.explosiveness = 0.0
+		p.emission_sphere_radius = radio * (0.6 if k == 0 else 0.4)
+		p.spread = 16.0
+		p.damping_min = 0.0
+		p.damping_max = 0.3
+		p.gravity = Vector3(0.7, 0.35, -0.35)
+	var luz := OmniLight3D.new()
+	luz.light_color = Color(1.0, 0.5, 0.2)
+	luz.light_energy = 3.2
+	luz.omni_range = 8.0
+	luz.position = pos + Vector3(0, 1.0, 0)
+	add_child(luz)
 
 
 ## La quemadura que queda en el piso después de una explosión.

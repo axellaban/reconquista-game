@@ -817,6 +817,11 @@ func poner_nivel(n: int) -> void:
 	vista_sub = n == Mision.Capa.SUBSUELO
 	subsuelo.visible = vista_sub
 	RenderingServer.global_shader_parameter_set("vista_subsuelo", 1.0 if vista_sub else 0.0)
+	if _luna:
+		# bajo tierra no llega la luna: mandan las velas
+		_luna.visible = not vista_sub
+		_env.ambient_light_energy = 0.30 if vista_sub else 0.40
+		camara.bajo_tierra(vista_sub)
 
 
 func _siguiente_nivel() -> void:
@@ -1977,16 +1982,14 @@ func _ganar() -> void:
 	hud.fundir(true, 1.2)
 	await _esperar_fijo(1.4)
 	_amanecer()
-	camara.plano(Vector3(13, 0, 10), 21.0, 70.0, 0.0)
+	camara.plano(Vector3(13, 0, 10), 23.0, 66.0, 0.0)
 	hud.fundir(false, 1.8)
-	camara.plano(Vector3(13, 0, 9), 19.0, 55.0, 0.2)
+	camara.plano(Vector3(10.6, 0, 7.6), 18.0, 55.0, 0.2)
 	d = sonido.voz("final_2", "narrador")
 	await _esperar_fijo(d * 0.55)
 	sonido.efecto("campanas", null, 0.0, 0.0)
 	await _esperar_fijo(d * 0.45 + 1.4)
-	sonido.efecto("explosion", null, 4.0, 0.0)
-	efectos.explosion(Vector3(12.5, Mision.ALTURA[Mision.Capa.AZOTEA], 8.8))
-	camara.sacudir(1.8)
+	_volar_la_cuadra()
 	await _esperar_fijo(0.6)
 	sonido.musica("victoria", 0.5, 0.0)
 	await _esperar_fijo(5.5)
@@ -1994,16 +1997,41 @@ func _ganar() -> void:
 	hud.mostrar_fin(true, texto, punt, stats)
 
 
+## La mina revienta debajo de la cuadra: tres golpes seguidos, el techo se abre y queda ardiendo.
+func _volar_la_cuadra() -> void:
+	var azotea: float = Mision.ALTURA[Mision.Capa.AZOTEA]
+	var centro := Vector3(12.4, azotea, 8.6)
+	sonido.efecto("explosion", null, 4.0, 0.0)
+	efectos.explosion(centro)
+	efectos.boquete(centro, 2.3)
+	camara.sacudir(1.8)
+	for c in comandos:
+		c.get_node("Seleccion").visible = false
+	for g in guardias:
+		if not g.activo():
+			continue
+		var d := Vector2(g.global_position.x - centro.x, g.global_position.z - centro.z).length()
+		if d < 6.5:
+			g.noquear()
+		else:
+			g.correr_a(Vector3(centro.x + signf(g.global_position.x - centro.x) * 4.5, 0, 12.6))      # los que quedan en pie corren a la cuadra
+	for d in [[0.38, Vector3(-3.1, 0, 0.3), 0.55], [0.36, Vector3(3.3, 0, -0.4), 0.45]]:
+		await _esperar_fijo(d[0])
+		sonido.efecto("explosion", null, 0.0, 0.15)
+		efectos.explosion(centro + d[1], d[2])
+		camara.sacudir(1.0)
+
+
 ## Cambia la noche por el alba del 12 de agosto.
 func _amanecer() -> void:
 	clima.escampar()
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_env, "background_color", Color(0.45, 0.38, 0.42), 2.0)
-	tw.tween_property(_env, "ambient_light_color", Color(0.78, 0.66, 0.62), 2.0)
-	tw.tween_property(_env, "ambient_light_energy", 0.62, 2.0)
+	tw.tween_property(_env, "ambient_light_color", Color(0.60, 0.64, 0.76), 2.0)
+	tw.tween_property(_env, "ambient_light_energy", 0.52, 2.0)
 	tw.tween_property(_env, "fog_light_color", Color(0.75, 0.6, 0.55), 2.0)
-	tw.tween_property(_luna, "light_color", Color(1.0, 0.72, 0.5), 2.0)
-	tw.tween_property(_luna, "light_energy", 0.9, 2.0)
+	tw.tween_property(_luna, "light_color", Color(1.0, 0.80, 0.60), 2.0)
+	tw.tween_property(_luna, "light_energy", 1.15, 2.0)
 	tw.tween_property(_luna, "rotation_degrees", Vector3(-22, -100, 0), 2.0)
 	for f in _faroles:
 		tw.tween_property(f, "light_energy", 0.4, 2.0)

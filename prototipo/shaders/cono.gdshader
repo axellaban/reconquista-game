@@ -9,6 +9,7 @@ global uniform sampler2D mapa_luz : filter_linear, repeat_disable;
 global uniform vec4 mapa_caja;
 global uniform float vista_azotea;
 global uniform float vista_subsuelo;
+global uniform float cine;
 uniform vec4 color : source_color = vec4(0.45, 0.75, 0.35, 1.0);
 uniform float cerca = 0.5;     // proporción del alcance que es zona cercana
 uniform float opacidad = 0.55;
@@ -23,7 +24,7 @@ void vertex() {
 void fragment() {
 	// cada nivel muestra solo lo que se vigila en ese nivel
 	bool arriba = pos_mundo.y > 2.0;
-	if (vista_subsuelo > 0.5 || (arriba && vista_azotea < 0.5)) {
+	if (cine > 0.5 || vista_subsuelo > 0.5 || (arriba && vista_azotea < 0.5)) {
 		discard;
 	}
 	float d = UV.x;

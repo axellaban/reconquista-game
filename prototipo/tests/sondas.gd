@@ -159,7 +159,11 @@ func _armar(e: String) -> void:
 					juego.celda_cavada(Vector2i(12, y))
 			_poner(b, 12.5, Mision.ALTURA[Mision.Capa.SUBSUELO], 11.5)
 			juego.poner_vista(true)
-			cam.plano(Vector3(12.5, 0, 13), 14.0, 45.0, 0.0)
+			cam.plano(Vector3(12.5, 0, 12), 8.5, 45.0, 0.0, -58.0)
+		"sotano":
+			_poner(b, 11.5, Mision.ALTURA[Mision.Capa.SUBSUELO], 18.5)
+			juego.poner_vista(true)
+			cam.plano(Vector3(11.8, 0, 16.5), 8.5, 45.0, 0.0, -58.0)
 		"rasante":
 			cam.plano(Vector3(14, 0, 12.5), 13.0, 100.0, 0.0, -26.0)
 		"iglesia":

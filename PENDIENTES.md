@@ -15,3 +15,9 @@ el mouse ya no abre un círculo · exportación web comprimida (51 MB).
 4. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.
 5. **Funciones**: caballos, bote en el río y tipos de misión nuevos (rescate, robo de documentos, defensa).
 6. **Segunda misión** para mostrar que el sistema escala.
+
+
+## Tanda del 22/12 (mañana)
+Hecho: túnel y sótano rehechos (malla propia con vetas, puntales, velas, cámara más cerca e inclinada, luna apagada bajo tierra);
+final con tres estallidos, boquete en la azotea, columna de humo y soldados que reaccionan; sin siluetas, conos ni consejos en las cinemáticas.
+Sigue faltando: animaciones propias (marcha con mosquete, pala, golpe, atar, cargar), fluidez medida con placa de video, barcos y carretas de la costa, caballos, bote y segunda misión.

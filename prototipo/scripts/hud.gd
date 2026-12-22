@@ -384,6 +384,9 @@ func subtitular(quien: String, texto: String, duracion: float) -> void:
 
 ## Franjas negras de cine: entran o salen.
 func modo_cine(activo: bool, saltable := false) -> void:
+	RenderingServer.global_shader_parameter_set("cine", 1.0 if activo else 0.0)
+	if activo:
+		_t_aviso = 0.0          # en el cine no van consejos de juego
 	var tw := create_tween().set_parallel()
 	tw.tween_property(franja_sup, "offset_top", 0.0 if activo else -110.0, 0.8)
 	tw.tween_property(franja_sup, "offset_bottom", 110.0 if activo else 0.0, 0.8)

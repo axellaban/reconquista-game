@@ -51,10 +51,13 @@ void fragment() {
 		if ((caja_sel && pos_mundo.y > corte_altura) || corte_nivel(pos_mundo, 0.0)) {
 			discard;
 		}
+		if (vista_subsuelo > 0.5 && pos_mundo.y <= -0.5 && en_caja(mapa_caja, pos_mundo.xz, 0.05)) {
+			discard;        // el suelo de abajo de las casas no puede rellenar el túnel
+		}
 		if (vista_subsuelo > 0.5 && pos_mundo.y > -0.5) {
 			// de la superficie queda el plano: muros a ras del piso, rayados a tinta
 			bool en_mapa = pos_mundo.x > mapa_caja.x && pos_mundo.x < mapa_caja.z && pos_mundo.z > mapa_caja.y && pos_mundo.z < mapa_caja.w;
-			if (en_mapa && (pos_mundo.y > 0.22 || (FRONT_FACING && normal_mundo.y > 0.5))) {
+			if (en_mapa && (patron != 1 || pos_mundo.y > 0.05 || (FRONT_FACING && normal_mundo.y > 0.5))) {
 				discard;
 			}
 			plano = en_mapa;
@@ -66,7 +69,7 @@ void fragment() {
 	}
 	if (plano) {
 		ALBEDO = vec3(0.0);
-		EMISSION = FRONT_FACING ? vec3(0.20, 0.165, 0.125) : vec3(0.60, 0.51, 0.37);
+		EMISSION = FRONT_FACING ? vec3(0.035, 0.032, 0.03) : vec3(0.15, 0.135, 0.115);
 		ROUGHNESS = 1.0;
 	} else if (!FRONT_FACING && !doble_cara) {
 		// sección del muro: se ve el ladrillo y la argamasa del corte, no el hueco de la cáscara

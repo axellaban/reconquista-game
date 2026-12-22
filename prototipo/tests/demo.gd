@@ -68,7 +68,7 @@ func _otro_mira(o: Guardia) -> bool:
 
 func _seguir(c: Comando, tam := 15.0, giro := 45.0) -> void:
 	var p := c.global_position
-	juego.camara.plano(Vector3(p.x, 0, p.z), tam, giro, 0.9)
+	juego.camara.plano(Vector3(p.x, 0, p.z), tam, giro, 0.9, CamaraTactica.INCL_TUNEL if juego.vista_sub else CamaraTactica.INCLINACION)
 
 
 func _process(delta: float) -> bool:
@@ -176,7 +176,7 @@ func _process(delta: float) -> bool:
 				print("  cavar: ", "ok" if err.is_empty() else err)
 				_ir(6)
 		6:  # el túnel avanza; la cámara lo acompaña. Si un soldado pasa encima, se para.
-			_seguir(_b(), 15.0)
+			_seguir(_b(), 9.5)
 			var cerca := _guardia_cerca(3.6)
 			if _b().accion == "cavar" and cerca:
 				_b().cancelar_accion()
@@ -190,7 +190,7 @@ func _process(delta: float) -> bool:
 						_b().ordenar_ir(Vector3i(12, 9, -1), false)
 						_ir(7)
 		7:
-			_seguir(_b(), 14.0)
+			_seguir(_b(), 8.5)
 			if not _b().moviendose():
 				var err: String = _b().ordenar_plantar()
 				print("  plantar: ", "ok" if err.is_empty() else err)
