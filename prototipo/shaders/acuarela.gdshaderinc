@@ -19,6 +19,7 @@ global uniform sampler2D tex_ladrillo_muro : source_color, repeat_enable, filter
 uniform sampler2D tex_rugosidad : hint_default_white, repeat_enable, filter_linear_mipmap;   // solo piezas escaneadas (canal verde)
 uniform float metros = 4.0;          // cuánto mide un azulejo de textura
 uniform float relieve = 1.0;
+uniform float piel = 0.0;           // la luz se mete en la piel y sale rojiza
 uniform float pliegues = 0.0;        // ropa: cuánto se arruga la tela
 uniform bool doble_cara = false;     // barcos y utilería abierta: se ven las dos caras
 uniform vec4 surcos = vec4(12.1, 13.4, 10.8, 15.2);  // surcos de carreta: z1, z2, desde z, hasta z
@@ -258,7 +259,17 @@ void light() {
 	// Lambert y GGX, como cualquier motor moderno: la noche se modela con luz y sombra, sin bandas
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	float nv = clamp(dot(NORMAL, VIEW), 0.001, 1.0);
-	DIFFUSE_LIGHT += nl * ATTENUATION * LIGHT_COLOR / PI;
+	if (patron == 16 || piel > 0.5) {
+		// la tela y la piel se apagan antes de llegar al borde de la sombra propia: tapa el dentado del mapa
+		nl *= smoothstep(0.02, 0.42, nl);
+	}
+	vec3 dif = vec3(nl);
+	if (piel > 0.5) {
+		float w = dot(NORMAL, LIGHT);
+		dif = max(vec3(0.0), (vec3(w) + vec3(0.34, 0.14, 0.09)) / (vec3(1.0) + vec3(0.34, 0.14, 0.09)));
+		dif *= mix(vec3(1.0), vec3(1.04, 0.98, 0.95), 1.0 - nl);
+	}
+	DIFFUSE_LIGHT += dif * ATTENUATION * LIGHT_COLOR / PI;
 	if (nl > 0.0) {
 		vec3 h = normalize(LIGHT + VIEW);
 		float nh = clamp(dot(NORMAL, h), 0.0, 1.0);

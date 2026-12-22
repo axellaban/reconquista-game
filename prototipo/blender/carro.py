@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 import comun  # noqa: E402
@@ -17,7 +18,7 @@ RADIO = 0.62
 TROCHA = 0.62
 
 
-def material(nombre, color=None, normal=None, tinte=(1, 1, 1, 1), rug=0.8):
+def material(nombre, color=None, normal=None, tinte=(1, 1, 1, 1), rug=0.8, tono=(1, 1, 1)):
     m = bpy.data.materials.new(nombre)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -25,17 +26,46 @@ def material(nombre, color=None, normal=None, tinte=(1, 1, 1, 1), rug=0.8):
     b.inputs["Base Color"].default_value = tinte
     if color:
         t = m.node_tree.nodes.new("ShaderNodeTexImage")
-        t.image = bpy.data.images.load(color)
-        t.image.scale(512, 512)
+        t.image = imagen(color, "color", tono)
         m.node_tree.links.new(t.outputs["Color"], b.inputs["Base Color"])
         r = m.node_tree.nodes.new("ShaderNodeTexImage")
-        r.image = bpy.data.images.load(normal)
-        r.image.scale(512, 512)
-        r.image.colorspace_settings.name = "Non-Color"
+        r.image = imagen(normal, "normal")
         n = m.node_tree.nodes.new("ShaderNodeNormalMap")
         m.node_tree.links.new(r.outputs["Color"], n.inputs["Color"])
         m.node_tree.links.new(n.outputs["Normal"], b.inputs["Normal"])
+        o = imagen(normal, "rugosidad")
+        k = m.node_tree.nodes.new("ShaderNodeTexImage")
+        k.image = o
+        sep = m.node_tree.nodes.new("ShaderNodeSeparateColor")
+        m.node_tree.links.new(k.outputs["Color"], sep.inputs["Color"])
+        m.node_tree.links.new(sep.outputs["Green"], b.inputs["Roughness"])
     return m
+
+
+def imagen(ruta, que="color", tinte=(1, 1, 1)):
+    """Las texturas del juego vienen empaquetadas: el color en gris con la altura en alfa, y el relieve
+    con la normal en RG y la rugosidad en B. Acá se separan para el glTF."""
+    a = bpy.data.images.load(ruta, check_existing=False)
+    a.alpha_mode = "CHANNEL_PACKED"
+    a.scale(512, 512)
+    px = np.empty(512 * 512 * 4, dtype=np.float32)
+    a.pixels.foreach_get(px)
+    px = px.reshape(-1, 4)
+    if que == "color":
+        px[:, :3] = np.clip(px[:, :3] * np.array(tinte), 0, 1)
+    elif que == "normal":
+        x, y = px[:, 0] * 2 - 1, px[:, 1] * 2 - 1
+        px[:, 2] = np.sqrt(np.clip(1 - x * x - y * y, 0.04, 1)) * 0.5 + 0.5
+    else:
+        px[:, 1] = np.clip(px[:, 2] * 0.35 + 0.62, 0, 1)
+        px[:, 0], px[:, 2] = 1.0, 0.0
+    px[:, 3] = 1.0
+    b = bpy.data.images.new(os.path.basename(ruta).split(".")[0] + "_" + que, 512, 512)
+    if que != "color":
+        b.colorspace_settings.name = "Non-Color"
+    b.pixels.foreach_set(px.ravel())
+    b.pack()
+    return b
 
 
 class Armado:
@@ -124,7 +154,7 @@ def rueda():
 def main():
     salida, tex = comun.argumentos()[:2]
     comun.escena_vacia()
-    madera = material("carro_madera", f"{tex}/mueble_color.webp", f"{tex}/mueble_relieve.webp")
+    madera = material("carro_madera", f"{tex}/mueble_color.webp", f"{tex}/mueble_relieve.webp", tono=(0.56, 0.42, 0.30))
     hierro = material("carro_hierro", None, None, (0.055, 0.050, 0.047, 1), 0.5)
     mats = [madera, hierro]
     raiz = bpy.data.objects.new("carro", None)
@@ -169,9 +199,9 @@ def main():
 def heno(salida, tex):
     """La carreta de heno de la calle: una sola malla, porque queda quieta. Largo sobre el eje X."""
     comun.escena_vacia()
-    madera = material("carro_madera", f"{tex}/mueble_color.webp", f"{tex}/mueble_relieve.webp")
+    madera = material("carro_madera", f"{tex}/mueble_color.webp", f"{tex}/mueble_relieve.webp", tono=(0.56, 0.42, 0.30))
     hierro = material("carro_hierro", None, None, (0.055, 0.050, 0.047, 1), 0.5)
-    paja = material("carro_paja", f"{tex}/paja_color.webp", f"{tex}/paja_relieve.webp")
+    paja = material("carro_paja", f"{tex}/paja_color.webp", f"{tex}/paja_relieve.webp", tono=(0.98, 0.80, 0.46))
     mats = [madera, hierro, paja]
     partes = []
     for s in (-1, 1):

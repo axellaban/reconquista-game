@@ -2,6 +2,7 @@ class_name Efectos
 extends Node3D
 ## Anillos de ruido, piedras en vuelo, polvo, humo, garúa y la explosión final.
 
+const SHADER_FUEGO := preload("res://shaders/fuego.gdshader")
 const SHADER_ANILLO := preload("res://shaders/anillo.gdshader")
 const VIDA_ANILLO := 0.9
 
@@ -111,7 +112,74 @@ func humo_pitada(pos: Vector3) -> void:
 	get_tree().create_timer(2.6).timeout.connect(p.queue_free)
 
 
-## La mina: fogonazo, bola de fuego, cascotes y una columna de humo.
+## Bocanadas con el shader de fuego: arrancan incandescentes y se apagan en humo.
+func _bocanadas(pos: Vector3, cantidad: int, tam: float, vida: float, calor: float, humo_c: Color, vel: Vector2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = maxi(cantidad, 1)
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.lifetime = vida
+	p.lifetime_randomness = 0.45
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	var m := ShaderMaterial.new()
+	m.shader = SHADER_FUEGO
+	m.set_shader_parameter("calor", calor)
+	m.set_shader_parameter("humo", humo_c)
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = tam * 0.28
+	p.direction = Vector3.UP
+	p.spread = 78.0
+	p.initial_velocity_min = vel.x
+	p.initial_velocity_max = vel.y
+	p.damping_min = vel.y * 1.1
+	p.damping_max = vel.y * 1.8
+	p.gravity = Vector3(0.25, 0.9, 0.0)
+	p.angle_max = 360.0
+	p.scale_amount_min = tam * 0.55
+	p.scale_amount_max = tam * 1.15
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, 0.35))
+	c.add_point(Vector2(0.18, 0.85))
+	c.add_point(Vector2(1.0, 1.5))
+	c.max_value = 1.6
+	p.scale_amount_curve = c
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	return p
+
+
+func _restos(pos: Vector3, cantidad: int, caja: Vector3, color: Color, vel: Vector2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = maxi(cantidad, 1)
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.lifetime = 2.4
+	var b := BoxMesh.new()
+	b.size = caja
+	b.material = Estilo.material_acuarela(color, false)
+	p.mesh = b
+	p.direction = Vector3.UP
+	p.spread = 68.0
+	p.initial_velocity_min = vel.x
+	p.initial_velocity_max = vel.y
+	p.gravity = Vector3(0, -14, 0)
+	p.particle_flag_rotate_y = true
+	p.angular_velocity_min = -540.0
+	p.angular_velocity_max = 540.0
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.5
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	return p
+
+
+## Una explosión de pólvora negra: fogonazo, bola de fuego que se hace humo, astillas, cascotes y chispas.
 func explosion(pos: Vector3, k := 1.0) -> void:
 	var luz := OmniLight3D.new()
 	luz.light_color = Color(1.0, 0.62, 0.3)
@@ -120,75 +188,36 @@ func explosion(pos: Vector3, k := 1.0) -> void:
 	luz.position = pos + Vector3(0, 2.5, 0)
 	add_child(luz)
 	var tw := create_tween()
-	tw.tween_property(luz, "light_energy", 16.0, 0.06)
-	tw.tween_property(luz, "light_energy", 3.0, 0.5)
-	tw.tween_property(luz, "light_energy", 0.0, 2.5)
-	var bola := MeshInstance3D.new()
-	var esf := SphereMesh.new()
-	esf.radius = 1.0
-	esf.height = 2.0
-	bola.mesh = esf
-	var mb := StandardMaterial3D.new()
-	mb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mb.albedo_color = Color(1.0, 0.75, 0.35, 0.95)
-	bola.material_override = mb
-	bola.position = pos + Vector3(0, 1.5, 0)
-	bola.scale = Vector3.ONE * 0.2
-	add_child(bola)
-	var tb := create_tween().set_parallel()
-	tb.tween_property(bola, "scale", Vector3.ONE * 5.5 * k, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
-	tb.tween_property(mb, "albedo_color", Color(0.5, 0.25, 0.1, 0.0), 0.9)
-	tb.chain().tween_callback(bola.queue_free)
-	var fuego := _particulas(int(40 * k) + 8, 2.2 * k, Color(1.0, 0.55, 0.2, 0.9), true)
-	fuego.one_shot = true
-	fuego.explosiveness = 0.95
-	fuego.lifetime = 1.4
-	fuego.direction = Vector3.UP
-	fuego.spread = 80.0
-	fuego.initial_velocity_min = 3.0 * k
-	fuego.initial_velocity_max = 8.0 * k
-	fuego.gravity = Vector3(0, 1.0, 0)
-	fuego.position = pos + Vector3(0, 1, 0)
-	add_child(fuego)
-	fuego.emitting = true
-	var humo_negro := _particulas(int(70 * k) + 10, 3.2 * k, Color(0.2, 0.18, 0.17, 0.75))
-	humo_negro.one_shot = true
-	humo_negro.explosiveness = 0.7
-	humo_negro.lifetime = 7.0
-	humo_negro.direction = Vector3.UP
-	humo_negro.spread = 35.0
-	humo_negro.initial_velocity_min = 2.0 * k
-	humo_negro.initial_velocity_max = 6.0 * k
-	humo_negro.gravity = Vector3(0.3, 0.4, 0)
-	humo_negro.damping_min = 0.8
-	humo_negro.damping_max = 1.4
-	humo_negro.position = pos + Vector3(0, 1.5, 0)
-	add_child(humo_negro)
-	humo_negro.emitting = true
-	var cascotes := CPUParticles3D.new()
-	cascotes.amount = int(90 * k) + 6
-	cascotes.one_shot = true
-	cascotes.explosiveness = 1.0
-	cascotes.lifetime = 2.6
-	var caja := BoxMesh.new()
-	caja.size = Vector3(0.22, 0.12, 0.16)
-	caja.material = Estilo.material_acuarela(Color(0.72, 0.45, 0.32), false)
-	cascotes.mesh = caja
-	cascotes.direction = Vector3.UP
-	cascotes.spread = 70.0
-	cascotes.initial_velocity_min = 5.0 * sqrt(k)
-	cascotes.initial_velocity_max = 13.0 * sqrt(k)
-	cascotes.gravity = Vector3(0, -14, 0)
-	cascotes.angular_velocity_min = -360.0
-	cascotes.angular_velocity_max = 360.0
-	cascotes.scale_amount_min = 0.6
-	cascotes.scale_amount_max = 1.8
-	cascotes.position = pos + Vector3(0, 1, 0)
-	add_child(cascotes)
-	cascotes.emitting = true
+	tw.tween_property(luz, "light_energy", 14.0, 0.05)
+	tw.tween_property(luz, "light_energy", 3.5, 0.35)
+	tw.tween_property(luz, "light_energy", 0.0, 1.6)
+	var t := lerpf(1.3, 3.6, k)           # tamaño de las bocanadas
+	var nodos: Array = [luz]
+	nodos.append(_bocanadas(pos + Vector3(0, t * 0.9, 0), int(26 * k) + 10, t * 1.25, 5.5, 0.0, Color(0.24, 0.225, 0.215), Vector2(1.0, 3.4) * sqrt(k)))
+	nodos.append(_bocanadas(pos + Vector3(0, t * 0.35, 0), int(26 * k) + 14, t, 1.9, 1.0, Color(0.10, 0.09, 0.085), Vector2(2.0, 6.5) * sqrt(k)))
+	# el polvo que barre el piso
+	var piso := _bocanadas(pos + Vector3(0, 0.3, 0), int(16 * k) + 8, t * 0.8, 2.6, 0.0, Color(0.36, 0.29, 0.22), Vector2(4.0, 8.0) * sqrt(k))
+	piso.spread = 180.0
+	piso.flatness = 1.0
+	piso.direction = Vector3.RIGHT
+	nodos.append(piso)
+	nodos.append(_restos(pos + Vector3(0, 0.6, 0), int(46 * k) + 12, Vector3(0.05, 0.03, 0.42), Color(0.20, 0.12, 0.07), Vector2(4.0, 12.0) * sqrt(maxf(k, 0.35))))
+	nodos.append(_restos(pos + Vector3(0, 0.6, 0), int(60 * k), Vector3(0.13, 0.08, 0.10), Color(0.33, 0.21, 0.15), Vector2(5.0, 13.0) * sqrt(maxf(k, 0.35))))
+	var chispas := _particulas(int(60 * k) + 24, 0.06, Color(1.0, 0.75, 0.35), true)
+	chispas.one_shot = true
+	chispas.explosiveness = 1.0
+	chispas.lifetime = 1.3
+	chispas.direction = Vector3.UP
+	chispas.spread = 75.0
+	chispas.initial_velocity_min = 4.0 * sqrt(k)
+	chispas.initial_velocity_max = 14.0 * sqrt(k)
+	chispas.gravity = Vector3(0, -9, 0)
+	chispas.position = pos + Vector3(0, 0.6, 0)
+	add_child(chispas)
+	chispas.emitting = true
+	nodos.append(chispas)
 	get_tree().create_timer(9.0).timeout.connect(func():
-		for n: Node in [luz, fuego, humo_negro, cascotes]:
+		for n: Node in nodos:
 			if is_instance_valid(n):
 				n.queue_free())
 

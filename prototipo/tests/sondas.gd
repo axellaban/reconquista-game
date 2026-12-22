@@ -73,15 +73,23 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(17, 0, 13), 15.0, 45.0, 0.0)
 		"fila":
 			# los personajes de cuerpo entero, sin muros adelante
-			var fila: Array = [b, n, juego.guardias[0]]
+			var fila: Array = [b, n, juego.guardias[0], juego.guardias[1]]
+			juego.hud.visible = false
 			for g in juego.guardias:
 				if g.oficial:
 					fila.append(g)
 			fila.append(juego.sereno)
 			for k in fila.size():
-				_poner(fila[k], 11.0 + k * 1.15, 0, 11.6 - k * 0.0, 60.0)
+				_poner(fila[k], 10.6 + k * 1.05, 0, 11.6 - k * 0.0, 60.0)
 				fila[k].modelo.rotation.y = 0.75
-			cam.plano(Vector3(13.3, 0.9, 11.6), 4.2, 45.0, 0.0)
+			cam.plano(Vector3(13.2, 0.9, 11.6), 4.3, 45.0, 0.0)
+		"rostros":
+			juego.hud.visible = false
+			var ros: Array = [b, n, juego.guardias[0], juego.guardias[1]]
+			for k in ros.size():
+				_poner(ros[k], 11.6 + k * 0.62, 0, 12.6 - k * 0.62, 0.0)
+				ros[k].modelo.rotation.y = 0.75
+			cam.plano(Vector3(12.0, 0, 9.6), 1.9, 45.0, 0.0, -20.0)
 		"carro":
 			_poner(n, 11.0, 0, 12.6)
 			juego.carros[0].position = Vector3(8.5, 0, 12.5)

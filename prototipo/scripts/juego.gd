@@ -235,7 +235,8 @@ func _entorno() -> void:
 	_luna.shadow_enabled = true
 	_luna.shadow_opacity = 0.9
 	_luna.shadow_bias = 0.09
-	_luna.shadow_normal_bias = 2.6
+	_luna.shadow_normal_bias = 3.4
+	_luna.shadow_blur = 1.8
 	_luna.directional_shadow_max_distance = 80.0
 	_luna.rotation_degrees = Vector3(-52, -35, 0)
 	add_child(_luna)
@@ -254,8 +255,9 @@ func _crear_farol(f: Vector2i) -> void:
 	l.omni_range = 10.5
 	l.omni_attenuation = 1.15
 	l.shadow_enabled = true
-	l.shadow_bias = 0.06
-	l.shadow_blur = 1.6
+	l.shadow_bias = 0.09
+	l.shadow_normal_bias = 2.4
+	l.shadow_blur = 2.2
 	l.position = base + Vector3(0, 0.45, 0)
 	add_child(l)
 	var vidrio := MeshInstance3D.new()
@@ -444,7 +446,8 @@ func _crear_guardia(d: Dictionary) -> Guardia:
 	var g := Guardia.new()
 	g.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(g)
-	var ruta := "res://assets/personajes/oficial.glb" if d.get("oficial", false) else "res://assets/personajes/soldado.glb"
+	# dos infantes distintos que se alternan: la guarnición no es un ejército de clones
+	var ruta := "res://assets/personajes/oficial.glb" if d.get("oficial", false) else ("res://assets/personajes/soldado_b.glb" if guardias.size() % 2 == 1 else "res://assets/personajes/soldado.glb")
 	g.preparar(self, ruta, 1.04 if d.get("oficial", false) else 1.0)
 	Estilo.silueta(g.modelo, Color(1.0, 0.25, 0.18, 0.5))
 	g.configurar(d)

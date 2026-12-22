@@ -344,7 +344,7 @@ class Follaje:
         return objetos
 
 
-def exportar_glb(ruta, animaciones=False, seleccion=None):
+def exportar_glb(ruta, animaciones=False, seleccion=None, **extra):
     if seleccion is not None:
         bpy.ops.object.select_all(action="DESELECT")
         for o in seleccion:
@@ -358,6 +358,7 @@ def exportar_glb(ruta, animaciones=False, seleccion=None):
         export_yup=True,
         export_apply=True,
         export_vertex_color="ACTIVE",
+        **extra,
     )
 
 

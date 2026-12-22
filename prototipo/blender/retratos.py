@@ -15,7 +15,7 @@ from mathutils import Vector  # noqa: E402
 import comun  # noqa: E402
 
 N = 512
-TIPOS = {"pocero": 24, "aguatero": -22, "soldado": 28, "oficial": -26, "sereno": 20}
+TIPOS = {"pocero": 24, "aguatero": -22, "soldado": 28, "soldado_b": -24, "oficial": -26, "sereno": 20}
 
 
 def ruido(n, esc, semilla):
@@ -96,9 +96,9 @@ def main():
         arm.rotation_euler = (0, 0, math.radians(TIPOS[t]))
         cam = bpy.data.objects.new("c", bpy.data.cameras.new("c"))
         cam.data.type = "ORTHO"
-        cam.data.ortho_scale = 0.52
+        cam.data.ortho_scale = 0.57 if t == "aguatero" else 0.50
         e = Vector((0, -5, 0.25))
-        cam.location = Vector((0, -0.05, 1.725)) + e
+        cam.location = Vector((0, -0.05, 1.70)) + e
         cam.rotation_euler = (-e).to_track_quat("-Z", "Y").to_euler()
         esc.collection.objects.link(cam)
         esc.camera = cam

@@ -46,7 +46,7 @@ const COLOR_REAL := {
 	"capote": Color(0.24, 0.26, 0.32), "esclavina": Color(0.29, 0.31, 0.37), "azul": Color(0.25, 0.32, 0.42), "chaleco": Color(0.24, 0.28, 0.27),
 	"camisa": Color(0.66, 0.61, 0.52), "camisa_ocre": Color(0.58, 0.46, 0.30), "calzon": Color(0.37, 0.30, 0.22), "faja": Color(0.46, 0.11, 0.12),
 	"manta": Color(0.40, 0.41, 0.42), "gris": Color(0.45, 0.45, 0.46), "negro": Color(0.13, 0.12, 0.115), "cuero": Color(0.32, 0.21, 0.13),
-	"bronce": Color(0.68, 0.52, 0.24), "piel": Color(0.66, 0.46, 0.35), "piel_oscura": Color(0.36, 0.23, 0.16),
+	"bronce": Color(0.68, 0.52, 0.24), "piel": Color(0.66, 0.46, 0.36), "piel_oscura": Color(0.34, 0.21, 0.145),
 }
 
 const SHADER_SILUETA := preload("res://shaders/silueta.gdshader")
@@ -103,7 +103,7 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 		m.set_shader_parameter("tex_color", _tex(r[0] + "_color"))
 		m.set_shader_parameter("tex_relieve", _tex(r[0] + "_relieve"))
 		m.set_shader_parameter("metros", r[1])
-		m.set_shader_parameter("pliegues", 0.0 if r[0] == "paja" or r[0] == "mueble" else (0.35 if r[0] == "cuero" else 0.9))
+		m.set_shader_parameter("pliegues", 0.0 if r[0] == "paja" or r[0] == "mueble" else (0.12 if r[0] == "cuero" else 0.22))
 		m.set_shader_parameter("relieve", r[2])
 	elif TEXTURAS.has(textura):
 		var t: Array = TEXTURAS[textura]
@@ -112,6 +112,8 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 		m.set_shader_parameter("tex_relieve", _tex(t[1] + "_relieve"))
 		m.set_shader_parameter("metros", t[2])
 		m.set_shader_parameter("relieve", t[3])
+	if textura.begins_with("piel"):
+		m.set_shader_parameter("piel", 1.0)
 	if textura == "luz" and es_nivel:
 		m.set_shader_parameter("patron", 18)
 	_cache[clave] = m
@@ -119,14 +121,16 @@ static func material_acuarela(color: Color, es_nivel: bool, color_vertice := fal
 
 
 ## Piezas escaneadas: conservan sus propias texturas (color, normal, rugosidad) y se cortan con el nivel.
-static func material_foto(original: BaseMaterial3D, tinte := Color.WHITE, es_nivel := true) -> ShaderMaterial:
+static func material_foto(original: BaseMaterial3D, tinte := Color.WHITE, es_nivel := true, piel := false) -> ShaderMaterial:
 	var clave := "foto|%d|%s|%s" % [original.get_instance_id(), tinte.to_html(), es_nivel]
 	if _cache.has(clave):
 		return _cache[clave]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_ACUARELA if es_nivel else SHADER_PERSONAJE
 	m.set_shader_parameter("es_nivel", 1.0 if es_nivel else 0.0)
-	m.set_shader_parameter("doble_cara", true)
+	m.set_shader_parameter("doble_cara", not piel)
+	m.set_shader_parameter("usar_color_vertice", piel)
+	m.set_shader_parameter("piel", 1.0 if piel else 0.0)
 	m.set_shader_parameter("patron", 17 if original.albedo_texture else 0)
 	m.set_shader_parameter("color", original.albedo_color * tinte)
 	m.set_shader_parameter("tex_color", original.albedo_texture)
@@ -150,6 +154,9 @@ static func aplicar(raiz: Node, es_nivel: bool, doble := false) -> void:
 			if original is BaseMaterial3D:
 				nombre = original.resource_name
 				color = COLOR_REAL.get(nombre, (original as BaseMaterial3D).albedo_color)
+			if nombre == "cara" and original is BaseMaterial3D:
+				mi.set_surface_override_material(i, material_foto(original, Color.WHITE, false, true))
+				continue
 			if FOLLAJE.has(nombre):
 				mi.set_surface_override_material(i, material_hojas(nombre, color))
 				continue
