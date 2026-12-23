@@ -241,6 +241,66 @@ def huella_bote(nivel, ruta, radio=0.85):
     json.dump(d, open(ruta, "w"))
 
 
+def contacto(nivel, ruta, alcance=1.6):
+    """Dónde el agua toca cascos, rocas y pilotes: a qué distancia queda, para la espuma. PNG gris, 10 puntos por metro."""
+    import struct
+    import zlib
+    import numpy as np
+    w, h = nivel.ancho * 10, nivel.alto * 10
+    toca = np.zeros((h, w), bool)
+    moldes = {}
+
+    def cortar(archivo, x, y, z, giro, ex, ez):
+        if archivo not in moldes:
+            antes = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=archivo)
+            tris = []
+            for o in bpy.data.objects:
+                if o not in antes and o.type == "MESH":
+                    o.data.calc_loop_triangles()
+                    v = np.array([(o.matrix_world @ q.co)[:] for q in o.data.vertices])
+                    if len(o.data.loop_triangles):
+                        tris.append(v[np.array([q.vertices[:] for q in o.data.loop_triangles])])
+            moldes[archivo] = np.concatenate(tris)
+        t = moldes[archivo] * (ex, ex, ez)
+        c, s = math.cos(giro), math.sin(giro)
+        t = np.stack([t[..., 0] * c - t[..., 1] * s + x, t[..., 0] * s + t[..., 1] * c - y, t[..., 2] + z], -1)
+        for tr in t[(t[:, :, 2].max(1) > AGUA - 0.06) & (t[:, :, 2].min(1) < AGUA + 0.06)]:
+            corte = []
+            for i in range(3):
+                a, b = tr[i], tr[(i + 1) % 3]
+                if (a[2] - AGUA) * (b[2] - AGUA) < 0:
+                    corte.append(a + (b - a) * (AGUA - a[2]) / (b[2] - a[2]))
+            if len(corte) == 2:
+                for k in np.linspace(0, 1, max(2, int(np.linalg.norm(corte[1] - corte[0]) * 25))):
+                    q = corte[0] + (corte[1] - corte[0]) * k
+                    i, j = int(q[0] * 10), int(-q[1] * 10)
+                    if 0 <= i < w and 0 <= j < h:
+                        toca[j, i] = True
+
+    for p in nivel.piezas:
+        if p["n"] == "roca":
+            cortar("assets/piezas/roca.glb", p["p"][0], p["p"][2], p["p"][1], p["r"], p["e"][0], p["e"][1])
+    for e in nivel.entidades:
+        if e[0] in ("sumaca", "bergantin"):
+            cortar(f"assets/barcos/{e[0]}.glb", float(e[1]), float(e[2]), AGUA, math.radians(float(e[3])), 1.0, 1.0)
+    d = np.full((h, w), alcance)
+    k = int(alcance * 10)
+    for dy in range(-k, k + 1):
+        for dx in range(-k, k + 1):
+            r = math.hypot(dx, dy) / 10
+            if r < alcance:
+                a = toca[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+                v = d[max(0, dy):h - max(0, -dy), max(0, dx):w - max(0, -dx)]
+                v[a] = np.minimum(v[a], r)
+    g = (d / alcance * 255).astype(np.uint8)
+    filas = b"".join(b"\0" + f.tobytes() for f in g)
+    trozo = lambda n, c: struct.pack(">I", len(c)) + n + c + struct.pack(">I", zlib.crc32(n + c))
+    with open(ruta, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + trozo(b"IDAT", zlib.compress(filas, 9)) + trozo(b"IEND", b""))
+    print("CONTACTO", int(toca.sum()))
+
+
 def main():
     ruta_mision, salida = comun.argumentos()[:2]
     comun.escena_vacia()
@@ -257,6 +317,7 @@ def main():
     json.dump(nivel.piezas, open(base + "_piezas.json", "w"))
     cn.huella(nivel, [o for o in objetos if o.name.startswith("nivel")], base + "_huella.json")
     huella_bote(nivel, base + "_huella.json")
+    contacto(nivel, base + "_agua.png")
     print(f"RIO OK: {len(objetos)} objetos, {sum(len(o.data.vertices) for o in objetos)} vertices, {len(nivel.piezas)} piezas, {os.path.getsize(salida) // 1024} KB")
 
 

@@ -76,11 +76,21 @@ void fragment() {
 		tope = min(tope, min(en_caja(corte_ed_a, pos_mundo.xz, -0.77) ? corte_ed_alt.z : 100.0, en_caja(corte_ed_b, pos_mundo.xz, -0.77) ? corte_ed_alt.w : 100.0));
 		vec3 haz = normalize(pos_mundo - CAMERA_POSITION_WORLD);
 		vec3 q = tope < 50.0 ? pos_mundo + haz * ((tope - pos_mundo.y) / min(haz.y, -0.05)) : pos_mundo;
-		vec3 ad = texture(tex_ladrillo_muro, q.xz * 0.34).rgb * 2.0;
+		// ladrillo asentado en barro: hiladas a lo largo de cada muro, junta clara y revoque en los bordes
+		vec2 fc = abs(fract(q.xz) - 0.5);
+		bool a_lo_z = fc.y > fc.x;                 // la celda sigue de norte a sur
+		vec2 l = a_lo_z ? q.zx : q.xz;
+		float hil = floor(l.y / 0.125);
+		vec2 lad = vec2(fract(l.x / 0.27 + 0.5 * mod(hil, 2.0)), fract(l.y / 0.125));
+		vec2 id = vec2(floor(l.x / 0.27 + 0.5 * mod(hil, 2.0)), hil);
+		float nitido = clamp(1.4 - fwidth(l.y) * 14.0, 0.0, 1.0);       // de lejos se funde en un color parejo
+		float junta = max(smoothstep(0.42, 0.49, abs(lad.x - 0.5)), smoothstep(0.36, 0.48, abs(lad.y - 0.5)));
+		float tono = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
 		float gr = texture(macro, q.xz * 0.21).g;
-		// tapa oscura y lisa con la textura apenas insinuada: el corte se lee sin robar la vista
+		vec3 lc = mix(vec3(0.135, 0.070, 0.046), vec3(0.215, 0.120, 0.078), mix(0.5, tono, nitido)) * mix(0.75, 1.2, gr);
+		lc = mix(lc, vec3(0.27, 0.215, 0.155), mix(0.22, junta * 0.75, nitido));
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.0165, 0.0160, 0.0175) * mix(1.0, ad.g, 0.10) * mix(0.8, 1.15, gr) * mix(9.0, 1.3, moderno) * mix(1.0, 5.0, dia);
+		EMISSION = lc * mix(1.25, 0.26, moderno) * mix(1.0, 2.2, dia);
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

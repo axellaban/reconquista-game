@@ -694,6 +694,7 @@ func poner_agua(centro: Vector3, tam: Vector2) -> ShaderMaterial:
 	agua.mesh = plano
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/agua.gdshader")
+	mat.set_shader_parameter("olas", preload("res://assets/texturas/olas.png"))
 	agua.material_override = mat
 	agua.position = centro
 	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

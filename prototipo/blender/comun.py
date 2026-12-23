@@ -70,6 +70,9 @@ PALETA = {
     "gris": (0.62, 0.62, 0.66), "ojo": (0.04, 0.03, 0.04),
     "naranja": (0.92, 0.50, 0.12),
     "papel": (0.93, 0.88, 0.74),
+    # ajuar
+    "casaca_vieja": (0.45, 0.16, 0.13), "arpillera": (0.62, 0.52, 0.36), "lona": (0.76, 0.72, 0.60),
+    "alfombra_roja": (0.52, 0.16, 0.13), "alfombra_azul": (0.16, 0.22, 0.32), "alfombra_crema": (0.74, 0.65, 0.47),
     # follaje (tarjetas con recorte)
     "hojas": (0.36, 0.50, 0.24),
     "hojas_ombu": (0.30, 0.46, 0.22),

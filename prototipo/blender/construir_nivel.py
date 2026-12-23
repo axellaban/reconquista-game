@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 import comun
+from ajuar import Ajuar
 from casas import Casas
 from mathutils import Vector  # noqa: E402
 
@@ -63,7 +64,7 @@ def leer_mision(ruta):
     return capas, entidades
 
 
-class Nivel(Casas):
+class Nivel(Ajuar, Casas):
     def __init__(self, capas, entidades):
         self.sup = capas["superficie"]
         self.az = capas["azotea"]
@@ -651,7 +652,7 @@ class Nivel(Casas):
             ancho = self.rng.uniform(0.4, 0.8)
             largo = self.rng.uniform(0.5, 0.95)
             tela = self.rng.choice(["tela_1", "tela_2", "tela_3", "blanco"])
-            self.c.caja(tela, (x + ancho / 2, cy, alto - largo / 2), (ancho, 0.02, largo))
+            self.pano(tela, x, cy, alto, ancho, largo)
             x += ancho + self.rng.uniform(0.15, 0.4)
 
     def maceta(self, cx, cy):
@@ -942,7 +943,7 @@ class Nivel(Casas):
         while x < x1 - 0.4:
             ancho = self.rng.uniform(0.35, 0.7)
             largo = self.rng.uniform(0.4, 0.9)
-            self.c.caja(self.rng.choice(["blanco", "blanco", "tela_1", "tela_2", "tela_3"]), (x + ancho / 2, y, z + 1.78 - largo / 2), (ancho, 0.02, largo))
+            self.pano(self.rng.choice(["blanco", "blanco", "tela_1", "tela_2", "tela_3"]), x, y, z + 1.78, ancho, largo)
             x += ancho + self.rng.uniform(0.1, 0.3)
 
     def fuerte(self, x0, y0, x1, y1):
@@ -1162,6 +1163,7 @@ class Nivel(Casas):
         self.escaleras()
         self.vecindario()
         self.muebles()
+        self.ajuar_las_minas()
         self.fachadas()
         self.verde()
         self.ciudad()
@@ -1252,7 +1254,7 @@ def main():
     nivel = Nivel(capas, entidades)
     objetos = nivel.construir()
     for o in objetos:
-        if o.name.startswith("verde"):
+        if o.name.startswith("verde") or any(m in o.name for m in ("arpillera", "lona", "tierra")):
             continue
         for poly in o.data.polygons:
             poly.use_smooth = False

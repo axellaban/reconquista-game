@@ -143,6 +143,7 @@ func armar_mundo() -> void:
 	_mapa_de_orilla(m)
 	var mat: ShaderMaterial = juego.poner_agua(Vector3(13.0 + 200.0, AGUA, 15.0), Vector2(400, 420))
 	mat.set_shader_parameter("con_mapa", true)
+	mat.set_shader_parameter("contacto", preload("res://assets/niveles/el_rio_agua.png"))
 	for n: String in m.barcos:
 		var d: Dictionary = m.barcos[n]
 		juego.poner_barco(n, d.pos + Vector3(0, AGUA, 0), rad_to_deg(d.angulo))
