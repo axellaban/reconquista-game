@@ -29,6 +29,7 @@ var faroles: Array = []               # [Vector2i]
 var zona_inicio := Rect2i()
 var objetivo: Array = []              # celdas del subsuelo marcadas con !
 var puertas_cerradas := {}            # celda -> true mientras la hoja está cerrada (tapa la vista)
+var obras: Array = []                 # [{clase, id, celda: Vector3i}] lo que se puede armar en la defensa
 var bichos: Array = []                # [especie, Vector3i]
 var cornisas: Array = []              # [desde, hasta] en el mundo: donde duermen las palomas
 var perros: Array = []                # [Vector2i]
@@ -157,6 +158,8 @@ func _entidad(p: PackedStringArray) -> void:
 			perros.append(Vector2i(int(p[1]), int(p[2])))
 		"chimenea":
 			chimeneas.append(Vector2i(int(p[1]), int(p[2])))
+		"obra":            # lo que se puede preparar en la defensa: clase, nombre, celda y nivel
+			obras.append({"clase": p[1], "id": p[2], "celda": Vector3i(int(p[3]), int(p[4]), NOMBRES_CAPA[p[5]] if p.size() > 5 else Capa.SUPERFICIE)})
 		"bandera":
 			banderas.append(Vector2i(int(p[1]), int(p[2])))
 		"sereno":

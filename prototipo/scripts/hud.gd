@@ -231,6 +231,7 @@ func _panel_objetivos(r: Control) -> void:
 	campana_lbl.add_theme_font_override("font", fuente)
 	campana_ic.modulate = Ui.TENUE
 	campana_ic.get_parent().get_parent().visible = juego.guion.hay_campanas()
+	estado_ic.get_parent().get_parent().visible = juego.guion.hay_sigilo()
 
 
 func _linea_estado(caja: Control, icono: String, tam: int) -> Array:
@@ -528,6 +529,7 @@ func refrescar_habilidades(c: Comando) -> void:
 	_boton_hab("agacharse", "Postura", "C", "postura")
 	for h in c.habilidades():
 		_boton_hab(h[0], h[1], h[2], h[0])
+	caja_inventario.visible = juego.guion.hay_sigilo()
 	for d in [["revisar", "Revisar", "R"], ["ginebra", "Ginebra", "J"], ["tabaco", "Tabaco", "K"]]:
 		var b := BotonIcono.crear(d[0], d[1], d[2], fuente, Vector2(70, 72))
 		b.pressed.connect(func(): habilidad.emit(d[0]))
@@ -789,7 +791,7 @@ func _titulo_oculto() -> void:
 func mostrar_creditos() -> void:
 	var caja := _panel_centrado(menu, 760, 0.7)
 	_titulo(caja, "Créditos", 40)
-	_texto(caja, "[b]Reconquista[/b] · prototipo con las misiones «Las minas» y «La seña del río».\n\n"
+	_texto(caja, "[b]Reconquista[/b] · prototipo con las misiones «Las minas», «La seña del río» y «La Defensa».\n\n"
 		+ "Hecho con [b]Godot Engine[/b] (MIT) y [b]Blender[/b]. Personajes sobre la Universal Animation Library "
 		+ "de [b]Quaternius[/b] (CC0). Tipografía [b]Archivo[/b] de Omnibus-Type, Buenos Aires (OFL). "
 		+ "Voces, efectos y música generados con [b]ElevenLabs[/b].\n\n"
@@ -964,6 +966,8 @@ func mostrar_fin(victoria: bool, texto: String, puntaje: Dictionary = {}, stats:
 			["Alarmas", str(stats.get("alarmas", 0))], ["Heridas", str(stats.get("heridas", 0))],
 			["Distracciones", str(stats.get("distracciones", 0))], ["Señuelos", str(stats.get("senuelos", 0))],
 			["Bolsillos revisados", str(stats.get("revisados", 0))], ["Guardados", str(stats.get("guardados", 0))]]
+		if not juego.guion.balance().is_empty():
+			filas = juego.guion.balance()
 		for f in filas:
 			var a := Label.new()
 			a.text = f[0]

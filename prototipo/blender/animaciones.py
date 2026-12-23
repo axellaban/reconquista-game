@@ -1218,12 +1218,122 @@ def popa(e, t):
     return p
 
 
+# ---------------------------------------------------------------- la Defensa
+def rendirse(e, t):
+    """El arma en el piso y las dos manos en alto, mirando a los techos."""
+    p = Pose(e)
+    b = onda(t, 2)
+    p.parado(0.012 * onda(t), izq=(0.12, -0.02), der=(-0.12, 0.05), gi=16, gd=20, baja=0.03)
+    p.torso(x=-3 + 0.8 * b)
+    for l, s in (("L", 1), ("R", -1)):
+        p.girar(f"DEF-shoulder.{l}", (0, 1, 0), -s * 12)
+        p.mano(l, (s * (0.33 + 0.008 * b), -0.13, 1.70 + 0.012 * onda(t, 2, 0.12 * s)), (-s * 0.45, 0.05, 0.9), (0, -1, 0.12), codo=(s, 0.05, -0.55))
+        p.cerrar(l, 0.10)
+    p.cabeza(x=-13, z=clave(t, (0, 0), (0.2, 20), (0.42, 20), (0.62, -24), (0.85, -24), (1, 0)))
+    if ARMA in e.rel:
+        p.arma(marco((-0.50, -0.42, 0.035), (0.55, -0.8, 0.0), (0.8, 0.55, 0.10)))
+    return p
+
+
+def culatazo(e, t):
+    """Rompe la barricada a culatazos: el fusil atravesado, sube y descarga."""
+    p = Pose(e)
+    q = clave(t, (0.0, 0.0), (0.40, 1.0), (0.54, 0.0), (1.0, 0.0), f=lambda x: x * x * (3 - 2 * x))
+    g = math.exp(-max(0.0, t - 0.54) * 16) * math.sin(max(0.0, t - 0.54) * 60) * 0.03 if t > 0.54 else 0.0
+    p.cadera((0, -0.05 + 0.07 * q, -0.07 - 0.03 * (1 - q)), z=-20 - 10 * q)
+    p.pie("L", (0.13, -0.26 + 0.036, 0.104), 6)
+    p.pie("R", (-0.13, 0.20 + 0.036, 0.104 + 0.02 * (1 - q)), 36, punta=12 * (1 - q))
+    p.torso(x=20 - 27 * q, z=14 - 24 * q)
+    abajo = marco((-0.02, -0.52, 1.02 + g), (0.10, 0.80, 0.62), (0, 0.62, -0.80))
+    arriba = marco((-0.12, -0.20, 1.50), (0.12, 0.70, 0.55), (0, 0.55, -0.70))
+    m = p.arma(mezclar(abajo, arriba, q))
+    d = m.to_3x3()
+    p.agarrar("R", en(m, 0.02), d @ v(0, 1, 0.3), d @ v(0.8, 0, 0.6), codo=(-1, 0.4, -0.4))
+    p.agarrar("L", en(m, 0.44), d @ v(0, 1, 0), d @ v(-0.6, 0, 0.8), codo=(1, 0.3, -0.6), cierre=0.9)
+    p.mirar((0, -1, -0.30), 0.9)
+    return p
+
+
+def cubrirse(e, t):
+    """Agachado bajo la lluvia de piedras: un brazo sobre la cabeza y el fusil contra el cuerpo."""
+    p = Pose(e)
+    s = onda(t, 3)
+    p.cadera((0, 0.07, -0.33 + 0.012 * s), x=10)
+    p.pie("L", (0.15, -0.20 + 0.036, 0.104), 14)
+    p.pie("R", (-0.13, 0.16 + 0.036, 0.135), 24, punta=22)
+    p.torso(x=30 + 2 * s, z=6)
+    p.cabeza(x=20, z=9 * onda(t))
+    c = p.m("DEF-head").translation
+    p.mano("L", c + v(0.02, -0.03, 0.245 + 0.01 * s), (-1, 0.1, 0.1), (0, 0.15, -1), codo=(0.8, -0.7, 0.4))
+    p.cerrar("L", 0.25)
+    if ARMA in e.rel:
+        m = p.arma(marco(c + v(-0.16, -0.12, -0.52), (0.20, -0.30, 1), (0.9, -0.3, -0.25)))
+        p.agarrar("R", en(m, 0.10), (0.1, -0.3, 1), (0.8, -0.6, 0), codo=(-1, 0.4, -0.4))
+    else:
+        p.mano("R", c + v(-0.06, -0.02, 0.235), (1, 0.1, 0.1), (0, 0.15, -1), codo=(-0.8, -0.7, 0.4))
+    return p
+
+
+ARROJAR_EN = 0.52
+
+
+def arrojar(e, t):
+    """Levanta el cascote con las dos manos sobre la cabeza y lo descarga a la calle."""
+    p = Pose(e)
+    k = clave(t, (0.0, 0.0), (0.36, 1.0), (ARROJAR_EN, 2.0), (0.66, 2.0), (1.0, 0.0))
+    a, b = min(k, 1.0), max(0.0, k - 1.0)
+    p.cadera((0, 0.03 * a - 0.12 * b, -0.10 * (1 - a) - 0.05 * b))
+    p.pie("L", (0.13, -0.17 + 0.036, 0.104), 8)
+    p.pie("R", (-0.13, 0.15 + 0.036, 0.104 + 0.03 * b), 24, punta=20 * b)
+    p.torso(x=16 * (1 - a) - 15 * a * (1 - b) + 30 * b)
+    c = v(0, -0.36, 0.98).lerp(v(0, 0.04, 1.96), a).lerp(v(0, -0.62, 1.42), b)
+    for l, s in (("L", 1), ("R", -1)):
+        p.mano(l, c + v(s * 0.145, 0.02, 0), v(-s * 0.3, -0.7, 0.4).lerp(v(-s * 0.3, 0.2, 0.9), a), (-s, 0, 0.12), codo=(s, 0.2, -0.3))
+        p.cerrar(l, 0.42 if t < ARROJAR_EN else 0.10)
+    p.mirar((0, -1, -0.38 * b - 0.12), 0.8)
+    return p
+
+
+def festejar(e, t):
+    """¡Se rindieron! El puño arriba, a los saltitos."""
+    p = Pose(e)
+    g = abs(math.sin(t * 2 * math.pi))
+    p.cadera((0, 0, -0.05 + 0.05 * g))
+    p.pie("L", (0.12, -0.03 + 0.036, 0.104 + 0.02 * g), 14, punta=14 * g)
+    p.pie("R", (-0.12, 0.05 + 0.036, 0.104 + 0.02 * g), 18, punta=14 * g)
+    p.torso(x=-6 * g, z=8 * onda(t))
+    p.girar("DEF-shoulder.R", (0, 1, 0), 18)
+    p.mano("R", (-0.25, -0.10, 1.70 + 0.20 * g), (0.3, 0.6, 0.4), (0.2, -1, 0.0), codo=(-1, -0.1, -0.1))
+    p.cerrar("R", 1.0)
+    p.mano("L", (0.28, -0.24, 1.22 + 0.10 * g), (-0.3, 0.5, 0.8), (-0.6, 0.8, 0), codo=(1, 0.3, -0.6))
+    p.cerrar("L", 0.8)
+    p.cabeza(x=-10)
+    return p
+
+
+def volcar(e, t):
+    """Empuja la palanca del caldero con las dos manos y todo el cuerpo."""
+    p = Pose(e)
+    k = clave(t, (0.0, 0.0), (0.22, 0.12), (0.50, 1.0), (0.76, 1.0), (1.0, 0.0))
+    p.cadera((0, 0.06 - 0.20 * k, -0.06 - 0.08 * k))
+    p.pie("L", (0.12, -0.26 + 0.036, 0.104), 8)
+    p.pie("R", (-0.12, 0.26 + 0.036, 0.104 + 0.03 * k), 28, punta=26 * k)
+    p.torso(x=8 + 20 * k)
+    for l, s in (("L", 1), ("R", -1)):
+        p.mano(l, v(s * 0.15, -0.36, 1.06).lerp(v(s * 0.15, -0.60, 1.24), k), (-s, -0.1, 0.3), (0, -1, 0.1), codo=(s, 0.4, -0.7))
+        p.cerrar(l, 0.75)
+    p.mirar((0, -1, -0.35), 0.8)
+    return p
+
+
 SOLDADO = {
+    "Rendirse_Loop": (rendirse, 4.0), "Culatazo_Loop": (culatazo, 1.1), "Cubrirse_Loop": (cubrirse, 2.0),
     "Firme_Loop": (firme, 6.0), "Charla_Loop": (charla, 3.4), "Beber_Loop": (beber, 4.0), "Marcha_Loop": (marcha, "Walk_Loop"),
     "Trote_Loop": (trote, "Jog_Fwd_Loop"), "Listo_Loop": (listo, 4.6), "Apuntar_Loop": (apuntar, 2.0), "Disparo": (disparo, 0.75),
     "Recargar": (recargar, 5.0), "Caida": (caida, "Death01"), "Atado_Loop": (atado, 4.6), "Colgado_Loop": (colgado, 1.4),
 }
 OFICIAL = {
+    "Rendirse_Loop": (rendirse, 4.0), "Cubrirse_Loop": (cubrirse, 2.0),
     "Firme_Loop": (of_firme, 6.0), "Charla_Loop": (of_charla, 3.0), "Beber_Loop": (of_beber, 4.0), "Marcha_Loop": (of_marcha, "Walk_Formal_Loop"),
     "Trote_Loop": (of_trote, "Jog_Fwd_Loop"), "Listo_Loop": (of_listo, 4.6), "Apuntar_Loop": (of_apuntar, 2.0), "Disparo": (of_disparo, 0.75),
     "Recargar": (of_recargar, 5.0), "Caida": (of_caida, "Death01"), "Atado_Loop": (atado, 4.6), "Colgado_Loop": (colgado, 1.4),
@@ -1236,12 +1346,13 @@ COMUNES = {
 POCERO = {**COMUNES, "Palear_Loop": (palear, 0.9), "Palazo": (palazo, GOLPE_DUR), "Cargar_Loop": (cargar, "Walk_Loop"),
           "Cargar_Quieto_Loop": (cargar_quieto, 3.0), "Alzar": (alzar, 1.1),
           "Soga_Loop": (soga, 1.0), "Trepar_Loop": (trepar, 1.0), "Trepar_Carga_Loop": (trepar_carga, 1.0)}
-AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0),
+AGUATERO = {**COMUNES, "Volcar": (volcar, 1.6), "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0),
             "Soga_Loop": (soga_benito, 1.0), "Trepar_Loop": (trepar_benito, 1.0)}
-PULPERA = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Llamar": (llamar, 1.9), "Trepar_Loop": (trepar_benito, 1.0)}
+VECINO = {"Arrojar": (arrojar, 1.15), "Volcar": (volcar, 1.6), "Festejar_Loop": (festejar, 1.1), "Apoyado_Loop": (apoyado, 7.0), "Silbar": (silbar, 1.1)}
+PULPERA = {**COMUNES, "Volcar": (volcar, 1.6), "Ofrecer": (ofrecer, 2.6), "Llamar": (llamar, 1.9), "Trepar_Loop": (trepar_benito, 1.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
 DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
-DE = {"dragon": DRAGON, "soldado": {**SOLDADO, "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0)}, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "pulpera": PULPERA, "sereno": SERENO}
+DE = {"dragon": DRAGON, "soldado": {**SOLDADO, "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0)}, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "pulpera": PULPERA, "vecino": VECINO, "vecina": VECINO, "sereno": SERENO}
 
 
 def grabar(arm, nombre, poses):

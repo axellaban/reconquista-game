@@ -21,7 +21,7 @@ const RADIO_CUERPO := 0.22       # para no rozar paredes al cortar camino
 ## el ritmo de la animación sigue a la velocidad real para que los pies no patinen.
 const REF_ANIM := {"Walk": 0.98, "Jog_Fwd": 3.2, "Crouch_Fwd": 0.58, "Marcha": 0.98, "Trote": 3.2, "Arrastrar": 0.49}
 const DESFASADAS := ["Firme", "Listo", "Charla", "Atado"]
-const UNA_VEZ := ["Death01", "Hit_Chest", "Caida", "Disparo", "Recargar", "Palazo", "Alzar", "Silbar", "Alcanzar", "Ofrecer", "Abrir"]
+const UNA_VEZ := ["Death01", "Hit_Chest", "Caida", "Disparo", "Recargar", "Palazo", "Alzar", "Silbar", "Alcanzar", "Ofrecer", "Abrir", "Arrojar", "Volcar"]
 
 var juego: Node
 var modelo: Node3D
@@ -48,6 +48,7 @@ func preparar(j: Node, ruta_modelo: String, escala := 1.0) -> void:
 	escala_anim = 1.0 / escala       # piernas más cortas: más pasos para la misma velocidad
 	add_child(modelo)
 	Estilo.aplicar(modelo, false)
+	Estilo.sombra_unida(modelo)
 	anim = modelo.find_child("AnimationPlayer", true, false)
 	var esq: Skeleton3D = modelo.find_child("Skeleton3D", true, false)
 	if esq:

@@ -1,6 +1,6 @@
 class_name Canon
 extends Node3D
-## Cañón de campaña de los ingleses. Tiene un solo tiro a mano: Bautista lo carga, lo gira y dispara.
+## Cañón de campaña. Bautista lo carga, lo gira y dispara: el de los ingleses tiene un solo tiro a mano; el de la Defensa, tres.
 
 const ALCANCE := 30.0
 const RADIO := 2.6
@@ -11,6 +11,9 @@ const GIRO := deg_to_rad(38.0)
 var juego: Node
 var celda := Vector2i.ZERO
 var gastado := false
+var tiros := 1
+var recarga := 0.0                       # lo que tarda en cargarse de nuevo, si le quedan tiros
+var espera := 0.0
 var _retroceso := 0.0
 var _modelo: Node3D
 
@@ -71,7 +74,9 @@ func impacto(p: Vector3) -> Vector3:
 
 
 func disparar(p: Vector3) -> void:
-	gastado = true
+	tiros -= 1
+	gastado = tiros <= 0
+	espera = recarga
 	ocupar()
 	var fin := impacto(p)
 	var dir := (fin - position).normalized()
@@ -85,5 +90,6 @@ func disparar(p: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	espera = maxf(0.0, espera - delta)
 	_retroceso = move_toward(_retroceso, 0.0, delta * 0.8)
 	_modelo.position.x = -_retroceso

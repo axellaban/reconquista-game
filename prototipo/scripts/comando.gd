@@ -134,6 +134,9 @@ func puede(habilidad: String) -> bool:
 
 ## [clave, texto del botón, tecla]
 func habilidades() -> Array:
+	var propias: Array = juego.guion.habilidades(self)
+	if not propias.is_empty():
+		return propias
 	if bote:
 		return [["bote", "Bajar", "B"]] if perfil == "pocero" else [["piedra", "Piedra", "G"], ["bote", "Bajar", "B"]]
 	if not juego.botes.is_empty():
@@ -827,6 +830,8 @@ func ordenar_canon(c: Canon, blanco: Vector3) -> String:
 		return "El cañón lo maneja Bautista."
 	if c == null or c.gastado:
 		return "No hay ningún cañón cargado cerca."
+	if c.espera > 0.0:
+		return "El cañón se está cargando (%d s)." % ceili(c.espera)
 	if cargando:
 		return "Primero tiene que soltar el cuerpo (V)."
 	var d := Vector2(blanco.x - c.position.x, blanco.z - c.position.z).length()
@@ -841,12 +846,18 @@ func ordenar_canon(c: Canon, blanco: Vector3) -> String:
 
 
 ## Camina hasta quedar al lado de algo de la calle y ahí empieza `que`.
-func _ir_a_cosa(que_cosa: Node3D, donde: Vector2i, que: String) -> String:
+func _ir_a_cosa(que_cosa: Node3D, donde: Vector2i, que: String, parados: Array = []) -> String:
 	cancelar_accion()
 	if escondido():
 		salir_del_escondite()
 	var c := celda()
-	if maxi(absi(c.x - donde.x), absi(c.y - donde.y)) > 1:
+	if not parados.is_empty():
+		var va: Variant = _mejor_parado(c, parados)
+		if va == null:
+			return "%s no puede llegar hasta ahí." % nombre
+		if va != c:
+			ir_por(juego.nav.camino(perfil, c, va))
+	elif maxi(absi(c.x - donde.x), absi(c.y - donde.y)) > 1:
 		var junto: Variant = juego.celda_junto_a(donde, c)
 		var puntos: PackedVector3Array = juego.nav.camino(perfil, c, junto) if junto != null else PackedVector3Array()
 		if puntos.is_empty():
@@ -858,6 +869,28 @@ func _ir_a_cosa(que_cosa: Node3D, donde: Vector2i, que: String) -> String:
 	return ""
 
 
+## El primer lugar libre al que llega: donde ya hay otro trabajando no se amontona.
+func _mejor_parado(desde: Vector3i, parados: Array) -> Variant:
+	for vuelta in 2:
+		var mejor: Variant = null
+		var largo := INF
+		for p: Vector3i in parados:
+			if vuelta == 0 and juego.comandos.any(func(o): return o != self and (o.celda() == p or (not o.camino_actual.is_empty() and Mision.mundo_a_celda(o.camino_actual[-1]) == p))):
+				continue
+			if p == desde:
+				return p
+			var puntos: PackedVector3Array = juego.nav.camino(perfil, desde, p)
+			var l := 0.0
+			for i in range(1, puntos.size()):
+				l += puntos[i].distance_to(puntos[i - 1])
+			if not puntos.is_empty() and l < largo:
+				largo = l
+				mejor = p
+		if mejor != null:
+			return mejor
+	return null
+
+
 ## Algo propio de la misión: {nodo, celda, texto, anim, dura, puede: Callable -> String, hacer: Callable}.
 func ordenar_usar(u: Dictionary) -> String:
 	var e: String = u.puede.call(self)
@@ -865,7 +898,7 @@ func ordenar_usar(u: Dictionary) -> String:
 		return e
 	if cargando:
 		return "Primero tiene que soltar el cuerpo (V)."
-	e = _ir_a_cosa(u.nodo, u.celda, "usar")
+	e = _ir_a_cosa(u.nodo, u.celda, "usar", u.get("parados", []))
 	if e.is_empty():
 		_uso = u
 	return e
@@ -875,7 +908,9 @@ func _procesar_usar(delta: float) -> void:
 	agachado = false
 	animar(_uso.anim)
 	progreso += delta
-	if progreso >= _uso.dura:
+	if _uso.has("avanza"):             # un trabajo que queda por la mitad y se retoma, solo o de a dos
+		mirar_hacia((_uso.nodo as Node3D).global_position - global_position, delta)
+	if (_uso.avanza as Callable).call(self, delta) if _uso.has("avanza") else progreso >= _uso.dura:
 		var u := _uso
 		accion = ""
 		_uso = {}

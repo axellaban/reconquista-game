@@ -130,11 +130,11 @@ func _draw() -> void:
 	_rosa(Vector2(size.x - 34, 32), 12.0)
 	var y := size.y - 13.0
 	var x := 26.0
-	for par in ([[ROJO, "soldado"], [Color(0.86, 0.62, 0.30), "sereno"], [AZUL, "los nuestros"], [Ui.ACENTO, "farol"]] if juego.sereno else [[ROJO, "soldado o lancha"], [AZUL, "los nuestros"]]):
+	for par in ([[ROJO, "soldado"], [Color(0.86, 0.62, 0.30), "sereno"], [AZUL, "los nuestros"], [Ui.ACENTO, "farol"]] if juego.sereno else [[ROJO, "soldado o lancha" if juego.guion.hay_sigilo() else "por dónde vienen"], [AZUL, "los nuestros"]]):
 		draw_circle(Vector2(x, y - 5), 5.0, par[0], true, -1.0, true)
 		_texto(par[1], Vector2(x + 12, y), 14, Color(TINTA, 0.8), false)
 		x += 34.0 + fuente.get_string_size(par[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	if vivo and not juego.orden_leida:
+	if vivo and not juego.orden_leida and juego.guion.hay_sigilo():
 		_texto("Las rondas figuran en la orden de guardia del oficial.", Vector2(x + 8, y), 14, Color(TINTA, 0.6), false)
 
 

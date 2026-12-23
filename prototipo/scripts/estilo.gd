@@ -121,6 +121,83 @@ static func silueta(raiz: Node, tinta: Color, margen := 0.5) -> void:
 		(nodo as MeshInstance3D).material_overlay = m
 
 
+static var _sombras := {}
+
+
+## La sombra de un personaje no necesita sus catorce materiales: una sola pieza, con un tercio de los triángulos.
+static func sombra_unida(raiz: Node) -> void:
+	for nodo in raiz.find_children("*", "MeshInstance3D", true, false):
+		var mi := nodo as MeshInstance3D
+		if mi.skin == null or mi.mesh.get_surface_count() < 3 or mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			continue
+		if not _sombras.has(mi.mesh):
+			_sombras[mi.mesh] = _malla_de_sombra(mi.mesh)
+		if _sombras[mi.mesh] == null:
+			continue
+		var s := MeshInstance3D.new()
+		s.name = "sombra"
+		s.mesh = _sombras[mi.mesh]
+		s.skin = mi.skin
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		mi.add_sibling(s)
+		s.transform = mi.transform
+		s.skeleton = mi.skeleton
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _malla_de_sombra(m: Mesh) -> Mesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var h := PackedInt32Array()
+	var w := PackedFloat32Array()
+	var ind := PackedInt32Array()
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var av: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		if a[Mesh.ARRAY_BONES] == null or a[Mesh.ARRAY_INDEX] == null:
+			return null
+		var ah: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var aw: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var por := ah.size() / av.size()
+		if por != 4:
+			return null
+		var ai: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var total := ai.size()
+		for l: Dictionary in RenderingServer.mesh_get_surface(m.get_rid(), i).get("lods", []):          # el nivel de detalle que ya hizo la importación
+			var b: PackedByteArray = l.index_data
+			var q := PackedInt32Array()
+			if av.size() <= 65536:
+				q.resize(b.size() / 2)
+				for k in q.size():
+					q[k] = b.decode_u16(k * 2)
+			else:
+				q = b.to_int32_array()
+			if q.size() < total * 0.22:
+				break
+			ai = q
+		var nuevo := {}          # solo los vértices que quedaron en uso
+		for k in ai:
+			if not nuevo.has(k):
+				nuevo[k] = v.size()
+				v.append(av[k])
+				n.append(Vector3.UP)
+				for j in 4:
+					h.append(ah[k * 4 + j])
+					w.append(aw[k * 4 + j])
+			ind.append(nuevo[k])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_BONES] = h
+	arr[Mesh.ARRAY_WEIGHTS] = w
+	arr[Mesh.ARRAY_INDEX] = ind
+	var r := ArrayMesh.new()
+	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	r.custom_aabb = m.get_aabb()
+	return r
+
+
 const SHADER_HOJAS := preload("res://shaders/hojas.gdshader")
 const SHADER_FRUTA := preload("res://shaders/fruta.gdshader")
 ## follaje: material -> [atlas, viento]

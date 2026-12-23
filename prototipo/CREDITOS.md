@@ -18,6 +18,8 @@
 - **ffmpeg** — LGPL/GPL (herramienta de procesamiento de audio).
 - Algoritmo de línea en grilla según el artículo "Line drawing on a grid" de Red Blob Games.
 
+- **Rufina, los vecinos, las vecinas y el caldero**: modelado propio (`blender/personajes.py`, `blender/caldero.py`) sobre las formas
+  anatómicas CC0 de MakeHuman.
 - **Animales** (caballo, perro, gatos, gallinas, ratas, palomas), **barcos** y sus animaciones: modelado propio con
   `blender/animales.py` y `blender/barcos.py`. Las rocas del río, `blender/roca.py`. Los sonidos del río están
   sintetizados en `audio/rio.py`. Los sonidos de animales y puertas están sintetizados en `audio/animales.py`.

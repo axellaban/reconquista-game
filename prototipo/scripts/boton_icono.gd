@@ -31,8 +31,13 @@ static func crear(c: String, r: String, t: String, f: Font, tam: Vector2) -> Bot
 	return b
 
 
+static var _iconos := {}          # quien solo los dibuja no los retiene: sin esto se liberan antes de verse
+
+
 static func icono_de(c: String) -> Texture2D:
-	return load("res://assets/ui/iconos/%s.svg" % c)
+	if not _iconos.has(c):
+		_iconos[c] = load("res://assets/ui/iconos/%s.svg" % c)
+	return _iconos[c]
 
 
 func estado(faltan: float, armado: bool, n := -1) -> void:

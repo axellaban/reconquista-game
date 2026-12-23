@@ -28,7 +28,8 @@ import cuerpo  # noqa: E402
 # de la librería solo se guarda lo que cada uno todavía usa; el resto es propio (animaciones.py)
 MARCHAS = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop"]
 COMANDO = MARCHAS + ["Crouch_Fwd_Loop", "Crouch_Idle_Loop", "Fixing_Kneeling", "PickUp_Table", "Hit_Chest", "Death01", "Idle_Talking_Loop"]
-GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "pulpera": COMANDO, "dragon": [], "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
+VECINOS = MARCHAS + ["Crouch_Idle_Loop", "Hit_Chest"]
+GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "pulpera": COMANDO, "vecino": VECINOS, "vecina": VECINOS, "dragon": [], "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
 
 # ---------------------------------------------------------------- funciones de distancia
 V = np.array
@@ -985,6 +986,41 @@ def pulpera(m):
     m.pieza("DEF-hips", llaves)
 
 
+def vecino(m):
+    """Un vecino cualquiera de 1807: camisa suelta, chaleco de lana cruda, calzón corto, faja y medias."""
+    m.encarnar({"caucasian-male-young": 0.35, "caucasian-male-old": 0.65, "male-young-averagemuscle-averageweight-idealproportions": 0.7, "head-oval": 0.4, "nose-width2-incr": 0.5, "chin-width-incr": 0.2},
+               (0.545, 0.365, 0.262), pelo=(0.095, 0.070, 0.055), barba=0.0045, sombra_barba=0.8, arrugas=0.8, semilla=14, grosor=1.02)
+    m.desnudo(lambda p: np.abs(p[:, 0]) > 0.47, 3400)
+    d = torso(m, 0.012, 0.156, 0.146, 0.150)
+    mangas_cortas(m, "camisa", d, 0.560, 0.0080, vuelo=0.012, caras=3900)
+    ch = cruzar(inflar(d, 0.015), lambda p: np.where(p[..., 1] < 0, (0.012 + 0.10 * np.clip(p[..., 2] - 1.20, 0, 1)) - np.abs(p[..., 0]), -1.0), lambda p: np.abs(p[..., 0]) - (0.180 - 0.045 * np.clip((p[..., 2] - 1.27) / 0.12, 0, 1)), plano((0, 0, -1), -0.985), plano((0, 0, 1), 1.505))
+    m.parte("rebozo", lambda p: ch(p) + tela(p, 0.003, (10, 10, 6), 4.0), (-0.22, -0.24, 0.96), (0.22, 0.24, 1.56), 0.0095, TRONCO, 0.055, 2200)
+    m.parte("faja", cruzar(inflar(d, 0.019), franja((0, 0, 1), 1.000, 0.036), lambda p: np.abs(p[..., 0]) - 0.24), (-0.23, -0.25, 0.95), (0.23, 0.25, 1.05), 0.0088, ["DEF-hips", "DEF-spine.001"], 0.08, 620)
+    pantalon(m, "chaleco", hasta=0.44, caras=2300, amp=0.0070, suelto=0.014, e=0.013)
+    m.desnudo(lambda p: p[:, 2] < 0.50, 1500)
+    m.partes[-1] = ("blanco", *m.partes[-1][1:6], None)              # medias
+    botas(m, "negro", alto=0.10, caras=900)
+
+
+def vecina(m):
+    """Una vecina: camisa ocre, pollera ciruela, delantal y pañuelo blanco a la cabeza."""
+    m.encarnar({"caucasian-female-young": 0.35, "caucasian-female-old": 0.65, "female-young-averagemuscle-averageweight-idealproportions": 0.3, "head-square": 0.25, "nose-width2-incr": 0.35},
+               (0.64, 0.455, 0.345), pelo=(0.16, 0.135, 0.12), labios=(0.50, 0.24, 0.20), sombra_barba=0.0, patillas=0.0, recogido=True, cejas=0.7, largo_pelo=0.012, arrugas=0.7, rojo=1.15, semilla=21, grosor=1.04, cabeza_k=1.02, manos=0.97)
+    m.desnudo(lambda p: np.abs(p[:, 0]) > 0.45, 3400)
+    m.desnudo(lambda p: (p[:, 2] > 1.30) & (np.abs(p[:, 0]) < 0.14) & (p[:, 1] < 0.02) & (p[:, 2] < 1.446), 500)
+    d = torso(m, 0.012, 0.156, 0.136, 0.146)
+    esc = restar(d, elipsoide((0, -0.17, 1.490), (0.095, 0.15, 0.070)), k=0.010)
+    mangas_cortas(m, "camisa_ocre", esc, 0.500, 0.0085, vuelo=0.018, caras=4000)
+    co = cruzar(inflar(d, 0.0125), plano((0, 0, -1), -1.020), plano((0, 0, 1), 1.310), lambda p: np.abs(p[..., 0]) - 0.21)
+    m.parte("chaleco", lambda p: co(p) + tela(p, 0.0022, (10, 10, 6), 5.0), (-0.23, -0.26, 0.98), (0.23, 0.24, 1.36), 0.0095, TRONCO, 0.055, 1700)
+    pollera(m, "corpino", 1.080, 0.080, amp=0.0125, caras=4000)
+    pollera(m, "delantal", 1.070, 0.340, afuera=0.025, amp=0.0100, grueso=0.0075, angulo=0.90, caras=1500, voxel=0.0105)
+    botas(m, "negro", alto=0.10, caras=700)
+    pan = cruzar(inflar(m.cuerpo_f, 0.024), lambda p: 1.655 + 0.75 * np.clip(-p[..., 1] + 0.012, 0, 1) - p[..., 2], lambda p: np.hypot(p[..., 0], p[..., 1]) - 0.16)
+    m.en_cabeza("blanco", lambda p: pan(p) + 0.0022 * np.sin(p[..., 2] * 90 + p[..., 0] * 40), (-0.15, -0.16, 1.62), (0.15, 0.18, 1.90), 0.0072, 1500)
+    m.en_cabeza("blanco", unir(elipsoide((0, 0.125, 1.665), (0.022, 0.020, 0.018)), capsula((0.008, 0.13, 1.66), (0.035, 0.165, 1.56), 0.012, 0.015), capsula((-0.008, 0.13, 1.66), (-0.03, 0.16, 1.575), 0.012, 0.014), k=0.006), (-0.07, 0.08, 1.53), (0.07, 0.20, 1.70), 0.0068, 400)
+
+
 def sereno(m):
     """El sereno: capote con esclavina, sombrero negro, barba cana, farol y chuzo."""
     m.encarnar({"caucasian-male-young": 0.1, "caucasian-male-old": 0.9, "universal-male-young-averagemuscle-maxweight": 0.25, "head-fat-incr": 0.35, "nose-point-width-incr": 0.6, "nose-volume-incr": 0.5, "cheek-volume-incr": 0.4},
@@ -1036,7 +1072,7 @@ def sereno(m):
     m.pieza("DEF-hand.L", chuzo)
 
 
-TIPOS = {"dragon": dragon, "soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "pulpera": pulpera, "sereno": sereno}
+TIPOS = {"dragon": dragon, "soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "pulpera": pulpera, "vecino": vecino, "vecina": vecina, "sereno": sereno}
 
 
 def aflojar(arm, accion, piernas=0.74, brazos=8.0, dedos=0.45):

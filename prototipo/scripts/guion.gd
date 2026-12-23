@@ -7,8 +7,12 @@ var juego: Node
 
 
 static func de(mision: String) -> Guion:
-	var g: Guion = GuionRio.new() if mision == "el_rio" else GuionMinas.new()
-	return g
+	match mision:
+		"el_rio":
+			return GuionRio.new()
+		"la_defensa":
+			return GuionDefensa.new()
+	return GuionMinas.new()
 
 
 func nombre() -> String:
@@ -106,6 +110,78 @@ func hay_pisos() -> bool:
 
 func hay_campanas() -> bool:
 	return true
+
+
+## ¿Hay varias cuadras a los dos lados de una calle? (cada vereda se corta entera)
+func manzanas_en_fila() -> bool:
+	return false
+
+
+## ¿Hay soldados que buscan, conos y alarma? En la defensa manda la batalla.
+func hay_sigilo() -> bool:
+	return true
+
+
+## Qué nivel conviene mirar con ese comando elegido.
+func nivel_para(c: Comando) -> int:
+	return c.capa()
+
+
+## El giro de la cámara cuando se empieza sin pasar por el plan.
+func giro_inicio() -> float:
+	return 45.0
+
+
+## Botones propios de la misión para ese comando (vacío: los de siempre).
+func habilidades(_c: Comando) -> Array:
+	return []
+
+
+## Una habilidad que en esta misión hace otra cosa: el motivo por el que no se puede (o vacío); null si es la de siempre.
+func usar_habilidad(_nombre: String, _c: Comando) -> Variant:
+	return null
+
+
+## Cada plano de la presentación, al entrar (y con "" cuando termina): para poner en escena lo que cuenta la voz.
+func entra_plano(_clave: String) -> void:
+	pass
+
+
+## Una tecla propia de la misión. Devuelve true si la usó.
+func tecla(_k: int) -> bool:
+	return false
+
+
+## Lo que hay bajo el cursor y es de esta misión, antes que cualquier otra cosa.
+func cosa_en(_pos: Vector2) -> Dictionary:
+	return {}
+
+
+## Estalló algo en la calle. Devuelve true si el guion ya resolvió a quién le pega.
+func estallo(_pos: Vector3, _radio: float) -> bool:
+	return false
+
+
+func piedra_cayo(_donde: Vector3) -> void:
+	pass
+
+
+func hay_lluvia() -> bool:
+	return true
+
+
+## Lo que se cuenta en la pantalla final: [[nombre, valor]] (vacío: la tabla de siempre).
+func balance() -> Array:
+	return []
+
+
+func mencion() -> String:
+	return ""
+
+
+## Vacío si se puede guardar ahora; si no, por qué.
+func puede_guardar() -> String:
+	return ""
 
 
 ## El cartel del refugio en el piso.

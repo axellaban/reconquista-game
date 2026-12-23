@@ -59,6 +59,18 @@ func _armar(e: String) -> void:
 	juego.hud.menu.visible = false
 	juego.empezado = true
 	juego.fase = "juego"
+	if e.begins_with("escena_"):     # un plano de la presentación, tal como se ve
+		for p: Array in juego.guion.planos_intro():
+			if p[0] == e.trim_prefix("escena_"):
+				juego.fase = "intro"
+				juego.empezado = false
+				RenderingServer.global_shader_parameter_set("cine", 1.0)
+				cam.plano(p[1], p[2], p[3], 0.0, p[5])
+				cam.tam = p[2]
+				cam.giro = p[3]
+				juego.guion.entra_plano(p[0])
+				_larga = 30
+		return
 	if e.begins_with("plano:"):      # plano:x:z:tamaño:giro:inclinación, como en las cinemáticas
 		var v := e.split(":")
 		juego.fase = "intro"
@@ -67,6 +79,12 @@ func _armar(e: String) -> void:
 		cam.plano(Vector3(float(v[1]), 0, float(v[2])), float(v[3]), float(v[4]), 0.0, float(v[5]))
 		cam.tam = float(v[3])
 		cam.giro = float(v[4])
+		if v.size() > 6:                # …:clave para que el guion ponga la escena
+			juego.guion.entra_plano(v[6])
+			_larga = 30
+		return
+	if juego.cual == "la_defensa" and e.begins_with("def"):
+		_defensa(e, cam)
 		return
 	if juego.cual == "el_rio" and e.begins_with("rio"):
 		var bo: Bote = juego.botes[0]
@@ -411,6 +429,104 @@ func _armar(e: String) -> void:
 			cam.plano(Vector3(17, 0, -8), 26.0, 45.0, 0.0)
 
 
+var _larga := 0
+
+
+## La Defensa: cada escena arma lo que hace falta y deja correr unos segundos.
+func _defensa(e: String, cam: CamaraTactica) -> void:
+	var g: GuionDefensa = juego.guion
+	var seg := 1.2
+	juego.poner_nivel(1)
+	if e != "def_prep" and e != "def_cava" and e != "def_inicio":
+		for id: String in ["z2", "b2", "v5", "v6", "v3", "v4", "c3", "c4", "z3", "b3", "m1"]:
+			if not g.obra(id).lista():
+				g.obra(id).terminar()
+		for q: Array in [[0, 44.5, 13.6], [2, 30.5, 17.6]]:
+			_poner(juego.comandos[q[0]], q[1], 0, q[2])
+		_poner(juego.comandos[1], 33.5, 3.3, 8.5)
+		if g.fase == "preparar":
+			g.que_vengan()
+			g._entra_oleada()
+		g.t_proxima = 999.0
+	var col: Columna = null if g.columnas.is_empty() else g.columnas[0]
+	match e:
+		"def_inicio":
+			g.al_empezar()
+			seg = 1.5
+			cam.plano(g.centro_inicio(), 24.0, g.giro_inicio(), 0.0)
+		"def_prep":
+			g.obra("z2").terminar()
+			g.obra("v5").terminar()
+			g.obra("c3").terminar()
+			juego.comandos[0].ordenar_usar(g.obra("m1").cosa)
+			juego.comandos[1].ordenar_usar(g.obra("b2").cosa)
+			juego.comandos[2].ordenar_usar(g.obra("v6").cosa)
+			seg = 11.0
+			cam.plano(Vector3(31, 0, 13), 21.0, 82.0, 0.0)
+		"def_cava":
+			juego.comandos[0].ordenar_usar(g.obra("z3").cosa)
+			juego.comandos[1].ordenar_usar(g.obra("b3").cosa)
+			seg = 16.0
+			cam.plano(Vector3(23, 0, 7), 11.0, 40.0, 0.0)
+		"def_columna":
+			col.s = 17.0
+			col.colocar()
+			seg = 1.6
+			cam.plano(Vector3(18, 0, 13), 11.0, 75.0, 0.0, -26.0)
+		"def_zanja", "def_salva", "def_agua":
+			col.moral = 100.0
+			col.s = 30.8
+			if e == "def_zanja":
+				col.colocar()
+			for id: String in ["v5", "v6", "c3", "c4"]:
+				g.obra(id).espera = 0.0
+				if (e == "def_agua") == (id[0] == "c"):
+					g.obra(id).orden()
+			seg = 0.75 if e == "def_salva" else 1.2
+			cam.plano(Vector3(31, 0, 13), 13.0 if e != "def_agua" else 10.0, 84.0, 0.0, -38.0)
+		"def_barricada":
+			col.moral = 100.0
+			col.s = 33.9
+			col.colocar()
+			col._carga = 30.0
+			seg = 3.0
+			cam.plano(Vector3(34.5, 0, 13), 7.5, 105.0, 0.0, -26.0)
+		"def_batalla":
+			col.moral = 90.0
+			col.s = 33.0
+			col.colocar()
+			for id: String in ["v5", "v6", "c3"]:
+				g.obra(id).espera = 0.0
+				g.obra(id).orden()
+			g._amanecer(0.75)
+			g.t_combate = 170.0
+			seg = 1.0
+			cam.plano(Vector3(31, 0, 13), 18.0, 82.0, 0.0)
+		"def_descarga":
+			col.fuego(g.obra("v5"), 1.0)
+			col._carga = 0.0
+			seg = 1.5
+			cam.plano(Vector3(32, 1, 13), 9.0, 98.0, 0.0, -20.0)
+		"def_rinde":
+			col.moral = 0.0
+			col._revisar()
+			seg = 2.5
+			cam.plano(Vector3(31, 0, 13), 11.0, 84.0, 0.0, -28.0)
+		"def_casa":
+			for k in 6:
+				var f: Fusilero = g._crear_uno()
+				g._tropa.append(f)
+				f.visible = true
+				f.process_mode = Node.PROCESS_MODE_PAUSABLE
+				f.columna = col
+				f.global_position = Vector3(35.1 - (k % 4) * 0.66, 0, 20.1 - (k / 4) * 0.72)
+				f.poner_rol(Fusilero.Rol.PRESO)
+			juego.poner_nivel(0)
+			cam.plano(Vector3(32, 0, 18.4), 8.0, 40.0, 0.0)
+	cam.tam = cam.tam_objetivo
+	_larga = int(seg * 12.0)
+
+
 func _process(_d: float) -> bool:
 	cuadro += 1
 	# solo se dibujan los últimos cuadros de cada escena: por software cada uno tarda segundos
@@ -433,5 +549,6 @@ func _process(_d: float) -> bool:
 	if i >= lista.size():
 		return true
 	_armar(lista[i])
-	espera = int(OS.get_environment("CUADROS")) if OS.has_environment("CUADROS") else 14
+	espera = _larga if _larga > 0 else (int(OS.get_environment("CUADROS")) if OS.has_environment("CUADROS") else 14)
+	_larga = 0
 	return false

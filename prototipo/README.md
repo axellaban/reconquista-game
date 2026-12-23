@@ -1,20 +1,28 @@
-# Reconquista · prototipo de dos misiones
+# Reconquista · prototipo de tres misiones
 
-Sigilo táctico en el Buenos Aires de 1806. Bautista (el Pocero) cava desde el sótano
+Sigilo y táctica en el Buenos Aires de 1806 y 1807. Bautista (el Pocero) cava desde el sótano
 de una casa alquilada hasta debajo de la cuadra de la Ranchería y coloca la pólvora;
 Benito (el Aguatero) pasa disfrazado por la calle y distrae a los soldados. En la segunda misión,
-de día, los dos roban un libro de señas y cruzan el río en bote. Hecho con
+de día, los dos roban un libro de señas y cruzan el río en bote. En la tercera, con Rufina (la Pulpera),
+arman la defensa de una calle y la sostienen contra las columnas inglesas. Hecho con
 **Godot 4.7**, **Blender 5.3** y audio generado con **ElevenLabs**.
 
 ## Qué hay en esta versión
 - **Flujo completo**: título → intro narrada (5 planos) → briefing → misión → final
   cinemático (alba del 12 de agosto, campanas y voladura) → puntaje con estrellas y nota histórica.
-- **Dos misiones**: "Las minas" (noche, ciudad, lluvia) y "La seña del río" (día, playa y fondeadero). Se eligen en el
+- **Tres misiones**: "Las minas" (noche, ciudad, lluvia), "La seña del río" (día, playa y fondeadero) y "La Defensa" (5 de julio
+  de 1807, de la madrugada al sol). Se eligen en el
   título y al ganar la primera se pasa a la segunda, que recuerda cómo se ganó: por el techo hay un centinela más,
   con la mina falta el oficial y con el carro a Benito lo reconocen de cerca.
 - **El río**: un bote que se maneja remando. Despacio no se oye; apurado, los remos hacen ruido. Echados en el fondo o entre
   los juncos no los ven. Dos lanchas inglesas patrullan y persiguen; se las desvía con una piedra o con una seña falsa en
   el mástil, y se las hunde con el cañón de la playa. Tres maneras de cruzar: con la seña, por los juncos o a remo abierto.
+- **La Defensa, preparar y ejecutar**: tres minutos para armar la calle con lo que hay (17 lugares: zanjas, barricadas,
+  calderos, vecinos en las azoteas y una mina; cada obra lleva tiempo, manos y materiales) y después tres oleadas de infantería en
+  formación. Cada columna tiene ánimo: baja con las bajas, el agua hirviendo, la metralla o sin su oficial, y en cero se rinde
+  entera. Los ingleses contestan: cargan, tiran a las azoteas y rompen la barricada a culatazos. El sol sale durante la batalla.
+- **Rufina, la Pulpera**: tercer personaje. Llama a un soldado y se lo lleva (F), le sirve caña hasta que se duerme (H) y en
+  La Defensa encierra en su casa a los que se quedan atrás.
 - **Sigilo sistémico**: las campanas de la iglesia tapan el ruido de la pala (cada 38 s,
   durante 8 s); el sereno recorre la calle con su farol y canta la hora; un perro duerme en
   el patio vecino y ladra si te acercás; Benito, vestido de aguatero, es invisible para los
@@ -103,6 +111,8 @@ de día, los dos roban un libro de señas y cruzan el río en bote. Hecho con
   Espacio pausa táctica · Esc menú · R reintentar · C postura (agachado / cuerpo a tierra).
 - En el río: B (o clic en el bote) sube y baja · clic en el agua rema, doble clic rema fuerte · C se echan en el fondo ·
   clic en el libro, el mástil o el cañón los usa.
+- En La Defensa: clic en un ícono manda al elegido a trabajar ahí (dos rinden más) · en la batalla, un clic en vecinos, caldero o
+  mina los usa · G cañón (Bautista) o piedra (Benito) · F llamar (Rufina) · Enter adelanta la batalla.
 - Cámara: mouse contra el borde, WASD o flechas desplazan (Shift, más rápido) · arrastrar con el botón derecho agarra
   el mapa · rueda acerca hacia el mouse ·
   en Mac, con el trackpad: dos dedos mueven el mapa y el pellizco acerca (se puede cambiar en el menú) · Ctrl apretado y mover el mouse gira libre en 360° e inclina
@@ -111,7 +121,7 @@ de día, los dos roban un libro de señas y cruzan el río en bote. Hecho con
 - Visualización: los edificios se abren por nivel como una casa de muñecas y el que taparía la calle baja sus muros
   (se ve el ladrillo del corte); siluetas de soldados tapados (rojas), comandos (celestes) y sereno (ámbar).
 
-## Un solo archivo manda: `misiones/las_minas.txt` y `misiones/el_rio.txt`
+## Un solo archivo manda: `misiones/las_minas.txt`, `misiones/el_rio.txt` y `misiones/la_defensa.txt`
 Cada mapa (superficie, azotea, subsuelo y entidades) está escrito como texto legible.
 Blender construye el arte del nivel con ese archivo y Godot usa el mismo archivo para
 la lógica: cambiás una pared y se actualizan las dos cosas.
@@ -120,6 +130,8 @@ la lógica: cambiás una pared y se actualizan las dos cosas.
 ```
 blender -b --python blender/construir_nivel.py -- misiones/las_minas.txt assets/niveles/las_minas.glb
 blender -b --python blender/construir_rio.py -- misiones/el_rio.txt assets/niveles/el_rio.glb
+blender -b --python blender/construir_defensa.py -- misiones/la_defensa.txt assets/niveles/la_defensa.glb
+blender -b --python blender/caldero.py -- assets/piezas_obra/caldero.glb
 blender -b --python blender/roca.py -- assets/piezas/roca.glb
 blender -b --python blender/personajes.py -- assets/personajes/ual/AnimationLibrary_Godot_Standard.gltf assets/personajes
 blender -b --python blender/animales.py -- assets/animales
@@ -144,6 +156,8 @@ RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_detalles.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_camara.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_rio.gd        # la misión del río, sistemas y partida entera
+RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_defensa.gd    # obras, batalla, guardado, ganar y perder
+PLAN=bueno DIF=1 SEMILLA=1 godot --headless --path . --fixed-fps 30 --script res://tests/bot_defensa.gd  # juega La Defensa sola, para medir el equilibrio
 godot --headless --path . --fixed-fps 30 --script res://tests/test_recorrido.gd                          # de una misión a la otra, con intro y final
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_choques.gd
 RECONQUISTA_SIN_INTRO=1 godot --headless --path . --fixed-fps 30 --script res://tests/test_rutas.gd      # techo, carro y guía
@@ -185,7 +199,7 @@ el hosting de artifacts; la página los rearma en el navegador.
 ## Estructura
 - `scripts/` — mision (mapa y reglas), navegacion (AStar3D por perfil y, adentro
   de cada nivel, grilla de 20 cm sobre `las_minas_huella.json`, lo que ocupa cada cosa medido al armar el nivel), geometria (línea de
-  visión), unidad, comando, guardia, casco, bote, lancha, guion (y guion_minas, guion_rio: lo propio de cada misión), cuadrilla, guia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
+  visión), unidad, comando, guardia, casco, bote, lancha, guion (y guion_minas, guion_rio, guion_defensa: lo propio de cada misión), obra, columna, fusilero, vecino, defensa_vista, cuadrilla, guia, sereno, perro, cono_vision, subsuelo, efectos, sonido,
   animal, caballo, dragon, bicho, bandada, puerta, mirada, escombros, camara, luces (mapa de luz), hud, ficha, plano, boton_icono, juego.
 - `shaders/` — acuarela (superficies del nivel y los personajes, mojado, corte), agua, estela, gallardete, cielo_dia, lluvia, niebla, fuego,
   hojas, cono, anillo de ruido, papel (gradación nocturna), bandera.

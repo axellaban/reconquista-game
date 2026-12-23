@@ -1,0 +1,135 @@
+# RECONQUISTA - La Defensa. 5 de julio de 1807: una bocacalle entre cuatro casas, a dos cuadras de la plaza.
+# Las columnas inglesas entran por el oeste (la calle larga) y por el norte (la bocacalle); la plaza queda al este.
+# Mismas letras que las_minas.txt. `obra` es un lugar donde se puede armar algo: tipo, nombre, x, y, capa
+
+[superficie]
+####################......####################
+#bPPPPPPPP#PPPPPPPP#......#PPPPPPPPP#PPPPPPPP#
+#PPPPPAPPP#PPPPPPPP#......#PPPPPPPPP#PPPPPAPP#
+#PPPPPPPPP#PPPPPPPP#......#PPPPPPPPP#PPPPPPPP#
+#######D#######D####......#####D#######D######
+#kk_______#______kk#......#_kk______#______kk#
+#________a#________W......W_______mm#________#
+#___mm____#u___mm__#......#_________#__mm____#
+#_________#________#......#u________#a_______#
+##W#D##W####WD##W###......##W#W##D#W##W##D#W##
+..................L.......................L...
+..............................................
+...........................................n..
+..............................................
+..............................................
+...L.......................L..................
+##W###D#W##W##D##W##......#W#D##W#W###W#D##W##
+#_________#_______a#......#_________#______a_#
+#______mm_#________W......W_________#________#
+#_________#_____mm_#......#oooo_____#_mm_____#
+#kk______u#u_______#......#a_______u#_______u#
+####D########D######......###D############D###
+#PPPPPPPPP#PPPPPPPP#......#PPPPPPPPP#PPPPPPPP#
+#PPPPPPPPP#PPPPPPPP#......#PPPPPPPPP#PPPPPPPP#
+#PPPPPPPPP#PPPPPPPP#......#PPPPPPAPP#PPPPPPPP#
+#PPPPPPPPP#PPPPAPPP#......#PPPPPPPPP#PPPPPPPP#
+#PPPPPPPPP#PPPPPPPb#......#bPPPPPPPP#bPPPPPPP#
+#PPPPPPPPP#PPPPPPPP#.L....#PPPPPPPPP#PPPPPPPP#
+####################......####################
+..............................................
+
+[azotea]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+====================~~~~~~====================
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+[subsuelo]
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+[entidades]
+comando bautista 38 13 superficie
+comando benito 36 12 superficie
+comando rufina 31 18 superficie
+escalera 8 3 8 4
+escalera 17 22 17 21
+escalera 34 3 34 4
+escalera 31 22 31 21
+inicio 27 17 35 20
+obra zanja z1 11 11 superficie
+obra zanja z2 30 11 superficie
+obra zanja z3 21 4 superficie
+obra barricada b1 16 11 superficie
+obra barricada b2 35 11 superficie
+obra barricada b3 21 8 superficie
+obra caldero c1 15 9 azotea
+obra caldero c2 12 16 azotea
+obra caldero c3 31 9 azotea
+obra caldero c4 28 16 azotea
+obra vecinos v1 6 9 azotea
+obra vecinos v2 8 16 azotea
+obra vecinos v3 19 7 azotea
+obra vecinos v4 26 6 azotea
+obra vecinos v5 36 9 azotea
+obra vecinos v6 34 16 azotea
+obra mina m1 23 13 superficie
+llegada 43 10 45 15
+gallina 30 25
+gallina 5 25
+gato 40 18 azotea
+palomas 2,9.32 14,9.32 4.61
+palomas 28,16.68 42,16.68 4.61
+chimenea 5 6
+chimenea 41 19
+chimenea 14 18

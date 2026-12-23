@@ -93,6 +93,8 @@ func _draw() -> void:
 		_flecha(r.position + Vector2(15, 13), e.hasta.z > e.desde.z, 5.0, TINTA if sobre else ORO)
 		draw_string(Letra.negrita(), r.position + Vector2(27, 18), e.texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, TINTA if sobre else PAPEL)
 	for u in juego.ocultos_por_nivel():
+		if u is Fusilero:
+			continue                  # van de a docenas: la bandera de la columna ya dice dónde están
 		_ficha_oculta(u, pantalla)
 	if _t_titulo > 0.0:
 		var a := minf(clampf(_t_titulo * 2.5, 0.0, 1.0), clampf((1.5 - _t_titulo) * 6.0, 0.0, 1.0))

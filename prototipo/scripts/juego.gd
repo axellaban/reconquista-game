@@ -27,7 +27,7 @@ const DIFICULTADES := [
 static var dificultad := 1
 static var cual := "las_minas"          # la misión que se juega
 static var _directo := false            # viene de ganar la anterior: sin pasar por el título
-const MISIONES := ["las_minas", "el_rio"]
+const MISIONES := ["las_minas", "el_rio", "la_defensa"]
 static var _pendiente := {}            # partida a restaurar después de recargar la escena
 
 var guion: Guion
@@ -49,6 +49,9 @@ var nivel_vista := Mision.Capa.SUPERFICIE as int
 var _capa_elegido := 0
 var _edificios: Array = []
 var _azotea := 0.0
+var luz_ambiente := 0.40               # de noche; en la defensa va amaneciendo
+var penumbra_azotea := 1.0       # cuánto se apaga la calle al mirar los techos
+var brillo_faroles := 1.0
 var _humos: Array[Node3D] = []
 var _ocultos := {}
 var _t_ocultos := 0.0
@@ -196,6 +199,9 @@ func _ready() -> void:
 	add_child(clima)
 	clima.preparar(self)
 	clima.cambio.connect(_cambio_de_clima)
+	if not guion.hay_lluvia():
+		clima.fuerza = 0.0
+		clima.escampar()
 	if not _pendiente.is_empty():
 		_aplicar_guardado.call_deferred(_pendiente)
 		_pendiente = {}
@@ -603,8 +609,9 @@ func detonar(pos: Vector3, radio: float, k: float) -> void:
 	escombros.volar(pos, k)
 	sonido.efecto("explosion", pos, 4.0 if k > 0.8 else 0.0, 0.08)
 	camara.sacudir(1.2 * k)
+	var resuelto := guion.estallo(pos, radio)
 	for g in guardias:
-		if g.activo() and absf(g.global_position.y - pos.y) < 1.5 and Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= radio:
+		if not resuelto and g.activo() and absf(g.global_position.y - pos.y) < 1.5 and Vector2(g.global_position.x - pos.x, g.global_position.z - pos.z).length() <= radio:
 			g.noquear()
 			g.volar(pos, 2.4 * k)
 			stats.noqueados += 1
@@ -935,10 +942,12 @@ func _jugar() -> void:
 		camara.giro = p[3] - 5.0
 		camara.suavidad = 0.16
 		poner_vista(p[4])
+		guion.entra_plano(p[0])
 		var d := sonido.voz(p[0], "narrador")
 		if p[0] == "intro_5":
 			sonido.efecto("campanas", null, -5.0, 0.0)
 		await _esperar(d + 0.9)
+	guion.entra_plano("")
 	sonido.callar()
 	hud.modo_cine(false)
 	poner_vista(false)
@@ -1036,7 +1045,7 @@ func _elegir(c: Comando, sumar := false) -> void:
 
 func ir_al_elegido() -> void:
 	if seleccionado:
-		poner_nivel(seleccionado.capa())
+		poner_nivel(guion.nivel_para(seleccionado))
 		camara.ir_a(seleccionado.global_position)
 
 
@@ -1056,8 +1065,10 @@ func seleccionar(c: Comando, sumar := false) -> void:
 	for x in comandos:
 		x.get_node("Seleccion").visible = x in grupo
 	hud.refrescar_habilidades(c)
-	_capa_elegido = c.capa()
+	_capa_elegido = guion.nivel_para(c)
 	poner_nivel(_capa_elegido)
+	if not guion.hay_sigilo():
+		return
 	if c.perfil == "aguatero" and empezado:
 		_consejo("benito", "Benito pasa por aguatero en la calle si camina tranquilo. Acercate a un soldado y apretá H para ofrecerle agua.", 6.0)
 	elif c.perfil == "pulpera" and empezado:
@@ -1068,13 +1079,14 @@ func poner_vista(sub: bool) -> void:
 	if sub:
 		poner_nivel(Mision.Capa.SUBSUELO)
 	else:
-		poner_nivel(maxi(seleccionado.capa(), Mision.Capa.SUPERFICIE) if seleccionado else Mision.Capa.SUPERFICIE)
+		poner_nivel(maxi(guion.nivel_para(seleccionado), Mision.Capa.SUPERFICIE) if seleccionado else Mision.Capa.SUPERFICIE)
 
 
 ## Qué nivel se mira: azoteas, calle (sin techos) o subsuelo. Sigue al comando elegido y se cambia con Tab.
 func poner_nivel(n: int) -> void:
 	if n != nivel_vista and empezado and hud:
-		hud.marcas.anunciar(n)
+		if guion.hay_sigilo():
+			hud.marcas.anunciar(n)
 	nivel_vista = n
 	vista_sub = n == Mision.Capa.SUBSUELO
 	subsuelo.visible = vista_sub
@@ -1085,7 +1097,7 @@ func poner_nivel(n: int) -> void:
 		# bajo tierra no llega la luna: mandan las velas
 		_luna.visible = not vista_sub
 		if not Entorno.de_dia:
-			_env.ambient_light_energy = 0.55 if vista_sub else 0.40
+			_env.ambient_light_energy = 0.55 if vista_sub else luz_ambiente
 		camara.bajo_tierra(vista_sub)
 
 
@@ -1113,11 +1125,25 @@ func _preparar_edificios() -> void:
 						visto[b] = true
 						pila.append(b)
 			_edificios.append({"caja": Rect2(r), "muro": 6.0, "techo": 6.0})
+	if guion.manzanas_en_fila():
+		_unir_por_vereda()
 	_edificios.sort_custom(func(a, b): return a.caja.get_area() > b.caja.get_area())
 	_edificios.resize(mini(_edificios.size(), 2))
 	for i in _edificios.size():
 		var c: Rect2 = _edificios[i].caja
 		RenderingServer.global_shader_parameter_set("corte_ed_a" if i == 0 else "corte_ed_b", Vector4(c.position.x, c.position.y, c.end.x, c.end.y))
+
+
+## Dos cuadras de cada lado de la calle: cada vereda se abre y se cierra entera.
+func _unir_por_vereda() -> void:
+	var veredas := {}
+	for e: Dictionary in _edificios:
+		var norte: bool = (e.caja as Rect2).get_center().y < mision.alto * 0.5
+		if veredas.has(norte):
+			veredas[norte].caja = (veredas[norte].caja as Rect2).merge(e.caja)
+		else:
+			veredas[norte] = e
+	_edificios = veredas.values()
 
 
 ## La sombra de la luna llega hasta donde se ve y no más: entre la cámara y el piso no hay nada que dibujar.
@@ -1145,7 +1171,7 @@ func _actualizar_edificios(delta: float) -> void:
 		v[i] = e.muro if e.muro < 5.9 else 100.0
 		v[i + 2] = e.techo if e.techo < 5.9 else 100.0
 	RenderingServer.global_shader_parameter_set("corte_ed_alt", v)
-	_azotea = move_toward(_azotea, 1.0 if nivel_vista == Mision.Capa.AZOTEA and fase == "juego" and empezado else 0.0, delta * 4.0)
+	_azotea = move_toward(_azotea, penumbra_azotea if nivel_vista == Mision.Capa.AZOTEA and fase == "juego" and empezado else 0.0, delta * 4.0)
 	RenderingServer.global_shader_parameter_set("vista_azotea", _azotea)
 
 
@@ -1232,6 +1258,11 @@ func usar_habilidad(nombre: String) -> void:
 	if seleccionado == null or terminado or not empezado:
 		return
 	var error := ""
+	var propio: Variant = guion.usar_habilidad(nombre, seleccionado)
+	if propio != null:
+		if not String(propio).is_empty():
+			hud.aviso(propio)
+		return
 	match nombre:
 		"agacharse":
 			_agachar_grupo()
@@ -1353,6 +1384,9 @@ func _bote_en(pos: Vector2) -> Bote:
 
 ## Lo propio de la misión que se puede tocar (el libro, el mástil), bajo el mouse.
 func _cosa_en(pos: Vector2) -> Dictionary:
+	var propia := guion.cosa_en(pos)
+	if not propia.is_empty():
+		return propia
 	for u: Dictionary in guion.cosas():
 		if camara.a_pantalla((u.nodo as Node3D).global_position + Vector3(0, u.get("alto", 0.2), 0)).distance_to(pos) < 34.0:
 			return u
@@ -1421,6 +1455,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		var claves := {}
 		for h in habs:
 			claves[h[2]] = h[0]
+		if guion.tecla(k):
+			get_viewport().set_input_as_handled()
+			return
 		match k:
 			KEY_1, KEY_2, KEY_3:
 				if k - KEY_1 >= comandos.size():
@@ -1555,6 +1592,8 @@ func _guardia_en(pos: Vector2) -> Guardia:
 
 ## Qué haría el comando elegido con un clic sobre ese soldado.
 func accion_sobre(g: Guardia) -> String:
+	if not guion.hay_sigilo():
+		return ""
 	if seleccionado == null or g == null:
 		return ""
 	if seleccionado.perfil == "pocero":
@@ -1580,6 +1619,9 @@ func _cursor_segun() -> String:
 		return modo if guardia_hover else "no"
 	if not modo.is_empty():
 		return modo
+	var de_mision := guion.cosa_en(get_viewport().get_mouse_position())
+	if not de_mision.is_empty():
+		return "agarrar"
 	if guardia_hover:
 		var a := accion_sobre(guardia_hover)
 		return a if not a.is_empty() else "normal"
@@ -1619,8 +1661,14 @@ func _clic(pos: Vector2) -> void:
 		_ir_por_escalera(enlace, planear)
 		return
 	if modo.is_empty():
+		var directa := guion.cosa_en(pos)
+		if directa.has("orden") and (directa.directa as Callable).call():
+			var err_d: String = (directa.orden as Callable).call()          # la cumple la gente del lugar: no hay que mandar a nadie
+			if not err_d.is_empty():
+				hud.aviso(err_d, 3.0)
+			return
 		var c := _comando_en(pos)
-		if c:
+		if c and directa.is_empty():
 			var mirando := nivel_vista
 			var de_afuera := c.capa() != mirando
 			seleccionar(c, planear or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META))
@@ -1704,7 +1752,7 @@ func _clic(pos: Vector2) -> void:
 				hud.aviso(err)
 		"canon":
 			modo = ""
-			var err := _ordenar(seleccionado, "canon", [canon_cerca(seleccionado.global_position), Mision.celda_a_mundo(Vector3i(cel.x, cel.y, 0))], planear)
+			var err := _ordenar(seleccionado, "canon", [canon_cerca(seleccionado.global_position) if guion.hay_sigilo() else canones[0], Mision.celda_a_mundo(Vector3i(cel.x, cel.y, 0))], planear)
 			if not err.is_empty():
 				hud.aviso(err)
 		"ginebra", "tabaco":
@@ -2063,6 +2111,7 @@ func _piedra_cayo(donde: Vector3) -> void:
 		emitir_ruido(Vector3(donde.x, 0, donde.z), Comando.RUIDO_PIEDRA * 2.0, "piedra", false)      # en el agua se oye de lejos
 		return
 	sonido.efecto("piedra", donde, 2.0)
+	guion.piedra_cayo(donde)
 	emitir_ruido(donde, Comando.RUIDO_PIEDRA, "piedra", false)
 
 
@@ -2335,8 +2384,8 @@ func _process(delta: float) -> void:
 	_alcance_de_sombra()
 	_t += delta
 	_sombras_de_farol()
-	if seleccionado and seleccionado.capa() != _capa_elegido:
-		_capa_elegido = seleccionado.capa()      # subió o bajó: la vista lo acompaña
+	if seleccionado and guion.nivel_para(seleccionado) != _capa_elegido:
+		_capa_elegido = guion.nivel_para(seleccionado)      # subió o bajó: la vista lo acompaña
 		poner_nivel(_capa_elegido)
 	_actualizar_edificios(delta)
 	_actualizar_ocultos(delta)
@@ -2345,7 +2394,7 @@ func _process(delta: float) -> void:
 	for i in _faroles.size():
 		if fase == "final":
 			break
-		_faroles[i].light_energy = (LUZ_FAROL + sin(_t * 9.0 + i * 1.7) * 0.35 + sin(_t * 23.0 + i) * 0.2) * faroles[i].nivel
+		_faroles[i].light_energy = (LUZ_FAROL + sin(_t * 9.0 + i * 1.7) * 0.35 + sin(_t * 23.0 + i) * 0.2) * faroles[i].nivel * brillo_faroles
 	for i in _antorchas.size():
 		var a: Array = _antorchas[i]
 		var f := sin(_t * 13.0 + i * 3.1) * 0.25 + sin(_t * 31.0 + i) * 0.15
@@ -2368,7 +2417,8 @@ func _process(delta: float) -> void:
 		return
 	t_juego += delta
 	t_aturdidos = maxf(0.0, t_aturdidos - delta)
-	cuadrilla.procesar(delta)
+	if guion.hay_sigilo():
+		cuadrilla.procesar(delta)
 	if alarma_activa:
 		t_alarma -= delta
 		if t_alarma <= 0.0:
@@ -2401,7 +2451,9 @@ func desafios() -> Array:
 func _puntaje() -> Dictionary:
 	var estrellas := guion.estrellas()
 	var mencion := ""
-	if stats.noqueados == 0:
+	if not guion.hay_sigilo():
+		mencion = guion.mencion()
+	elif stats.noqueados == 0:
 		mencion = "Ni un chichón: nadie se enteró de nada"
 	elif stats.cuerpos_descubiertos == 0 and stats.alarmas == 0:
 		mencion = "Fantasmas del Buenos Aires ocupado"
@@ -2895,6 +2947,10 @@ func _mover_sogas() -> void:
 # ------------------------------------------------------------------ guardar y cargar
 func guardar_partida() -> void:
 	if terminado or fase != "juego":
+		return
+	var no_se_puede := guion.puede_guardar()
+	if not no_se_puede.is_empty():
+		hud.aviso(no_se_puede, 3.0)
 		return
 	stats.guardados += 1
 	var cavadas: Array = []

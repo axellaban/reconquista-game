@@ -19,8 +19,12 @@ soldados que siguen con la mirada · cuerpos y escombros que vuelan con los esta
 Segunda misión, "La seña del río", con bote manejable y lanchas · varias formas de ganar · soldados que se coordinan ·
 arranque guiado · casas de fondo completas · todas las voces grabadas.
 
+Interiores amueblados y patios con vida · Rufina, tercer personaje · tercera misión, "La Defensa": preparar la calle y sostenerla
+contra tres oleadas, con ánimo por columna, vecinos en las azoteas y el sol saliendo durante la pelea · sombras de personajes en una
+sola pieza (28 % menos de dibujo en plena batalla).
+
 ## Falta, de mayor a menor impacto
 1. **Rendimiento**: medir en una placa de video real (menú → Medidor de rendimiento) y, si hace falta, agrupar mallas.
 2. **Video** de juego con la imagen nueva, grabado en una máquina con placa de video.
-3. **Tipos de misión nuevos**: rescate y defensa.
+3. **Otro tipo de misión**: rescate.
 4. **Telas**: la sombra propia de los pantalones blancos se ve dentada con mucho zoom.
