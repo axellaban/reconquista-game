@@ -21,7 +21,7 @@ arranque guiado · casas de fondo completas · todas las voces grabadas.
 
 Interiores amueblados y patios con vida · Rufina, tercer personaje · tercera misión, "La Defensa": preparar la calle y sostenerla
 contra tres oleadas, con ánimo por columna, vecinos en las azoteas y el sol saliendo durante la pelea · sombras de personajes en una
-sola pieza (28 % menos de dibujo en plena batalla).
+sola pieza y sin silueta en la infantería de La Defensa (cerca de 24 % menos llamadas de dibujo en plena batalla).
 
 ## Falta, de mayor a menor impacto
 1. **Rendimiento**: medir en una placa de video real (menú → Medidor de rendimiento) y, si hace falta, agrupar mallas.
