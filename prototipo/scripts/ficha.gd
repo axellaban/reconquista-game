@@ -8,6 +8,8 @@ var juego: Node
 var fuente: Font
 var numero := 1
 var elegido := false
+const ANCHO := 238.0
+const CHICA := 100.0      # con tres o más, los que no están elegidos se achican al retrato
 var alerta := 0.0         # la peor alerta de un soldado que lo está mirando
 var luz := 0.0
 var _foto: TextureRect
@@ -25,7 +27,7 @@ func preparar(j: Node, c: Comando, n: int, f: Font, _fi: Font) -> void:
 	_sol = BotonIcono.icono_de("luz")
 	_luna = BotonIcono.icono_de("sombra")
 	_corazon = BotonIcono.icono_de("corazon")
-	custom_minimum_size = Vector2(238, 100)
+	custom_minimum_size = Vector2(ANCHO, 100)
 	focus_mode = Control.FOCUS_NONE
 	for e in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(e, Ui.caja(0, 10) if e != "focus" else StyleBoxEmpty.new())
@@ -51,6 +53,10 @@ func preparar(j: Node, c: Comando, n: int, f: Font, _fi: Font) -> void:
 
 func actualizar(sel: bool) -> void:
 	elegido = sel
+	var quiero := CHICA if juego.comandos.size() > 2 and comando != juego.seleccionado else ANCHO
+	if custom_minimum_size.x != quiero:
+		custom_minimum_size.x = move_toward(custom_minimum_size.x, quiero, 1400.0 * get_process_delta_time())
+	tooltip_text = "%s, %s · %s" % [comando.nombre, comando.oficio, comando.texto_estado()]
 	luz = lerpf(luz, juego.luz_en(comando.global_position), 0.2)
 	alerta = 0.0
 	for g in juego.guardias:
@@ -71,6 +77,9 @@ func _dibujar() -> void:
 		marco = Ui.PELIGRO.lerp(Color(1, 0.8, 0.7), 0.5 + 0.5 * sin(t * 14.0))
 		ancho = 3.0
 	Ui.redondo(c, r.grow(ancho), 12.0, Color.TRANSPARENT, marco, ancho)
+	if size.x < ANCHO - 30.0:
+		_dibujar_chica()
+		return
 	var x := r.end.x + 12.0
 	c.draw_string(Letra.negrita(), Vector2(x, 27), comando.nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Ui.TEXTO if elegido else Color(Ui.TEXTO, 0.72))
 	var n := str(numero)
@@ -88,10 +97,31 @@ func _dibujar() -> void:
 	var e := comando.texto_estado()
 	if alerta > 0.05:
 		e = "¡lo están viendo!"
+	if e.contains(" · ") and fuente.get_string_size(e, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x > size.x - x - 8:
+		e = e.get_slice(" · ", 0)          # no entra: queda lo que está haciendo
 	var tam := 15
 	while fuente.get_string_size(e, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > size.x - x - 8 and tam > 11:
 		tam -= 1
 	c.draw_string(fuente, Vector2(x, 88), e, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 4, tam, Ui.PELIGRO if alerta > 0.05 else Ui.TENUE)
+	_progreso(r)
+
+
+## Solo el retrato, con el número, la vida y si está a la luz.
+func _dibujar_chica() -> void:
+	var c := _sobre
+	Ui.redondo(c, Rect2(RET.position + Vector2(4, 4), Vector2(20, 20)), 5, Color(0, 0, 0, 0.62))
+	c.draw_string(Letra.negrita(), RET.position + Vector2(9.5, 19.5), str(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Ui.TEXTO)
+	var pie := Rect2(RET.position.x + 4, RET.end.y - 22, RET.size.x - 8, 18)
+	Ui.redondo(c, pie, 5, Color(0, 0, 0, 0.62))
+	for i in comando.heridas_max:
+		c.draw_texture_rect(_corazon, Rect2(pie.position.x + 5 + i * 15, pie.position.y + 2.5, 13, 13), false, Ui.PELIGRO if i < comando.heridas else Color(1, 1, 1, 0.2))
+	var oscuro := luz < Luces.OSCURO
+	c.draw_texture_rect(_luna if oscuro else _sol, Rect2(pie.end.x - 18, pie.position.y + 2.5, 13, 13), false, Ui.PROPIO if oscuro else Ui.ACENTO)
+	_progreso(Rect2(RET.position, RET.size - Vector2(0, 16)))
+
+
+func _progreso(r: Rect2) -> void:
+	var c := _sobre
 	var pr := comando.progreso_accion()
 	if pr >= 0.0:
 		var p := Rect2(r.position.x + 6, r.end.y - 11, r.size.x - 12, 5)

@@ -19,6 +19,7 @@ VOZ = {
     "narrador": "sKgg4MPUDBy69X7iv3fA",   # Alejandro Durán: cálido, grave
     "bautista": "ByVRQtaK1WDOvTmP1PKO",   # Agustín: rioplatense, maduro
     "benito": "QQmx4Nv0jTzoEFw0Y993",     # Agustín De Angelis: joven
+    "rufina": "ZxwBjAVRQs7nFLdaWAy9",     # Mirta: rioplatense, grave y algo ronca
     "sereno": "l1zE9xgNpUTaQCZzpNJa",     # Alberto Rodríguez: serio
     "ingles_a": "JBFqnCBsd6RMkjVDRZzb",   # George: británico
     "ingles_b": "onwK4e9ZLuTAKqWW03F9",   # Daniel: británico
@@ -98,6 +99,18 @@ VOCES = {
     "final_1_techo": ("narrador", "Esa noche nadie miró para arriba. La pólvora bajó por la claraboya, despacio, entre los ronquidos."),
     "final_1_carro": ("narrador", "Esa noche el agua llegó como siempre. Nadie preguntó por qué el carro pesaba tanto."),
     "n_carro": ("benito", "Agua fresca para los señores... Que les aproveche."),
+    # Rufina, la pulpera
+    "intro_6": ("narrador", "En la esquina, Rufina atiende su pulpería. Los ingleses le toman la caña... y le cuentan todo."),
+    "r_inicio": ("rufina", "De la puerta para acá mando yo. Los ingleses vienen solos: les gusta la caña."),
+    "r_ok_1": ("rufina", "Voy."),
+    "r_ok_2": ("rufina", "Ya salgo."),
+    "r_ok_3": ("rufina", "Bueno, bueno."),
+    "r_llamar_1": ("rufina", "¡Eh, soldado! Venga, que la casa convida."),
+    "r_llamar_2": ("rufina", "Psst... Míster. ¿No tiene sed?"),
+    "r_cana_1": ("rufina", "Tome, tome. Es de la buena."),
+    "r_cana_2": ("rufina", "Un traguito, para el frío."),
+    "r_escucha": ("rufina", "Hablan delante mío como si fuera un mueble."),
+    "r_atar_1": ("rufina", "Y de acá no se me mueve."),
     # la seña del río
     "rio_1": ("narrador", "Agosto de mil ochocientos seis. La escuadra inglesa cierra el Río de la Plata. Del otro lado, en Colonia, Liniers junta gente y barcos."),
     "rio_2": ("narrador", "Los ingleses se hablan con banderas. En la casilla de la playa guardan el libro que dice qué significa cada una."),

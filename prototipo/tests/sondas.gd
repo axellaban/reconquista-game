@@ -177,6 +177,28 @@ func _armar(e: String) -> void:
 				_poner(fila[k], 10.6 + k * 1.05, 0, 11.6 - k * 0.0, 60.0)
 				fila[k].modelo.rotation.y = 0.75
 			cam.plano(Vector3(13.2, 0.9, 11.6), 4.3, 45.0, 0.0)
+		"rufina_llama", "rufina_cana", "rufina_casa":
+			var r: Comando = juego.comandos[2]
+			var g: Guardia = juego.guardias[0]
+			juego.seleccionar(r)
+			if e == "rufina_llama":
+				_poner(r, 14.5, 0, 13.4, 0.0)
+				_poner(g, 11.2, 0, 13.4, 0.0)
+				g.estado = Guardia.Estado.RUTINA
+				r.llamar()
+				cam.plano(Vector3(13.0, 0, 13.2), 6.5, 42.0, 0.0)
+				await juego.get_tree().create_timer(1.0).timeout
+			elif e == "rufina_cana":
+				_poner(r, 9.6, 0, 13.4, 0.0)
+				_poner(g, 8.2, 0, 13.4, 0.0)
+				g.estado = Guardia.Estado.SIGUE
+				g.anfitriona = r
+				r.servir()
+				cam.plano(Vector3(9.0, 0, 13.2), 5.0, 40.0, 0.0)
+				await juego.get_tree().create_timer(1.1).timeout
+			else:
+				_poner(r, 31.5, 0, 18.5, 0.0)
+				cam.plano(Vector3(30.5, 0, 17.8), 7.0, 50.0, 0.0)
 		"rostros":
 			juego.hud.visible = false
 			var ros: Array = [b, n, juego.guardias[0], juego.guardias[1]]

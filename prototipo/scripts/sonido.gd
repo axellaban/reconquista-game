@@ -8,7 +8,7 @@ signal subtitulo(quien: String, texto: String, duracion: float)
 
 const BUSES := ["Musica", "Efectos", "Voces", "Ambiente"]
 const NOMBRES := {
-	"narrador": "", "bautista": "Bautista", "benito": "Benito", "sereno": "El sereno",
+	"narrador": "", "bautista": "Bautista", "benito": "Benito", "rufina": "Rufina", "sereno": "El sereno",
 	"ingles": "Soldado inglés",
 }
 ## Texto de cada voz (para subtítulos). Las de los guardias llevan traducción.
@@ -56,6 +56,17 @@ const TEXTOS := {
 	"capturado": "Los soldados los rodearon. La casa alquilada quedó expuesta, y con ella, el plan de las minas.",
 	"b_golpe_1": "A dormir, inglés.", "b_golpe_2": "Shh... tranquilo.", "b_cargar": "Pesa como un ternero.",
 	"b_herido": "¡Me dieron! ¡Sigo de pie!", "b_esconder": "Acá no me ve nadie.",
+	"intro_6": "En la esquina, Rufina atiende su pulpería. Los ingleses le toman la caña… y le cuentan todo.",
+	"r_inicio": "De la puerta para acá mando yo. Los ingleses vienen solos: les gusta la caña.",
+	"r_ok_1": "Voy.",
+	"r_ok_2": "Ya salgo.",
+	"r_ok_3": "Bueno, bueno.",
+	"r_llamar_1": "¡Eh, soldado! Venga, que la casa convida.",
+	"r_llamar_2": "Psst… Míster. ¿No tiene sed?",
+	"r_cana_1": "Tome, tome. Es de la buena.",
+	"r_cana_2": "Un traguito, para el frío.",
+	"r_escucha": "Hablan delante mío como si fuera un mueble.",
+	"r_atar_1": "Y de acá no se me mueve.",
 	"n_atar_1": "Bien atadito, y calladito.", "n_atar_2": "Quieto, que es por tu bien.",
 	"n_herido": "¡Ay! ¡Me rozó!", "n_sena": "Cuando des la seña, vamos.", "n_esconder": "Me meto acá.",
 	"rio_1": "Agosto de 1806. La escuadra inglesa cierra el Río de la Plata. Del otro lado, en Colonia, Liniers junta gente y barcos.",

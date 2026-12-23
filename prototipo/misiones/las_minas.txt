@@ -96,6 +96,7 @@ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 # tipo id x y capa ...
 comando bautista 11 17 superficie
 comando benito 13 18 superficie
+comando rufina 31 18 superficie
 escalera 16 23 17 23
 escalera 25 22 26 22
 escalera 34 23 35 23

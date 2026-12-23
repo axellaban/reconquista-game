@@ -793,7 +793,7 @@ func mostrar_creditos() -> void:
 		+ "Hecho con [b]Godot Engine[/b] (MIT) y [b]Blender[/b]. Personajes sobre la Universal Animation Library "
 		+ "de [b]Quaternius[/b] (CC0). Tipografía [b]Archivo[/b] de Omnibus-Type, Buenos Aires (OFL). "
 		+ "Voces, efectos y música generados con [b]ElevenLabs[/b].\n\n"
-		+ "[i]Los túneles de Álzaga, Sentenach y Esteve y Llach existieron. Bautista, Benito y el sereno son personajes de ficción.[/i]")
+		+ "[i]Los túneles de Álzaga, Sentenach y Esteve y Llach existieron. Bautista, Benito, Rufina y el sereno son personajes de ficción; a Rufina la inspira Martina Céspedes, que en 1807 encerró en su casa a doce soldados ingleses.[/i]")
 	_boton(caja, "Volver", func(): menu.visible = false)
 
 
@@ -1051,11 +1051,11 @@ func _actualizar_info() -> void:
 		info_guardia.visible = false
 		return
 	var accion: String = juego.accion_sobre(g)
-	var textos_acc := {"golpear": "Clic: Bautista lo noquea", "atar": "Clic: Benito lo ata",
+	var textos_acc := {"golpear": "Clic: Bautista lo noquea", "atar": "Clic: %s lo ata" % juego.seleccionado.nombre,
 		"cargar": "Clic: Bautista lo carga", "soltar": "Clic: soltar el cuerpo"}
 	var t := "[b]%s[/b]\n%s" % [g.nombre_visible(), g.texto_estado()]
 	if g.oficial and g.activo():
-		t += "\n[i]No se deja engañar por el aguatero ni se distrae.[/i]"
+		t += "\n[i]No se deja engañar por el aguatero ni se distrae. A Rufina, en cambio, ni la mira.[/i]"
 	if g.escondido_en.x >= 0:
 		t += "\n[i]Escondido[/i]"
 	if not accion.is_empty():
@@ -1128,15 +1128,16 @@ func mostrar_ayuda() -> void:
 		+ ("[b]Trackpad:[/b] dos dedos: mover el mapa · pellizcar: acercar y alejar · [b]Ctrl apretado y mover el puntero[/b]: girar en 360° e inclinar (también Opción + dos dedos)\n" if Gestos.es_mac() else "")
 		+ "Mouse contra el borde de la pantalla, WASD o flechas (Shift: más rápido) · [b]arrastrar con el botón derecho[/b]: agarrar el mapa y llevarlo\n"
 		+ "Rueda: acercar hacia el mouse · [b]Ctrl apretado y mover el mouse[/b]: girar libre en 360° e inclinar (también arrastrando con el botón del medio) · Q / E: un toque gira 90°, apretada gira de corrido · + / -: acercar y alejar\n"
-		+ "Clic en el mapita: ir a ese lugar · dos veces 1 / 2 o el retrato: ir a ese personaje · Inicio: vista normal en el elegido · F3: seguirlo\n\n"
+		+ "Clic en el mapita: ir a ese lugar · dos veces 1 / 2 / 3 o el retrato: ir a ese personaje · Inicio: vista normal en el elegido · F3: seguirlo\n\n"
 		+ "[b]Ratón[/b]\n"
 		+ "Clic: elegir / mover · clic en una escalera o en su cartel: subir o bajar · doble clic: correr · arrastrar: elegir varios · Shift+clic o Ctrl+clic en otro personaje: sumarlo al grupo\n"
 		+ "Clic sobre un soldado: golpear, atar o cargar (según quién esté elegido) · Clic derecho: cancelar\n"
 		+ "Shift + cualquier orden: prepararla para la seña · pasar el ratón sobre un soldado: ver su ronda y su estado\n\n"
 		+ "[b]Teclado[/b]\n"
-		+ "1 / 2: Bautista / Benito · C: postura (agachado / cuerpo a tierra) · Tab: cambiar de nivel (azoteas, calle, sótano) · Espacio: pausa táctica\n"
+		+ "1 / 2 / 3: Bautista / Benito / Rufina · C: postura (agachado / cuerpo a tierra) · Tab: cambiar de nivel (azoteas, calle, sótano) · Espacio: pausa táctica\n"
 		+ "[b]Bautista:[/b] F cavar · G pólvora (en la calle: mecha o cañón) · X golpear · N al acecho · V cargar/soltar · Z esconderse\n"
 		+ "[b]Benito:[/b] F silbar · G piedra · H ofrecer agua · X atar · L apagar un farol · N llevar o soltar el carro · Z esconderse\n"
+		+ "[b]Rufina:[/b] F llamar a un soldado (la sigue; otra vez F: que se vaya) · G servirle caña y dormirlo · H escuchar su ronda · X atar · Z esconderse\n"
 		+ "[b]El bote (en el río):[/b] clic en el bote o B: subir y bajar · clic en el agua: remar en silencio, doble clic: rápido y con ruido · C: echarse en el fondo · clic en la playa: arrimar y bajar\n"
 		+ "M: plano y desafíos · T: dar la seña · B: campanas a pedido (una vez) · Alt: ver escondites y rondas\n"
 		+ "[b]Morral:[/b] R revisar los bolsillos de un soldado desmayado o atado · J dejar ginebra · K dejar tabaco · clic en lo que dejaste: lo vuelve a levantar\n"

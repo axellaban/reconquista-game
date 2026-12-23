@@ -898,6 +898,21 @@ def silbar(e, t):
     return p
 
 
+def llamar(e, t):
+    """Levanta la mano y llama con los dedos, de costado y con la otra en la cintura."""
+    p = Pose(e)
+    k = clave(t, (0.0, 0.0), (0.16, 1.0), (0.86, 1.0), (1.0, 0.0))
+    g = 0.5 - 0.5 * math.cos(t * 6 * math.pi)
+    p.parado(0.03 * k, izq=(0.12, -0.05), der=(-0.09, 0.05), gi=22, gd=10)
+    p.torso(x=3 * k, y=-5 * k, z=10 * k)
+    p.cabeza(z=-9 * k, y=7 * k, x=-3 * k)
+    p.mano("R", v(-0.265, 0.0, 0.90).lerp(v(-0.27, -0.34 + 0.07 * g, 1.40 + 0.03 * g), k), v(-0.1, -1, 0).lerp(v(0.15, -0.55 + 0.5 * g, 0.85), k), v(1, 0, 0).lerp(v(0.15, 0.9, 0.35), k), codo=(-1, 0.3, -0.8))
+    p.cerrar("R", 0.12 + 0.62 * g * k)
+    p.mano("L", v(0.265, 0.0, 0.90).lerp(v(0.205, 0.015, 1.03), k), v(0.1, -1, 0).lerp(v(-0.65, -0.55, -0.2), k), v(-1, 0, 0).lerp(v(-0.5, 0.75, 0), k), codo=(1, 0.45, 0.0))
+    p.cerrar("L", 0.35)
+    return p
+
+
 def alcanzar(e, t):
     """Se estira hasta el farol y pellizca la mecha."""
     p = Pose(e)
@@ -1223,9 +1238,10 @@ POCERO = {**COMUNES, "Palear_Loop": (palear, 0.9), "Palazo": (palazo, GOLPE_DUR)
           "Soga_Loop": (soga, 1.0), "Trepar_Loop": (trepar, 1.0), "Trepar_Carga_Loop": (trepar_carga, 1.0)}
 AGUATERO = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Carro_Loop": (carro, "Walk_Loop"), "Carro_Quieto_Loop": (carro_quieto, 3.0),
             "Soga_Loop": (soga_benito, 1.0), "Trepar_Loop": (trepar_benito, 1.0)}
+PULPERA = {**COMUNES, "Ofrecer": (ofrecer, 2.6), "Llamar": (llamar, 1.9), "Trepar_Loop": (trepar_benito, 1.0)}
 SERENO = {"Firme_Loop": (se_firme, 5.0), "Marcha_Loop": (se_marcha, "Walk_Loop"), "Alumbrar_Loop": (se_alumbrar, 1.6)}
 DRAGON = {**SOLDADO, "Montado_Loop": (montado, 4.0), "Montado_Galope_Loop": (montado_galope, 0.6), "Montado_Apuntar_Loop": (montado_apuntar, 2.0), "Montado_Disparo": (montado_disparo, 0.75)}
-DE = {"dragon": DRAGON, "soldado": {**SOLDADO, "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0)}, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "sereno": SERENO}
+DE = {"dragon": DRAGON, "soldado": {**SOLDADO, "Remar_Loop": (remar, 1.9), "Remar_Quieto_Loop": (remar_quieto, 4.0)}, "soldado_b": SOLDADO, "oficial": OFICIAL, "pocero": POCERO, "aguatero": AGUATERO, "pulpera": PULPERA, "sereno": SERENO}
 
 
 def grabar(arm, nombre, poses):

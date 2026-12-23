@@ -91,7 +91,8 @@ var t_alarma := 0.0
 var refuerzos_llamados := 0
 var campana_pedida := false
 var stats := {"noqueados": 0, "atados": 0, "cuerpos_escondidos": 0, "cuerpos_descubiertos": 0,
-		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0, "explosiones": 0}
+		"heridas": 0, "alarmas": 0, "guardados": 0, "distracciones": 0, "senuelos": 0, "revisados": 0, "faroles": 0, "explosiones": 0,
+		"llamados": 0, "dormidos": 0, "escuchados": 0}
 var carros: Array[Carro] = []
 var botes: Array[Bote] = []
 var polvorines: Array[Polvora] = []
@@ -471,13 +472,14 @@ func _posproceso() -> void:
 
 
 func _crear_unidades() -> void:
-	var modelos := {"bautista": "res://assets/personajes/pocero.glb", "benito": "res://assets/personajes/aguatero.glb"}
+	var modelos := {"bautista": "res://assets/personajes/pocero.glb", "benito": "res://assets/personajes/aguatero.glb",
+			"rufina": "res://assets/personajes/pulpera.glb"}
 	for d in mision.comandos:
 		var c := Comando.new()
 		c.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(c)
 		c.configurar(d)
-		c.preparar(self, modelos[d.id], 0.86 if d.id == "benito" else 1.0)
+		c.preparar(self, modelos[d.id], {"benito": 0.86, "rufina": 0.94}.get(d.id, 1.0))
 		Estilo.silueta(c.modelo, Color(0.45, 0.85, 1.0, 0.6))
 		c.global_position = nav.acomodar(c.perfil, Mision.celda_a_mundo(Vector3i(d.x, d.y, d.capa)))
 		c.fijar_heridas(dif("heridas"))
@@ -1058,6 +1060,8 @@ func seleccionar(c: Comando, sumar := false) -> void:
 	poner_nivel(_capa_elegido)
 	if c.perfil == "aguatero" and empezado:
 		_consejo("benito", "Benito pasa por aguatero en la calle si camina tranquilo. Acercate a un soldado y apretá H para ofrecerle agua.", 6.0)
+	elif c.perfil == "pulpera" and empezado:
+		_consejo("rufina", "A Rufina nadie la mira dos veces, ni el oficial. Cerca de un soldado, F lo llama y la sigue; adonde nadie los vea, G le sirve la caña que duerme.", 7.0)
 
 
 func poner_vista(sub: bool) -> void:
@@ -1200,7 +1204,7 @@ func ocultos_por_nivel() -> Array:
 ## Benito, en la calle y caminando tranquilo, es un aguatero más. Al oficial no lo engaña,
 ## y si lo vieron con la alarma dada ("quemado") tampoco sirve hasta que se calme.
 func disfrazado(c: Comando, g: Guardia = null) -> bool:
-	if g != null and g.oficial and c.carro == null:
+	if g != null and g.oficial and c.carro == null and c.perfil != "pulpera":
 		return false              # al oficial solo lo convence el carro
 	if g != null and not guion.disfraz_sirve(g, c):
 		return false
@@ -1208,11 +1212,13 @@ func disfrazado(c: Comando, g: Guardia = null) -> bool:
 
 
 func disfrazado_para_soldados(c: Comando) -> bool:
-	if c.perfil != "aguatero" or c.corriendo or c.agachado or c.cargando or c.escondido():
+	if not c.perfil in ["aguatero", "pulpera"] or c.corriendo or c.agachado or c.cargando or c.escondido():
 		return false
 	if c.quemado and alarma_activa:
 		return false
 	var cc := c.celda()
+	if c.perfil == "pulpera" and c.carro == null and cc.z == Mision.Capa.SUPERFICIE and guion.en_casa(c):
+		return true               # está en su casa
 	if cc.z == Mision.Capa.SUPERFICIE and (c.trae_agua or c.carro) and mision.cuartel.has_point(Vector2i(cc.x, cc.y)):
 		return true               # entró con el carro: es el que trae el agua
 	return cc.z == Mision.Capa.SUPERFICIE and mision.es_calle(cc.x, cc.y)
@@ -1270,8 +1276,8 @@ func usar_habilidad(nombre: String) -> void:
 			modo = "piedra"
 			poner_vista(false)
 			hud.aviso("Clic donde querés que caiga la piedra (hasta %d metros)." % int(Comando.ALCANCE_PIEDRA))
-		"agua":
-			error = _ordenar(seleccionado, "agua", null)
+		"agua", "llamar", "servir", "escuchar":
+			error = _ordenar(seleccionado, nombre, null)
 		"apagar":
 			error = _ordenar(seleccionado, "apagar", _farol_cerca(seleccionado.global_position))
 		"golpear":
@@ -1285,7 +1291,7 @@ func usar_habilidad(nombre: String) -> void:
 			else:
 				modo = "atar"
 				poner_vista(false)
-				hud.aviso("Clic en un soldado desmayado: Benito lo ata y lo amordaza.")
+				hud.aviso("Clic en un soldado desmayado: %s lo ata y lo amordaza." % seleccionado.nombre)
 		"cargar":
 			if seleccionado.cargando:
 				seleccionado.soltar()
@@ -1357,7 +1363,7 @@ func confirmar(c: Comando) -> void:
 	if _t_confirmar > 0.0 or sonido.hablando() or randf() > 0.5:
 		return
 	_t_confirmar = 6.0
-	sonido.voz("%s_ok_%d" % ["b" if c.id == "bautista" else "n", randi_range(1, 3)],
+	sonido.voz("%s_ok_%d" % [{"bautista": "b", "rufina": "r"}.get(c.id, "n"), randi_range(1, 3)],
 			c.id, c.global_position + Vector3(0, 1.6, 0))
 
 
@@ -1416,8 +1422,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		for h in habs:
 			claves[h[2]] = h[0]
 		match k:
-			KEY_1, KEY_2:
-				var c: Comando = comandos[0 if k == KEY_1 else 1]
+			KEY_1, KEY_2, KEY_3:
+				if k - KEY_1 >= comandos.size():
+					return
+				var c: Comando = comandos[k - KEY_1]
 				_elegir(c, Input.is_key_pressed(KEY_CTRL))
 			KEY_HOME:
 				ir_al_elegido()
@@ -1961,13 +1969,13 @@ func tomar_senuelo(s: Dictionary) -> void:
 	senuelos.erase(s)
 
 
-## Bautista o Benito leyó la orden de guardia del oficial: quedan a la vista todas las rondas.
-func leer_orden() -> void:
+## Alguien leyó la orden de guardia del oficial (o Rufina se la oyó): quedan a la vista todas las rondas.
+func leer_orden(como := "La orden de guardia del oficial: horarios y recorridos de cada soldado. Ahora ves todas las rondas.") -> void:
 	if orden_leida:
 		return
 	orden_leida = true
 	sonido.efecto("papel", null, -2.0)
-	hud.aviso("La orden de guardia del oficial: horarios y recorridos de cada soldado. Ahora ves todas las rondas.", 6.0)
+	hud.aviso(como, 6.0)
 
 
 ## Luz (0 a 1) que recibe un punto del mundo.
@@ -2504,6 +2512,12 @@ func _ordenar(c: Comando, tipo: String, arg: Variant, planear := false) -> Strin
 			return c.silbar()
 		"agua":
 			return c.ofrecer_agua()
+		"llamar":
+			return c.llamar()
+		"servir":
+			return c.servir()
+		"escuchar":
+			return c.escuchar()
 		"apagar":
 			return c.ordenar_apagar(arg)
 		"golpear":
@@ -2768,8 +2782,8 @@ func _dibujar_rutas() -> void:
 	var a_mostrar: Array = []
 	if mostrar_todo or orden_leida:
 		a_mostrar = guardias.duplicate()
-	elif guardia_hover:
-		a_mostrar = [guardia_hover]
+	else:
+		a_mostrar = guardias.filter(func(g): return g.escuchado or g == guardia_hover)
 	for g in a_mostrar:
 		if not g.activo():
 			continue

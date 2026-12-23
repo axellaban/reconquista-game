@@ -9,6 +9,7 @@ extends RefCounted
 const PERFILES := {
 	"pocero": [Mision.Capa.SUPERFICIE, Mision.Capa.SUBSUELO, Mision.Capa.AZOTEA],
 	"aguatero": [Mision.Capa.SUPERFICIE, Mision.Capa.AZOTEA],
+	"pulpera": [Mision.Capa.SUPERFICIE, Mision.Capa.AZOTEA],
 	"guardia_superficie": [Mision.Capa.SUPERFICIE],
 	"guardia_azotea": [Mision.Capa.AZOTEA],
 	"carro": [Mision.Capa.SUPERFICIE],

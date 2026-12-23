@@ -56,3 +56,6 @@ for c in carpetas:
         d["td_" + n] = np.round(np.array([[float(s) for s in t[1:4]] for t in q]) * 1000).astype(np.int16)
 np.savez_compressed(salida, **d)
 print(len(v), len(caras), len(formas), os.path.getsize(salida) // 1024, "KB")
+
+# Las formas de mujer adulta (Rufina) se agregaron después, con la misma receta, desde macrodetails/ y
+# macrodetails/proportions/: caucasian-female-young, caucasian-female-old y female-young-averagemuscle-averageweight-idealproportions.

@@ -99,7 +99,7 @@ func _draw() -> void:
 			draw_line(c - Vector2(_k, _k) * 0.4, c + Vector2(_k, _k) * 0.4, ROJO, 2.5)
 	# soldados: puestos (briefing) o lo que ve la vigilancia de los vecinos
 	for g in juego.guardias:
-		if g.datos.tipo == "patrulla" and (not vivo or juego.orden_leida):
+		if g.datos.tipo == "patrulla" and (not vivo or juego.orden_leida or g.escuchado):
 			var antes := Vector2.ZERO
 			for pt in g.datos.puntos:
 				var q := _p(pt.celda.x + 0.5, pt.celda.y + 0.5)
@@ -124,7 +124,7 @@ func _draw() -> void:
 	for c in juego.comandos:
 		var q := _p(c.global_position.x, c.global_position.z)
 		draw_circle(q, _k * 0.50, AZUL)
-		_texto("B" if c.perfil == "pocero" else "N", q + Vector2(0, 5), 14, PAPEL, true, Letra.negrita())
+		_texto({"pocero": "B", "pulpera": "R"}.get(c.perfil, "N"), q + Vector2(0, 5), 14, PAPEL, true, Letra.negrita())
 	# título, rosa de los vientos y referencias
 	_texto(juego.guion.titulo_plano(), Vector2(24, 36), 15, Ui.ACENTO, false, Letra.rotulo())
 	_rosa(Vector2(size.x - 34, 32), 12.0)

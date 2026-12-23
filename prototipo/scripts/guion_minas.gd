@@ -5,6 +5,7 @@ extends Guion
 ## Cada camino tiene su riesgo, su final y algo que se arrastra a la misión siguiente.
 
 const S := Mision.Capa.SUPERFICIE
+const PULPERIA := Rect2i(27, 15, 8, 6)        # la casa de Rufina, en la esquina
 
 
 func nombre() -> String:
@@ -19,7 +20,7 @@ func objetivos() -> Array:
 	return [
 		["Entrar a la cuadra: túnel, techo o portón", func(): return juego.llego_objetivo],
 		["Dejar la pólvora", func(): return juego.carga_lista],
-		["Volver los dos a la casa", func(): return juego.terminado and juego.victoria],
+		["Volver todos a la casa", func(): return juego.terminado and juego.victoria],
 	]
 
 
@@ -29,12 +30,13 @@ func planos_intro() -> Array:
 		["intro_2", Vector3(9, 0, 13), 10.0, 82.0, false, -20.0],
 		["intro_3", Vector3(12.5, 0, 17.5), 13.0, 125.0, false, -46.0],
 		["intro_4", Vector3(12, 0, 15), 13.0, 140.0, true, -46.0],
+		["intro_6", Vector3(31, 0, 16.5), 11.0, 70.0, false, -40.0],
 		["intro_5", Vector3(16, 0, 12), 27.0, 45.0, false, -34.0],
 	]
 
 
 func resumen() -> String:
-	return "[i]Dos vecinos y un barril de pólvora contra el regimiento 71º. Hay que dejarlo en la cuadra donde duermen y volver a la casa.[/i]"
+	return "[i]Tres vecinos y un barril de pólvora contra el regimiento 71º. Hay que dejarlo en la cuadra donde duermen y volver a la casa.[/i]"
 
 
 func consignas() -> Array:
@@ -42,6 +44,7 @@ func consignas() -> Array:
 		["cavar", "[b]Por abajo.[/b] Bautista cava desde el sótano hasta la cuadra. Lento y secreto: si un soldado te oye justo encima, se terminó."],
 		["subir", "[b]Por arriba.[/b] Desde las azoteas tira una soga al techo del cuartel y baja la pólvora por la claraboya. Un centinela vigila."],
 		["carro", "[b]Por la puerta.[/b] La pólvora viaja en el carro del aguatero y Benito la entra por el portón, silbando bajito."],
+		["llamar", "[b]Rufina[/b] atiende la pulpería: llama a un soldado, él la sigue, y con su caña se duerme donde nadie lo ve."],
 		["campana", "[b]Las campanas[/b] tapan el ruido. [b]La sombra[/b] te esconde: a oscuras te ven la mitad de lejos."],
 		["golpear", "[b]Sin muertes.[/b] Bautista noquea y carga; Benito ata. Un cuerpo a la vista da la alarma."],
 	]
@@ -115,7 +118,12 @@ func dibujar_plano(p: Plano) -> void:
 
 
 func voces_inicio() -> Array:
-	return [["b_inicio", "bautista"], ["n_inicio", "benito"]]
+	return [["b_inicio", "bautista"], ["n_inicio", "benito"], ["r_inicio", "rufina"]]
+
+
+func en_casa(c: Comando) -> bool:
+	var cc := c.celda()
+	return juego.mision.en_inicio(cc) or (c.perfil == "pulpera" and cc.z == S and PULPERIA.has_point(Vector2i(cc.x, cc.y)))
 
 
 # ------------------------------------------------------------------ la guía
@@ -172,7 +180,7 @@ func cumplida(_delta: float) -> bool:
 	if not juego.carga_lista:
 		return false
 	for c in juego.comandos:
-		if not juego.mision.en_inicio(c.celda()):
+		if not en_casa(c):
 			return false
 	return true
 

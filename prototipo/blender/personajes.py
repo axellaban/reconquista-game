@@ -28,7 +28,7 @@ import cuerpo  # noqa: E402
 # de la librería solo se guarda lo que cada uno todavía usa; el resto es propio (animaciones.py)
 MARCHAS = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop"]
 COMANDO = MARCHAS + ["Crouch_Fwd_Loop", "Crouch_Idle_Loop", "Fixing_Kneeling", "PickUp_Table", "Hit_Chest", "Death01", "Idle_Talking_Loop"]
-GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "dragon": [], "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
+GUARDADAS = {"pocero": COMANDO, "aguatero": COMANDO, "pulpera": COMANDO, "dragon": [], "soldado": [], "soldado_b": [], "oficial": [], "sereno": []}
 
 # ---------------------------------------------------------------- funciones de distancia
 V = np.array
@@ -861,6 +861,130 @@ def aguatero(m):
     armas.colgar(m, armas.porron(), animaciones.marco((-0.185, 0.190, 1.015), (0, 1, 0.05), (-0.10, 0, 1)), "DEF-hips")
 
 
+def pollera(m, mat, z0, z1, *, vuelo=0.115, amp=0.010, tablas=17, afuera=0.0, grueso=0.0105, caras=3600, angulo=None, voxel=0.0115):
+    """Pollera fruncida en la cintura: sigue la cadera, abre hacia el ruedo y acompaña las piernas.
+    Con `angulo`, solo el paño de adelante (el delantal)."""
+    cad = m.c.v[:13380]
+    cad = cad[(np.abs(cad[:, 2] - 0.93) < 0.05) & (np.abs(cad[:, 0]) < 0.3)]
+    cin = m.c.v[:13380]
+    cin = cin[(np.abs(cin[:, 2] - 1.08) < 0.03) & (np.abs(cin[:, 0]) < 0.22)]
+    ex = lambda q: (np.abs(q[:, 0]).max(), (q[:, 1].max() - q[:, 1].min()) / 2, (q[:, 1].max() + q[:, 1].min()) / 2)
+    (ax, ay, ac), (bx, by, bc) = ex(cad), ex(cin)
+
+    def f(p):
+        z = p[..., 2]
+        h = np.clip((1.08 - z) / 0.15, 0, 1)
+        h = h * h * (3 - 2 * h)                       # de la cintura a la cadera
+        t = np.clip((0.95 - z) / (0.95 - 0.06), 0, 1)
+        rx = bx + 0.020 + (ax - bx + 0.018) * h + vuelo * t ** 0.85 + afuera
+        ry = by + 0.020 + (ay - by + 0.018) * h + vuelo * 1.12 * t ** 0.85 + afuera
+        yc = bc + (ac - bc) * h + 0.012 * t
+        a = np.arctan2(p[..., 1] - yc, p[..., 0])
+        q = np.sqrt((p[..., 0] / rx) ** 2 + ((p[..., 1] - yc) / ry) ** 2)
+        onda = 0.62 * np.sin(a * tablas + 1.7 * np.sin(a * 3 + 0.8) + z * 1.6) + 0.38 * np.sin(a * 7 + 1.1 * np.sin(a * 2) - z * 2.2)
+        q = q - amp * (0.35 + 1.15 * t) * onda / np.minimum(rx, ry)
+        d = np.abs(q - 1) * np.minimum(rx, ry) * 0.92 - grueso
+        d = np.maximum(np.maximum(d, z - z0), z1 + 0.007 * np.sin(a * 5 + 1) - z)
+        if angulo:
+            b = np.abs(np.arctan2(p[..., 0], -(p[..., 1] - yc)))
+            d = np.maximum(d, (b - angulo * (0.72 + 0.28 * t)) * rx)
+        return d
+
+    def pesos(v):
+        z = v[:, 2]
+        w = np.clip((0.97 - z) / 0.42, 0, 1) ** 1.2 * 0.66
+        ca = np.clip((0.52 - z) / 0.42, 0, 1) * 0.30
+        l = np.clip(0.5 + v[:, 0] / 0.30, 0, 1)
+        l = l * l * (3 - 2 * l)
+        return np.stack([1 - w, w * l * (1 - ca), w * (1 - l) * (1 - ca), w * l * ca, w * (1 - l) * ca], 1)
+    m.parte(mat, f, (-0.42, -0.42, z1 - 0.03), (0.42, 0.44, z0 + 0.02), voxel, ["DEF-hips", "DEF-thigh.L", "DEF-thigh.R", "DEF-shin.L", "DEF-shin.R"], caras=caras, pesos=pesos)
+
+
+def pulpera(m):
+    """Rufina: camisa de lienzo, corpiño ciruela, pollera azul petróleo con enagua, delantal, rebozo ocre,
+    rodete con peineta y el porrón de caña colgado de la cintura."""
+    m.encarnar({"caucasian-female-young": 0.72, "caucasian-female-old": 0.28, "female-young-averagemuscle-averageweight-idealproportions": 0.35, "cheek-bones-incr": 0.35, "head-oval": 0.3},
+               (0.60, 0.415, 0.305), pelo=(0.070, 0.042, 0.030), labios=(0.50, 0.205, 0.175), sombra_barba=0.0, patillas=0.0, recogido=True, cejas=0.62, largo_pelo=0.013, arrugas=0.18, rojo=1.25, iris=(0.13, 0.075, 0.035), semilla=9, grosor=1.0, cabeza_k=1.03, manos=0.97)
+    m.desnudo(lambda p: np.abs(p[:, 0]) > 0.45, 4200)
+    m.desnudo(lambda p: (p[:, 2] > 1.25) & (np.abs(p[:, 0]) < 0.15) & (p[:, 1] < 0.02) & (p[:, 2] < 1.446), 700)
+    d = torso(m, 0.011, 0.150, 0.118, 0.135)
+    # escote redondo, con la jareta fruncida
+    esc = restar(d, elipsoide((0, -0.17, 1.475), (0.112, 0.16, 0.088)), k=0.010)
+    mangas_cortas(m, "camisa", esc, 0.510, 0.0085, vuelo=0.020, caras=5000)
+    # corpiño ajustado, con el cordón que lo cierra adelante
+    alto = lambda p: 1.300 + 0.05 * np.clip(np.abs(p[..., 0]) / 0.15, 0, 1) ** 2 + 0.045 * np.clip((p[..., 1] - 0.02) / 0.08, 0, 1)
+    co = lambda p: np.maximum(np.maximum(np.maximum(d(p) - 0.0125, 1.025 - 0.030 * np.clip(1 - np.abs(p[..., 0]) / 0.10, 0, 1) * (p[..., 1] < 0) - p[..., 2]), p[..., 2] - alto(p)), 0.001 - d(p))
+    co = cruzar(co, lambda p: np.abs(p[..., 0]) - 0.21, lambda p: np.where(p[..., 1] < 0, 0.010 + 0.022 * np.clip((p[..., 2] - 1.03) / 0.27, 0, 1) - np.abs(p[..., 0]), -1.0))
+    m.parte("corpino", lambda p: co(p) + tela(p, 0.0018, (10, 10, 6), 2.0), (-0.23, -0.26, 0.97), (0.23, 0.24, 1.42), 0.0088, TRONCO, 0.055, 2400)
+    tir = [cruzar(inflar(d, 0.0125), franja((1, 0, 0), s * 0.112, 0.017), plano((0, 0, -1), -1.31), plano((0, 0, 1), 1.505)) for s in (1, -1)]
+    m.parte("corpino", unir(*tir, k=0.001), (-0.16, -0.26, 1.29), (0.16, 0.24, 1.60), 0.0088, TRONCO, 0.055, 620)
+    cor = []
+    for i in range(6):
+        za, zb = 1.045 + i * 0.043, 1.045 + (i + 1) * 0.043
+        for s in (1, -1):
+            xa, xb = 0.022 + 0.014 * i / 6, 0.024 + 0.014 * i / 6
+            cor.append(capsula((s * xa, frente(inflar(d, 0.0135), s * xa, za) - 0.002, za), (-s * xb, frente(inflar(d, 0.0135), -s * xb, zb) - 0.002, zb), 0.0036))
+    m.parte("vivos", unir(*cor, k=0.001), (-0.06, -0.27, 1.02), (0.06, -0.04, 1.33), 0.0058, TRONCO, 0.055, 760)
+    # cinta de terciopelo al cuello
+    m.parte("corpino", cruzar(inflar(m.cuerpo_f, 0.0045), franja((0, 0.10, 1), 1.447, 0.006), lambda p: np.hypot(p[..., 0], p[..., 1] - 0.005) - 0.100), (-0.12, -0.14, 1.42), (0.12, 0.14, 1.48), 0.0055, ["DEF-neck", "DEF-spine.003"], 0.06, 420)
+    # enagua, pollera y delantal
+    m.desnudo(lambda p: p[:, 2] < 0.45, 1600)
+    m.partes[-1] = ("blanco", *m.partes[-1][1:6], None)              # medias
+    pollera(m, "blanco", 0.30, 0.055, afuera=-0.020, amp=0.008, tablas=13, caras=1300)
+    pollera(m, "pollera", 1.085, 0.095, amp=0.0125, caras=5200)
+    pollera(m, "delantal", 1.075, 0.360, afuera=0.025, amp=0.0100, grueso=0.0075, angulo=0.80, caras=1900, voxel=0.0100)
+    cint = cruzar(inflar(d, 0.021), franja((0, 0, 1), 1.066, 0.017), lambda p: np.abs(p[..., 0]) - 0.24)
+    ya = frente(inflar(d, 0.021), 0.0, 1.066, 0.32, -1)
+    mono = unir(elipsoide((0, ya + 0.004, 1.066), (0.020, 0.016, 0.020)), elipsoide((0.055, ya + 0.012, 1.078), (0.045, 0.012, 0.024)), elipsoide((-0.055, ya + 0.012, 1.078), (0.045, 0.012, 0.024)),
+                capsula((0.012, ya + 0.006, 1.05), (0.040, ya + 0.050, 0.86), 0.012, 0.017), capsula((-0.012, ya + 0.006, 1.05), (-0.034, ya + 0.050, 0.88), 0.012, 0.017), k=0.008)
+    m.parte("delantal", unir(cint, mono, k=0.004), (-0.25, -0.27, 0.82), (0.25, 0.32, 1.12), 0.0088, ["DEF-hips", "DEF-spine.001"], 0.08, 1500)
+    # zapatos bajos
+    za = []
+    for s in (1, -1):
+        x = s * 0.093
+        za.append(cruzar(unir(capsula((x, 0.045, 0.048), (x * 1.05, -0.09, 0.040), 0.036, 0.037), capsula((x * 1.05, -0.09, 0.034), (x * 1.10, -0.140, 0.030), 0.038, 0.029), k=0.02), plano((0, 0, -1), -0.004)))
+    m.parte("negro", cruzar(unir(inflar(m.cuerpo_f, 0.007), *za, k=0.012), plano((0, 0, 1), 0.085)), (-0.2, -0.24, -0.02), (0.2, 0.15, 0.11), 0.0095, PIES, 0.05, 900)
+    # rebozo: cae de los hombros, se cruza adelante y termina en flecos
+    tubo = [capsula((s * 0.10, 0.034, 1.412), (s * 0.30, 0.058, 1.425), 0.086, 0.074) for s in (1, -1)]
+    manto = unir(inflar(d, 0.022), *tubo, k=0.05)
+
+    def reb(p):
+        x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+        at = np.arctan2(y, p[..., 0])
+        an = np.arctan2(z - 1.42, y - 0.05)
+        t = np.clip((x - 0.14) / 0.20, 0, 1)
+        g = np.abs(manto(p) - 0.006 * (1 - t) * np.sin(at * 11 + 1.4 * np.sin(z * 26)) - 0.007 * t * np.sin(an * 5 + 1.2 * np.sin(x * 14))) - 0.0065
+        baja = np.where(y > 0, 1.10 + 0.55 * x, 1.190 + 0.55 * np.clip(x - 0.03, 0, 1))      # atrás baja en punta
+        fle = 0.006 * np.sin(p[..., 0] * 46 + 2 * np.sin(y * 20))
+        g = np.maximum(np.maximum(g, x - 0.305 - 0.010 * np.sin(an * 4)), baja + fle - z)
+        g = np.maximum(g, np.where(y < 0.02, (0.022 + 0.36 * np.clip(z - 1.235, 0, 1)) - x, -1.0))       # abierto adelante
+        return np.maximum(g, np.where(z > 1.44, np.maximum(0.108 - np.hypot(p[..., 0], y - 0.012), z - 1.500 - 0.6 * np.maximum(x - 0.10, 0)), -1.0))
+    m.parte("rebozo", reb, (-0.37, -0.28, 1.05), (0.37, 0.30, 1.58), 0.0100, ["DEF-spine.003", "DEF-spine.002", "DEF-shoulder.L", "DEF-shoulder.R", "DEF-upper_arm.L", "DEF-upper_arm.R"], caras=3900)
+    # rodete trenzado, peineta de carey y aros
+    def rodete(p):
+        q = p - V([0, 0.122, 1.738])
+        r = np.sqrt(q[..., 0] ** 2 + q[..., 2] ** 2)
+        a = np.arctan2(q[..., 2], q[..., 0])
+        return elipsoide((0, 0.122, 1.738), (0.054, 0.046, 0.052))(p) - 0.0045 * np.sin(a * 2 + r * 150) * np.clip(r / 0.02, 0, 1)
+    m.en_cabeza("pelo_negro", rodete, (-0.08, 0.06, 1.66), (0.08, 0.20, 1.82), 0.0062, 900)
+
+    def peineta(p):
+        q = p - V([0, 0.100, 1.768])
+        a = np.arctan2(q[..., 2] + 0.02, q[..., 0])
+        r = np.hypot(q[..., 0], q[..., 2] + 0.02)
+        return np.maximum(np.maximum(np.abs(q[..., 1] - 0.20 * q[..., 2]) - 0.0042, r - 0.062 - 0.005 * np.abs(np.sin(a * 6))), 0.005 - q[..., 2])
+    m.en_cabeza("bronce", peineta, (-0.09, 0.05, 1.755), (0.09, 0.15, 1.85), 0.0058, 520)
+    # el porrón de caña y las llaves de la casa, a la cintura
+    armas.colgar(m, armas.porron(), animaciones.marco((-0.215, 0.110, 0.985), (0, 1, 0.05), (-0.10, 0, 1)), "DEF-hips")
+
+    def llaves(c):
+        for k, (dx, dz) in enumerate(((0.0, 0.0), (0.014, -0.008), (-0.013, -0.004))):
+            c.cilindro("hierro", (0.200 + dx, -0.085, 0.90 + dz), 0.0045, 0.085, lados=5)
+            c.cilindro("hierro", (0.207 + dx, -0.085, 0.865 + dz), 0.010, 0.014, lados=6)
+        c.cilindro("bronce", (0.200, -0.085, 0.955), 0.020, 0.008, lados=10, rot=Matrix.Rotation(math.pi / 2, 4, "X"))
+    m.pieza("DEF-hips", llaves)
+
+
 def sereno(m):
     """El sereno: capote con esclavina, sombrero negro, barba cana, farol y chuzo."""
     m.encarnar({"caucasian-male-young": 0.1, "caucasian-male-old": 0.9, "universal-male-young-averagemuscle-maxweight": 0.25, "head-fat-incr": 0.35, "nose-point-width-incr": 0.6, "nose-volume-incr": 0.5, "cheek-volume-incr": 0.4},
@@ -912,7 +1036,7 @@ def sereno(m):
     m.pieza("DEF-hand.L", chuzo)
 
 
-TIPOS = {"dragon": dragon, "soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "sereno": sereno}
+TIPOS = {"dragon": dragon, "soldado": soldado, "soldado_b": soldado_b, "oficial": oficial, "pocero": pocero, "aguatero": aguatero, "pulpera": pulpera, "sereno": sereno}
 
 
 def aflojar(arm, accion, piernas=0.74, brazos=8.0, dedos=0.45):

@@ -8,7 +8,7 @@ extends Unidad
 ## dispara a quien ve) y buscar (recorre la zona donde los vio). Neutralizado:
 ## inconsciente (se despierta y da la alarma) o atado (para siempre).
 
-enum Estado { RUTINA, SOSPECHA, INVESTIGAR, VOLVER, ALARMA, DISTRAIDO, BUSCAR, INCONSCIENTE, ATADO, SENUELO }
+enum Estado { RUTINA, SOSPECHA, INVESTIGAR, VOLVER, ALARMA, DISTRAIDO, BUSCAR, INCONSCIENTE, ATADO, SENUELO, SIGUE }
 
 const FOV := deg_to_rad(70.0)
 const ALCANCE := 9.5
@@ -24,6 +24,8 @@ const VE_SENUELO := 8.5
 const TIEMPO_FUMAR := 12.0
 const TIEMPO_TOMAR := 5.0
 const TIEMPO_BORRACHO := 45.0
+const TIEMPO_SEGUIR := 40.0        # si Rufina no lo atiende antes, se aburre y vuelve
+const TIEMPO_CANA := 3.4           # lo que tarda en hacerle efecto la adormidera
 ## Cuántas variantes grabadas hay de cada frase (audio/voces/ga_<tipo>_<n>.ogg).
 const FRASES := {"oye": 3, "nada": 3, "sospecha": 2, "alarma": 2, "mina": 1, "agua": 2, "cuerpo": 2,
 		"fuego": 2, "buscar": 2, "despierta": 1, "calma": 1, "aguatero": 1}
@@ -74,6 +76,10 @@ var revisado := false
 var borracho := 0.0                 # segundos que le quedan de ginebra: ve y oye menos
 var _senuelo: Dictionary = {}
 var _consumiendo := false
+var anfitriona: Comando = null       # Rufina, mientras la sigue
+var _t_cana := -1.0                  # segundos que faltan para que se duerma
+var dormido := false                 # lo durmió la caña: tarda más en despertar y no hubo golpe
+var escuchado := false               # Rufina ya le sacó la ronda
 
 
 func configurar(d: Dictionary) -> void:
@@ -184,8 +190,70 @@ func distraer(quien: Node3D) -> bool:
 	return true
 
 
+## Rufina lo llama: la sigue de cerca, con la cabeza en otra cosa.
+func seguir_a(quien: Comando) -> bool:
+	if oficial or a_caballo() or en_el_agua() or capa_guardia != Mision.Capa.SUPERFICIE or juego.alarma_activa:
+		return false
+	if not estado in [Estado.RUTINA, Estado.VOLVER, Estado.INVESTIGAR]:
+		return false
+	estado = Estado.SIGUE
+	t_estado = 0.0
+	alerta = 0.0
+	anfitriona = quien
+	_t_repath = 0.9          # termina de mirarla antes de arrancar
+	detener()
+	juego.stats.distracciones += 1
+	_mostrar(["A drink? Don't mind if I do.", "For me, ma'am? Lead the way.", "Just the one, mind."][absi(_semilla) % 3], 2.6)
+	return true
+
+
+func dejar_de_seguir() -> void:
+	anfitriona = null
+	if estado == Estado.SIGUE:
+		_mostrar("Back to it, then.", 2.0)
+		_volver()
+
+
+func _seguir(delta: float) -> bool:
+	var c := anfitriona
+	if c == null or not is_instance_valid(c) or c.heridas <= 0 or c.escondido() or juego.alarma_activa or t_estado > TIEMPO_SEGUIR \
+			or c.global_position.distance_to(global_position) > 13.0 or c.capa() != Mision.Capa.SUPERFICIE:
+		dejar_de_seguir()
+		return false
+	if c.corriendo or c.agachado:          # ¿una vecina que corre? algo raro pasa
+		anfitriona = null
+		_investigar(c.global_position, true)
+		return false
+	var d := c.global_position.distance_to(global_position)
+	_t_repath -= delta
+	if d < 1.7:
+		detener()
+		_girar_hacia(c.global_position, delta, 5.0)
+		return false
+	if _t_repath <= 0.0:
+		_t_repath = 0.5
+		_ir_a(c.global_position)
+		if not moviendose() and d > 3.0:      # entró a donde él no puede: la espera un poco y vuelve
+			t_estado += 4.0
+	return mover(delta)
+
+
+## Acepta el vaso: se queda quieto tomando y a los pocos segundos se le aflojan las piernas.
+func tomar_cana(quien: Comando) -> bool:
+	if _t_cana >= 0.0 or not estado in [Estado.SIGUE, Estado.DISTRAIDO]:
+		return false
+	estado = Estado.DISTRAIDO
+	t_estado = 0.0
+	_distractor = quien
+	anfitriona = null
+	_t_cana = TIEMPO_CANA
+	detener()
+	_mostrar("To your health, ma'am.", 2.2)
+	return true
+
+
 func _agradecer() -> void:
-	if estado == Estado.DISTRAIDO:
+	if estado == Estado.DISTRAIDO and _t_cana < 0.0:
 		decir("agua")
 
 
@@ -196,6 +264,9 @@ func noquear() -> void:
 		bolsillo.append(_senuelo.tipo)         # lo que tenía en la mano se puede recuperar
 		revisado = false
 	estado = Estado.INCONSCIENTE
+	dormido = false
+	anfitriona = null
+	_t_cana = -1.0
 	t_estado = 0.0
 	t_ausente = 0.0
 	extrañado = false
@@ -209,6 +280,14 @@ func noquear() -> void:
 	if anim:
 		reproducir("Caida", 0.12)
 	juego.sonido.efecto("cuerpo", global_position, -2.0, 0.08)
+
+
+## La caña hizo efecto: se va al piso sin un ruido y duerme el doble que de un golpe.
+func dormir() -> void:
+	noquear()
+	dormido = true
+	t_inconsciente *= 2.2
+	juego.stats.dormidos += 1
 
 
 ## En el final: deja la guardia y corre hacia el fuego.
@@ -398,8 +477,15 @@ func _process(delta: float) -> void:
 		Estado.DISTRAIDO:
 			if _distractor:
 				_girar_hacia(_distractor.global_position, delta, 3.0)
-			if t_estado > TIEMPO_DISTRAIDO:
+			if _t_cana >= 0.0:
+				_t_cana -= delta
+				if _t_cana < 0.0:
+					dormir()
+					return
+			elif t_estado > TIEMPO_DISTRAIDO:
 				_volver()
+		Estado.SIGUE:
+			se_movio = _seguir(delta)
 		Estado.SENUELO:
 			se_movio = _procesar_senuelo(delta)
 		Estado.ALARMA:
@@ -635,7 +721,7 @@ func oir(pos: Vector3, tipo: String) -> void:
 		return
 	if estado == Estado.SENUELO and _consumiendo:
 		return
-	if borracho > 0.0 and pos.distance_to(global_position) > 3.5 and tipo != "disparo":
+	if (borracho > 0.0 or estado == Estado.SIGUE) and pos.distance_to(global_position) > 3.5 and not tipo in ["disparo", "explosion"]:
 		return
 	if tipo == "explosion":
 		_mostrar("!", 2.0)
@@ -709,7 +795,7 @@ func _percibir(delta: float) -> void:
 	if mejor:
 		visto = mejor
 		foco = mejor.global_position
-		var ganancia: float = 0.8 * juego.dif("vision") * (1.6 if juego.alarma_activa else (1.3 if juego.cuadrilla.recelo > 0.0 else 1.0)) * (0.5 if borracho > 0.0 else 1.0)
+		var ganancia: float = (0.45 if estado == Estado.SIGUE else 1.0) * 0.8 * juego.dif("vision") * (1.6 if juego.alarma_activa else (1.3 if juego.cuadrilla.recelo > 0.0 else 1.0)) * (0.5 if borracho > 0.0 else 1.0)
 		alerta += delta * mejor_f * ganancia
 		if mejor.perfil == "aguatero" and oficial and juego.disfrazado_para_soldados(mejor) and alerta > 0.25 and _t_dialogo < -3.0:
 			decir("aguatero")
@@ -1022,7 +1108,7 @@ func _animar(se_movio: bool) -> void:
 	elif estado == Estado.BUSCAR or estado == Estado.SOSPECHA:
 		animar("Listo_Loop")
 	elif estado == Estado.DISTRAIDO:
-		animar("Charla_Loop")
+		animar("Beber_Loop" if _t_cana >= 0.0 else "Charla_Loop")
 	elif estado == Estado.SENUELO and _consumiendo:
 		animar("Beber_Loop" if _senuelo.get("tipo", "") == "ginebra" else "Charla_Loop", 0.9)
 	else:
@@ -1043,7 +1129,7 @@ func _actualizar_indicador() -> void:
 		Estado.INVESTIGAR:
 			indicador.text = "?"
 			indicador.modulate = Color(1, 0.85, 0.2)
-		Estado.DISTRAIDO, Estado.SENUELO:
+		Estado.DISTRAIDO, Estado.SENUELO, Estado.SIGUE:
 			indicador.text = "~"
 			indicador.modulate = Color(0.6, 0.75, 1.0)
 		_:
@@ -1059,7 +1145,7 @@ func color_cono() -> Color:
 			return Color(0.92, 0.42, 0.18)
 		Estado.SOSPECHA, Estado.INVESTIGAR:
 			return Color(0.95, 0.72, 0.2)
-		Estado.DISTRAIDO, Estado.SENUELO:
+		Estado.DISTRAIDO, Estado.SENUELO, Estado.SIGUE:
 			return Color(0.55, 0.7, 0.95)
 	var base := Color(0.62, 0.5, 0.86) if oficial else Color(0.52, 0.86, 0.42)
 	return base.lerp(Color(0.95, 0.72, 0.2), clampf(alerta * 2.0, 0.0, 1.0))
@@ -1068,7 +1154,7 @@ func color_cono() -> Color:
 func texto_estado() -> String:
 	match estado:
 		Estado.INCONSCIENTE:
-			return "Inconsciente · despierta en %d s" % ceili(t_inconsciente)
+			return ("Dormido por la caña · despierta en %d s" if dormido else "Inconsciente · despierta en %d s") % ceili(t_inconsciente)
 		Estado.ATADO:
 			return "Atado y amordazado"
 		Estado.ALARMA:
@@ -1080,7 +1166,9 @@ func texto_estado() -> String:
 		Estado.INVESTIGAR:
 			return "Fue a ver un ruido"
 		Estado.DISTRAIDO:
-			return "Distraído"
+			return "Tomando caña" if _t_cana >= 0.0 else "Distraído"
+		Estado.SIGUE:
+			return "Sigue a Rufina · se cansa en %d s" % ceili(TIEMPO_SEGUIR - t_estado)
 		Estado.SENUELO:
 			if not _consumiendo:
 				return "Va a buscar %s" % ("el tabaco" if _senuelo.get("tipo", "") == "tabaco" else "la ginebra")
@@ -1097,7 +1185,7 @@ func estado_guardado() -> Dictionary:
 			"mirada": mirada, "punto": punto, "alerta": alerta, "t_inc": t_inconsciente,
 			"escondido": [escondido_en.x, escondido_en.y], "foco": [foco.x, foco.y, foco.z],
 			"bolsillo": bolsillo.duplicate(), "revisado": revisado, "borracho": borracho,
-			"ausente": t_ausente, "extrañado": extrañado}
+			"ausente": t_ausente, "extrañado": extrañado, "dormido": dormido, "escuchado": escuchado}
 
 
 func restaurar(e: Dictionary) -> void:
@@ -1110,6 +1198,7 @@ func restaurar(e: Dictionary) -> void:
 	bolsillo = e.get("bolsillo", bolsillo).duplicate()
 	revisado = e.get("revisado", false)
 	borracho = e.get("borracho", 0.0)
+	escuchado = e.get("escuchado", false)
 	_senuelo = {}
 	_consumiendo = false
 	var est := int(e.estado)
@@ -1117,6 +1206,7 @@ func restaurar(e: Dictionary) -> void:
 	match est:
 		Estado.INCONSCIENTE:
 			noquear()
+			dormido = e.get("dormido", false)
 			t_inconsciente = e.t_inc
 		Estado.ATADO:
 			noquear()

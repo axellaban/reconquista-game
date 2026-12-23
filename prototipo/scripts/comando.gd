@@ -1,9 +1,10 @@
 class_name Comando
 extends Unidad
-## Personaje del jugador: Bautista (pocero) o Benito (aguatero).
+## Personaje del jugador: Bautista (pocero), Benito (aguatero) o Rufina (pulpera).
 ## Bautista cava, coloca la pólvora, noquea de un palazo y carga cuerpos.
 ## Benito pasa por aguatero en la calle, distrae (silbido, piedra, agua) y ata.
-## Los dos se esconden en barriles y carretas.
+## Rufina pasa por lo que es, una vecina: llama a un soldado, que la sigue; le sirve caña con adormidera; escucha las rondas.
+## Los tres se esconden en barriles y carretas.
 
 const RUIDO_CAVAR := 4.0
 const RUIDO_CIMIENTO := 5.0
@@ -29,6 +30,11 @@ const TIEMPO_ALZAR := 1.1
 const ALZAR_TOMA := 0.5           # cuándo se lo echa al hombro
 const GOLPE_TOCA := 0.36          # cuándo cae la pala
 const ALCANCE_AGUA := 2.6
+const ALCANCE_LLAMAR := 7.5
+const ALCANCE_SERVIR := 2.4
+const ALCANCE_ESCUCHAR := 3.6
+const TIEMPO_ESCUCHAR := 5.0
+const TRAGOS := 2                  # lo que entra en el porrón: se vuelve a llenar en la pulpería
 const VEL_CARGANDO := 1.25
 const PASO_HUELLA := 0.62
 const TIEMPO_REVISAR := 1.6
@@ -86,6 +92,7 @@ var _pos_antes := Vector3.ZERO
 var _dijo := {}
 var _senuelo := {}                    # el del piso que va a levantar
 var inventario := {}                  # objeto -> cantidad
+var tragos := TRAGOS                  # caña con adormidera que le queda a Rufina
 
 
 func configurar(datos: Dictionary) -> void:
@@ -100,8 +107,12 @@ func configurar(datos: Dictionary) -> void:
 			nombre = "Benito"
 			oficio = "el Aguatero"
 			perfil = "aguatero"
-	# lo que traen de la casa: Bautista un atado de tabaco negro, Benito un frasco de ginebra
-	inventario = {"tabaco": 1} if perfil == "pocero" else {"ginebra": 1}
+		"rufina":
+			nombre = "Rufina"
+			oficio = "la Pulpera"
+			perfil = "pulpera"
+	# lo que traen de la casa: Bautista un atado de tabaco negro, Benito un frasco de ginebra; Rufina, el porrón
+	inventario = {"pocero": {"tabaco": 1}, "aguatero": {"ginebra": 1}}.get(perfil, {})
 	if perfil == "pocero":
 		_vela = OmniLight3D.new()
 		_vela.light_color = Color(1.0, 0.84, 0.64)
@@ -135,6 +146,9 @@ func habilidades() -> Array:
 	if perfil == "pocero":
 		return [["cavar", "Cavar", "F"], ["plantar", "Pólvora", "G"], ["golpear", "Golpear", "X"],
 				["cargar", "Soltar" if cargando else "Cargar", "V"], ["acechar", "Al acecho", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
+	if perfil == "pulpera":
+		return [["llamar", "Llamar", "F"], ["servir", "Caña %d" % tragos, "G"], ["escuchar", "Escuchar", "H"],
+				["atar", "Atar", "X"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 	return [["silbar", "Silbar", "F"], ["piedra", "Piedra", "G"], ["agua", "Agua", "H"],
 			["atar", "Atar", "X"], ["apagar", "Apagar", "L"], ["carro", "Soltar carro" if carro else "Carro", "N"], ["esconder", "Salir" if escondido() else "Esconderse", "Z"]]
 
@@ -542,6 +556,129 @@ func ofrecer_agua() -> String:
 	juego.sonido.voz("n_agua", "benito", global_position + Vector3(0, 1.6, 0))
 	juego.sonido.efecto("agua", global_position + Vector3(0, 1.0, 0), -2.0)
 	return ""
+
+
+# ------------------------------------------------------------------ la pulpera
+## El soldado que tiene a mano para lo suyo: de a pie, solo, sin sospechas.
+func _parroquiano(alcance: float, estados: Array, comunes := false) -> Guardia:
+	var mejor: Guardia = null
+	for g: Guardia in juego.guardias:
+		if g.capa_guardia != Mision.Capa.SUPERFICIE or not g.activo() or not g.estado in estados:
+			continue
+		if comunes and (g.oficial or g.a_caballo()):
+			continue
+		var d := g.global_position.distance_to(global_position)
+		if d < alcance:
+			alcance = d
+			mejor = g
+	return mejor
+
+
+## Llama a un soldado con la mano: si nada lo alarma, deja lo que hace y la sigue hasta donde vaya.
+func llamar() -> String:
+	if not puede("llamar"):
+		return "Que no se note: esperá un poco antes de llamar a otro (%d s)." % ceili(enfriamiento["llamar"])
+	if not juego.disfrazado_para_soldados(self):
+		return "Solo caminando tranquila, en la calle o en su casa, Rufina pasa por vecina."
+	var detras := invitado()
+	if detras:
+		detras.dejar_de_seguir()
+		return ""
+	var libres := [Guardia.Estado.RUTINA, Guardia.Estado.VOLVER, Guardia.Estado.INVESTIGAR]
+	var g := _parroquiano(ALCANCE_LLAMAR, libres, true)
+	if g == null:
+		g = _parroquiano(ALCANCE_LLAMAR, libres)
+	if g == null:
+		return "No hay ningún soldado a menos de %d metros." % int(ALCANCE_LLAMAR)
+	if g.oficial:
+		return "El oficial está de servicio: ese no la sigue. Pero se le puede escuchar lo que dice (H)."
+	if g.a_caballo():
+		return "El dragón no se va a bajar del caballo."
+	if not g.seguir_a(self):
+		return "Ese soldado no está para convites."
+	cancelar_accion()
+	enfriamiento["llamar"] = 12.0
+	accion = "llamar"
+	mirar_hacia(g.global_position - global_position, 1.0, 100.0)
+	juego.sonido.voz("r_llamar_%d" % randi_range(1, 2), id, global_position + Vector3(0, 1.6, 0))
+	juego.stats.llamados += 1
+	return ""
+
+
+## El que la viene siguiendo, si hay.
+func invitado() -> Guardia:
+	for g: Guardia in juego.guardias:
+		if g.estado == Guardia.Estado.SIGUE and g.anfitriona == self:
+			return g
+	return null
+
+
+## Le sirve caña con adormidera a quien la sigue o está distraído: se la toma y a los segundos se duerme.
+func servir() -> String:
+	if tragos <= 0:
+		return "El porrón está vacío. Se llena de nuevo en la pulpería."
+	if not juego.disfrazado_para_soldados(self):
+		return "Así no le va a aceptar nada: tiene que estar tranquila, como una vecina."
+	var g := _parroquiano(ALCANCE_SERVIR, [Guardia.Estado.SIGUE, Guardia.Estado.DISTRAIDO])
+	if g == null:
+		if _parroquiano(ALCANCE_SERVIR, [Guardia.Estado.RUTINA]):
+			return "De servicio no toma. Llamalo primero (F) y que la siga a un lugar donde no lo vean."
+		return "Tiene que tener al soldado al lado."
+	if not g.tomar_cana(self):
+		return "Ese ya tiene su vaso."
+	cancelar_accion()
+	tragos -= 1
+	accion = "servir"
+	mirar_hacia(g.global_position - global_position, 1.0, 100.0)
+	juego.sonido.voz("r_cana_%d" % randi_range(1, 2), id, global_position + Vector3(0, 1.6, 0))
+	juego.sonido.efecto("agua", global_position + Vector3(0, 1.0, 0), -2.0)
+	juego.hud.refrescar_habilidades(self)
+	return ""
+
+
+## Se queda cerca, haciéndose la distraída: del soldado saca su ronda; del oficial, todas.
+func escuchar() -> String:
+	if not juego.disfrazado_para_soldados(self):
+		return "Delante de quien desconfía, nadie habla: tiene que estar tranquila, como una vecina."
+	var g := _parroquiano(ALCANCE_ESCUCHAR, [Guardia.Estado.RUTINA, Guardia.Estado.VOLVER, Guardia.Estado.DISTRAIDO, Guardia.Estado.SIGUE])
+	if g == null:
+		return "Tiene que acercarse más a un soldado (a menos de %.1f m)." % ALCANCE_ESCUCHAR
+	if g.escuchado or juego.orden_leida:
+		return "De ese ya sabe todo lo que hay que saber."
+	cancelar_accion()
+	accion = "escuchar"
+	objetivo = g
+	return ""
+
+
+func _procesar_escuchar(delta: float) -> void:
+	animar("Idle_Talking_Loop" if progreso > 0.4 else "Idle_Loop")
+	if objetivo == null or not objetivo.activo() or objetivo.estado in [Guardia.Estado.ALARMA, Guardia.Estado.BUSCAR] \
+			or objetivo.global_position.distance_to(global_position) > ALCANCE_ESCUCHAR + 1.6:
+		juego.hud.aviso("Se le fue antes de terminar de oír. Hay que tenerlo cerca %d segundos." % int(TIEMPO_ESCUCHAR), 3.0)
+		cancelar_accion()
+		return
+	mirar_hacia(objetivo.global_position - global_position, delta, 3.0)
+	progreso += delta
+	if progreso >= TIEMPO_ESCUCHAR:
+		var g := objetivo
+		cancelar_accion()
+		g.escuchado = true
+		juego.stats.escuchados += 1
+		juego.sonido.voz("r_escucha", id, global_position + Vector3(0, 1.6, 0))
+		if g.oficial:
+			juego.leer_orden("El oficial repasó la guardia delante de Rufina: horarios y recorridos. Ahora ves todas las rondas.")
+		else:
+			juego.hud.aviso("Rufina ya sabe la ronda de ese soldado: queda dibujada en el piso y en el plano.", 4.5)
+
+
+## En la pulpería el porrón se llena solo.
+func _reponer() -> void:
+	if perfil == "pulpera" and tragos < TRAGOS and accion.is_empty() and juego.guion.en_casa(self):
+		tragos = TRAGOS
+		juego.sonido.efecto("agua", global_position + Vector3(0, 1.0, 0), -4.0)
+		juego.hud.aviso("Rufina llenó el porrón en el mostrador.", 2.5)
+		juego.hud.refrescar_habilidades(juego.seleccionado)
 
 
 func tirar_piedra(destino: Vector3) -> String:
@@ -984,7 +1121,7 @@ func que_mira() -> Variant:
 ## Va hasta el soldado y le da un palazo (solo si no está con la alarma encima).
 func ordenar_golpear(g: Guardia) -> String:
 	if perfil != "pocero":
-		return "Benito es chico para pelear: que lo haga Bautista."
+		return "Benito es chico para pelear: que lo haga Bautista." if perfil == "aguatero" else "Rufina no pega: lo llama (F) y le sirve caña (G)."
 	if g == null or not g.activo():
 		return "Ese ya no molesta."
 	if g.en_el_agua():
@@ -999,8 +1136,8 @@ func ordenar_golpear(g: Guardia) -> String:
 
 
 func ordenar_atar(g: Guardia) -> String:
-	if perfil != "aguatero":
-		return "La soga la lleva Benito."
+	if perfil == "pocero":
+		return "La soga la llevan Benito y Rufina." if juego.comandos.size() > 2 else "La soga la lleva Benito."
 	if g == null or g.activo():
 		return "Primero hay que dejarlo fuera de combate (Bautista: Golpear)."
 	if g.estado == Guardia.Estado.ATADO:
@@ -1012,7 +1149,7 @@ func ordenar_atar(g: Guardia) -> String:
 
 func ordenar_cargar(g: Guardia) -> String:
 	if perfil != "pocero":
-		return "Benito no puede con un soldado: lo carga Bautista."
+		return "%s no puede con un soldado: lo carga Bautista." % nombre
 	if cargando:
 		soltar()
 		return ""
@@ -1119,7 +1256,7 @@ func _procesar_atar(delta: float) -> void:
 	if progreso >= TIEMPO_ATAR:
 		objetivo.atar()
 		juego.stats.atados += 1
-		juego.sonido.voz("n_atar_%d" % randi_range(1, 2), id, global_position + Vector3(0, 1.6, 0))
+		juego.sonido.voz("r_atar_1" if perfil == "pulpera" else "n_atar_%d" % randi_range(1, 2), id, global_position + Vector3(0, 1.6, 0))
 		accion = ""
 		objetivo = null
 
@@ -1355,6 +1492,18 @@ func _process(delta: float) -> void:
 			animar("Ofrecer")
 			if progreso > 2.5:
 				accion = ""
+		"llamar":
+			progreso += delta
+			animar("Llamar")
+			if progreso > 1.8:
+				accion = ""
+		"servir":
+			progreso += delta
+			animar("Ofrecer")
+			if progreso > 2.5:
+				accion = ""
+		"escuchar":
+			_procesar_escuchar(delta)
 		"acercarse":
 			se_movio = _procesar_acercarse(delta)
 		"golpe":
@@ -1394,6 +1543,7 @@ func _process(delta: float) -> void:
 				se_movio = mover(delta)
 				if not ocupado_anim or se_movio:
 					animacion_de_movimiento(se_movio)
+	_reponer()
 	_llevar_cuerpo()
 	_pasos(delta, se_movio)
 	_huellas(se_movio)
@@ -1811,6 +1961,8 @@ func progreso_accion() -> float:
 		return progreso / TIEMPO_CARGAR_CARRO
 	if accion == "atar":
 		return progreso / TIEMPO_ATAR
+	if accion == "escuchar":
+		return progreso / TIEMPO_ESCUCHAR
 	if accion == "mecha":
 		return progreso / TIEMPO_MECHA
 	if accion == "canon":
@@ -1835,6 +1987,12 @@ func texto_estado() -> String:
 			hace = "escondiendo la pólvora en el carro"
 		"agua":
 			hace = "convidando agua"
+		"llamar":
+			hace = "llama a un soldado"
+		"servir":
+			hace = "sirve caña"
+		"escuchar":
+			hace = "escucha la ronda"
 		"atar":
 			hace = "atando"
 		"revisar":
@@ -1883,10 +2041,12 @@ func texto_estado() -> String:
 	elif agachado and accion == "":
 		partes.append("agachado")
 	var lugar: String = ["en el subsuelo", "en la calle", "en las azoteas"][capa() + 1]
-	if juego.mision.en_inicio(celda()):
-		lugar = juego.guion.lugar_refugio()
+	if perfil == "pulpera" and hace.is_empty() and invitado():
+		hace = "un soldado la sigue"
+	if juego.guion.en_casa(self):
+		lugar = "en su pulpería" if perfil == "pulpera" else juego.guion.lugar_refugio()
 	elif juego.disfrazado_para_soldados(self):
-		lugar = "pasa por aguatero"
+		lugar = "pasa por vecina" if perfil == "pulpera" else "pasa por aguatero"
 	partes.append(lugar)
 	return " · ".join(partes)
 
@@ -1901,7 +2061,7 @@ func estado_guardado() -> Dictionary:
 			"tendido": tendido,
 			"heridas": heridas, "escondite": [escondite.x, escondite.y], "quemado": quemado,
 			"cargando": cargando.id if cargando else "", "enfriamiento": enfriamiento.duplicate(),
-			"rot": modelo.rotation.y, "inventario": inventario.duplicate()}
+			"rot": modelo.rotation.y, "inventario": inventario.duplicate(), "tragos": tragos}
 
 
 func restaurar(e: Dictionary) -> void:
@@ -1917,6 +2077,7 @@ func restaurar(e: Dictionary) -> void:
 	tendido = e.get("tendido", false)
 	heridas = int(e.heridas)
 	quemado = e.quemado
+	tragos = int(e.get("tragos", TRAGOS))
 	modelo.rotation.y = e.rot
 	enfriamiento = e.enfriamiento.duplicate()
 	if e.has("inventario"):

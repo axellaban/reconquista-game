@@ -58,9 +58,9 @@ def mascara(nombre, uv):
 
 class Cabeza:
     def __init__(self, c, *, piel, pelo, labios=None, barba=0.0, sombra_barba=0.5, cano=0.0, iris=(0.20, 0.12, 0.06), arrugas=0.0, largo_pelo=0.011,
-                 patillas=1.0, tapa=9.0, bigote=0.0, hoyuelo=0.0, semilla=0, rojo=1.0):
+                 patillas=1.0, recogido=False, cejas=1.0, tapa=9.0, bigote=0.0, hoyuelo=0.0, semilla=0, rojo=1.0):
         self.c, self.op = c, dict(piel=np.array(piel), pelo=np.array(pelo), labios=labios, barba=barba, sombra=sombra_barba, cano=cano, iris=np.array(iris),
-                                  arrugas=arrugas, largo=largo_pelo, patillas=patillas, tapa=tapa, bigote=bigote, rojo=rojo)
+                                  arrugas=arrugas, largo=largo_pelo, patillas=patillas, tapa=tapa, bigote=bigote, rojo=rojo, recogido=recogido, cejas=cejas)
         self.semilla = np.array([semilla * 3.7, semilla * 1.3, semilla * 7.1])
         e = [c.v[i] for i in c.ojos.values()]
         self.centros = [(q.min(0) + q.max(0)) / 2 for q in e]
@@ -77,6 +77,11 @@ class Cabeza:
         r = self.rel(p)
         y, z = r[..., 1], r[..., 2]
         n = (fbm(p + self.semilla, 60, 3) - 0.5) * 0.016
+        if self.op["recogido"]:
+            # tirante hacia atrás: nace parejo en la frente, tapa la sien y la nuca
+            borde = np.interp(y, [-0.02, 0.012, 0.034, 0.050, 0.062, 0.074, 0.082, 0.100, 0.112, 0.150], [0.059, 0.058, 0.046, 0.021, 0.002, -0.006, 0.014, 0.010, -0.050, -0.066])
+            self.adentro = np.clip((z - borde) / 0.034, 0, 1)      # cuánto se metió en el pelo: arranca al ras de la frente
+            return paso(-0.003, 0.005, z - borde + n * 0.22)
         pat = -0.034 * self.op["patillas"]
         borde = np.interp(y, [-0.02, 0.015, 0.040, 0.054, 0.060, 0.074, 0.080, 0.100, 0.108, 0.150], [0.060, 0.062, 0.056, 0.020, pat, pat, 0.022, 0.022, -0.045, -0.062])
         return paso(-0.004, 0.006, z - borde + n)
@@ -126,6 +131,12 @@ class Cabeza:
         barba, big = self.zona_barba(p, labio)
         mech = paso(0.25, 0.78, fbm(p * [1, 1, 0.45] + self.semilla, 95, 3))
         alto = op["largo"] * pelo ** 0.8 * (0.45 + 1.1 * mech) * paso(op["tapa"], op["tapa"] - 0.012, p[:, 2])
+        if op["recogido"]:
+            r = self.rel(p)
+            # mechones peinados hacia el rodete, con raya al medio
+            lin = np.sin(np.arctan2(r[:, 0], r[:, 2] - 0.030) * 34 + 2.2 * fbm(p + self.semilla, 30, 2))
+            raya = np.exp(-(r[:, 0] / 0.0035) ** 2) * paso(0.075, 0.045, r[:, 1])
+            alto = op["largo"] * pelo * (0.12 + 0.88 * self.adentro ** 0.7) * (0.92 + 0.10 * lin) * (1 - 0.45 * raya)
         alto = np.maximum(alto, op["barba"] * barba ** 0.8 * (0.80 + 0.42 * mech))
         alto = np.maximum(alto, op["bigote"] * big * (0.7 + 0.6 * mech))
         q = p + no * alto[:, None]
@@ -239,7 +250,7 @@ class Cabeza:
         ch = ch * (1 - can[..., None]) + np.array([0.62, 0.60, 0.57]) * (0.55 + 0.75 * heb)[..., None] * can[..., None]
         cx = (x - 0.012) / 0.040
         arco = 0.0115 + 0.0085 * np.sin(np.clip(cx, 0, 1) * 2.2) - 0.010 * np.clip(cx - 0.55, 0, 1)
-        gr = 0.0052 * paso(-0.12, 0.10, cx) * (1 - 0.65 * np.clip(cx, 0, 1))
+        gr = 0.0052 * op["cejas"] * paso(-0.12, 0.10, cx) * (1 - 0.65 * np.clip(cx, 0, 1))
         dce = np.abs(z - arco) - gr
         rayce = ruido(np.stack([x * 0.55 + z * 0.84, z * 0, x * 0.1], -1) + self.semilla, [1500, 1, 160])
         ceja = paso(0.0022, -0.0022, dce + (rayce - 0.5) * 0.006) * paso(1.06, 0.90, cx) * paso(-0.10, 0.02, cx) * paso(0.05, 0.02, y)

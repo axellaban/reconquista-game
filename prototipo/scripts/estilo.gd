@@ -33,6 +33,7 @@ const TEXTURAS_ROPA := {
 	"camisa": ["tela", 0.2, 1.0], "camisa_ocre": ["tela", 0.2, 1.0], "blanco": ["tela", 0.2, 0.8], "calzon": ["tela", 0.22, 1.2],
 	"azul": ["tela", 0.2, 1.0], "gris": ["tela", 0.2, 1.0], "negro": ["cuero", 0.3, 0.8], "cuero": ["cuero", 0.3, 1.0],
 	"paja": ["paja", 0.5, 1.0], "madera": ["mueble", 0.5, 0.6],
+	"pollera": ["lana", 0.20, 1.0], "delantal": ["tela", 0.2, 1.0], "corpino": ["lana", 0.18, 0.9], "rebozo": ["lana", 0.24, 1.4], "pelo_negro": ["lana", 0.10, 0.8],
 }
 ## Colores medidos para que se lean como material y no como pintura: reemplazan a los de Blender.
 const COLOR_REAL := {
@@ -53,6 +54,7 @@ const COLOR_REAL := {
 	"tela_1": Color(0.60, 0.56, 0.48), "tela_2": Color(0.30, 0.345, 0.38), "tela_3": Color(0.42, 0.27, 0.225),
 	"casaca_vieja": Color(0.27, 0.075, 0.06), "arpillera": Color(0.47, 0.38, 0.26), "lona": Color(0.60, 0.56, 0.46),
 	"alfombra_roja": Color(0.27, 0.075, 0.055), "alfombra_azul": Color(0.075, 0.095, 0.135), "alfombra_crema": Color(0.56, 0.47, 0.32),
+	"pollera": Color(0.085, 0.175, 0.185), "delantal": Color(0.60, 0.54, 0.44), "corpino": Color(0.185, 0.075, 0.095), "rebozo": Color(0.37, 0.225, 0.105),
 	"bronce": Color(0.68, 0.52, 0.24), "piel": Color(0.66, 0.46, 0.36), "piel_oscura": Color(0.34, 0.21, 0.145),
 }
 

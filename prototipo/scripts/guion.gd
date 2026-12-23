@@ -89,6 +89,11 @@ func disfraz_sirve(_g: Guardia, _c: Comando) -> bool:
 	return true
 
 
+## ¿Está en su refugio? La casa alquilada es de todos; Rufina además tiene la suya.
+func en_casa(c: Comando) -> bool:
+	return juego.mision.en_inicio(c.celda())
+
+
 ## A cuánto está la orilla de `p`: positivo en el agua.
 func a_la_orilla(_p: Vector3) -> float:
 	return 8.0

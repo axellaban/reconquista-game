@@ -1,7 +1,7 @@
 extends SceneTree
 ## Retratos de la interfaz, sacados con los mismos modelos y materiales del juego y luz de estudio.
 ##   xvfb-run godot --path . --script res://tests/retratos.gd   (escribe assets/ui/retrato_*.png)
-const LISTA := [["pocero", 20.0], ["aguatero", -18.0]]
+const LISTA := [["pocero", 20.0], ["aguatero", -18.0], ["pulpera", 24.0]]
 var vp: SubViewport
 var modelo: Node3D
 var cam: Camera3D
